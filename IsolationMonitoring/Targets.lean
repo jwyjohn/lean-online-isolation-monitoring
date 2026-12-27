@@ -5,18 +5,26 @@ public import IsolationMonitoring.Complexity.Params
 public import Mathlib.Data.Fintype.EquivFin
 
 /-!
-# Open claims
+# Claims of the project
 
-This file contains the open claims of the project. An open claim is a definition of type `Prop`.
-It has no proof in the framework. A later task proves it or disproves it. The theorems in this
-file show what each open claim gives. They take the claim as a hypothesis.
+This file contains the claims of the project. A claim is a definition of type `Prop`. An open
+claim has no proof. A later task proves it or disproves it. The definition of a proved claim stays
+in this file, and its docstring names the proof. The theorems in this file show what each claim
+gives. They take the claim as a hypothesis.
 
 ## The space lower bound
 
 A deterministic, sound, and complete black-box online checker must keep data about the inputs
-that it got. The claim is that such a checker needs `N` bits of state for some input with a
-number of operations that is linear in `N`. In a self-contained stream, each read has a writer.
-The claim is open for self-contained streams.
+that it got. The claim gives, for each `N`, a family of `2 ^ N` inputs. The number of operations
+in each input is at most linear in `N`. Such a checker is in a different state after each input of
+the family. Thus it needs `N` bits to keep its states on the family. The bound is about the set of
+these states. It is not about the state after one input.
+
+In a self-contained stream, each read has a writer. The two claims speak about self-contained
+streams. The module `IsolationMonitoring/Monitoring/TwoKeys/LowerBound.lean` proves the two
+claims. It proves the bound for each level on a smaller set of inputs. In these inputs, each
+writer arrives before its readers. The inputs have at most two keys, at most two sessions, and at
+most two operations in each transaction.
 
 ## Main definitions
 
@@ -25,17 +33,17 @@ The claim is open for self-contained streams.
 * `Targets.SpaceLowerBound I A`: a constant `c` exists such that, for each `N`, `2 ^ N` inputs
   with at most `c * (N + 1)` operations are distinguishable in pairs for the level `I` and the
   admissible inputs `A`.
-* `Targets.spaceLowerBound_weak`: **open claim.** The space lower bound holds for the levels
-  RC, RA, and CC on clean inputs.
-* `Targets.spaceLowerBound_strong`: **open claim.** The space lower bound holds for the levels
-  PC, SI, and SER on clean inputs.
+* `Targets.spaceLowerBound_weak`: **proved claim.** The space lower bound holds for the levels
+  RC, RA, and CC on clean inputs. The proof is `TwoKeys.spaceLowerBound_weak_holds`.
+* `Targets.spaceLowerBound_strong`: **proved claim.** The space lower bound holds for the levels
+  PC, SI, and SER on clean inputs. The proof is `TwoKeys.spaceLowerBound_strong_holds`.
 
 ## Main statements
 
 * `Targets.SpaceLowerBound.mono`: a lower bound for a set of inputs is a lower bound for each
   larger set of inputs.
-* `Targets.SpaceLowerBound.le_bits`: the claim gives a lower bound of `N` bits for each correct
-  online checker.
+* `Targets.SpaceLowerBound.le_bits`: for each `N`, the claim gives a family of `2 ^ N` inputs. Each
+  correct online checker needs `N` bits for its states on the family.
 * `Targets.SpaceLowerBound.not_finite`: the claim shows that no correct online checker has a
   finite number of states.
 -/
@@ -63,10 +71,17 @@ def SpaceLowerBound (I : Level) (A : List (Arrival ℕ ℕ) → Prop) : Prop :=
     (∀ i, (Params.ofTrace (u i)).ops ≤ c * (N + 1)) ∧
       ∀ i j, i ≠ j → Distinguishable I A (u i) (u j)
 
-/-- **Open claim.** The space lower bound holds for RC, RA, and CC on clean inputs. -/
+/--
+**Proved claim.** The space lower bound holds for RC, RA, and CC on clean inputs. The proof is
+`TwoKeys.spaceLowerBound_weak_holds` in `IsolationMonitoring/Monitoring/TwoKeys/LowerBound.lean`.
+-/
 def spaceLowerBound_weak : Prop := ∀ I : Level, I ≤ .cc → SpaceLowerBound I Clean
 
-/-- **Open claim.** The space lower bound holds for PC, SI, and SER on clean inputs. -/
+/--
+**Proved claim.** The space lower bound holds for PC, SI, and SER on clean inputs. The proof is
+`TwoKeys.spaceLowerBound_strong_holds` in
+`IsolationMonitoring/Monitoring/TwoKeys/LowerBound.lean`.
+-/
 def spaceLowerBound_strong : Prop := ∀ I : Level, .pc ≤ I → SpaceLowerBound I Clean
 
 variable {I : Level} {A A' : List (Arrival ℕ ℕ) → Prop}
@@ -91,16 +106,19 @@ theorem SpaceLowerBound.differentiated (h : SpaceLowerBound I Clean) :
   h.mono fun _ hl => hl.1.differentiated
 
 /--
-The claim gives a lower bound in bits. For each `N`, a correct online checker that keeps its
-states on inputs with at most `c * (N + 1)` operations in `b` bits has `N ≤ b`.
+The claim gives a lower bound in bits. For each `N`, a family of `2 ^ N` inputs with at most
+`c * (N + 1)` operations exists. The family is the same for each checker. If a correct online
+checker keeps its states on the family in `b` bits, then `N ≤ b`.
 -/
 theorem SpaceLowerBound.le_bits (h : SpaceLowerBound I A) :
-    ∃ c : ℕ, ∀ C : OnlineChecker ℕ ℕ, C.Monitors I A → ∀ N b : ℕ,
-      C.UsesBits (fun l => (Params.ofTrace l).ops ≤ c * (N + 1)) b → N ≤ b := by
+    ∃ c : ℕ, ∀ N : ℕ, ∃ u : Fin (2 ^ N) → List (Arrival ℕ ℕ),
+      (∀ i, (Params.ofTrace (u i)).ops ≤ c * (N + 1)) ∧
+        ∀ C : OnlineChecker ℕ ℕ, C.Monitors I A → ∀ b : ℕ,
+          C.UsesBits (fun l => ∃ i, l = u i) b → N ≤ b := by
   obtain ⟨c, hc⟩ := h
-  refine ⟨c, fun C hC N b hb => ?_⟩
+  refine ⟨c, fun N => ?_⟩
   obtain ⟨u, hsize, hu⟩ := hc N
-  exact hC.le_bits_of_distinguishable u hsize hu hb
+  exact ⟨u, hsize, fun C hC b hb => hC.le_bits_of_distinguishable u (fun i => ⟨i, rfl⟩) hu hb⟩
 
 /-- The claim shows that no correct online checker has a finite number of states. -/
 theorem SpaceLowerBound.not_finite (h : SpaceLowerBound I A) (C : OnlineChecker ℕ ℕ)
