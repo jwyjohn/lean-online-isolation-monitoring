@@ -1,104 +1,40 @@
 module
 
 public import IsolationMonitoring.Monitoring.Staleness.Arrival
+public import IsolationMonitoring.Monitoring.Staleness.Basic
+public import IsolationMonitoring.Database.Serial
 public import IsolationMonitoring.Isolation.Hierarchy
 
 /-!
 # Arrival staleness one
 
-If each external read returns the latest version of its key that arrived, the arrival order is a
-serial order. Thus the history satisfies each isolation level, and the checker that always accepts
-is correct.
+Let each external read return the latest version of its key that arrived. This file gives two
+statements about the arrival order.
 
-## Main definitions
-
-* `Staleness.arrivalIds l`: the identifiers of the transactions in arrival order.
+* The first statement is about the abstract history. If the input is differentiated, the arrival
+  order is a commit order for Serializability. Thus the history satisfies each isolation level.
+* The second statement is about serial execution. A serial database can run the transactions in the
+  arrival order. This statement also needs internal consistency, because the abstract history does
+  not contain the internal reads. The inputs of `Admissible.stale 1` satisfy all the conditions.
 
 ## Main statements
 
-* `Staleness.arrivalIds_perm`: `arrivalIds l` contains each transaction of the history one time.
-* `Staleness.satWith_ser_arrivalIds`: with arrival staleness 1, the arrival order is a commit order
-  for Serializability.
-* `Staleness.sat_of_fresh_one`: with arrival staleness 1, the history satisfies each level.
+* `Staleness.satWith_ser_arrivalIds`: the statement about the abstract history.
+* `Staleness.sat_of_fresh_one`: a differentiated input with `Fresh 1` satisfies each level.
+* `Staleness.serialOrder_arrivalIds`: the statement about serial execution. For each input of
+  `Admissible.stale 1`, the arrival order is a serial schedule of the history.
 * `Staleness.trivial_monitors_stale_one`: the checker that always accepts gives the exact verdict on
-  inputs with arrival staleness 1.
+  the inputs of `Admissible.stale 1`.
 -/
 
 @[expose] public section
 
-namespace IsolationMonitoring
-
-/-- The position order of a list with a new last element. -/
-theorem ltOf_concat {α : Type*} [DecidableEq α] {p : List α} {a b t : α} (ht : t ∉ p) :
-    ltOf (p ++ [t]) a b ↔ ltOf p a b ∨ a ∈ p ∧ b = t := by
-  by_cases hb : b = t
-  · subst hb
-    rw [ltOf_append_cons_left ht]
-    exact ⟨fun h => Or.inr ⟨h, rfl⟩, fun h => h.elim ltOf.mem_left And.left⟩
-  · constructor
-    · rintro ⟨h₁, h₂, h₃⟩
-      have hbp : b ∈ p := (List.mem_append.mp h₂).resolve_right (by simp [hb])
-      have hap : a ∈ p := by
-        by_contra ha
-        have hat : a = t := by simpa [ha] using h₁
-        rw [hat, idxOf_append_cons_self ht, List.idxOf_append_of_mem hbp] at h₃
-        exact absurd (List.idxOf_lt_length_of_mem hbp) (by omega)
-      rw [List.idxOf_append_of_mem hap, List.idxOf_append_of_mem hbp] at h₃
-      exact Or.inl ⟨hap, hbp, h₃⟩
-    · rintro (⟨h₁, h₂, h₃⟩ | ⟨-, h⟩)
-      · refine ⟨List.mem_append_left _ h₁, List.mem_append_left _ h₂, ?_⟩
-        rw [List.idxOf_append_of_mem h₁, List.idxOf_append_of_mem h₂]
-        exact h₃
-      · exact absurd h hb
-
-namespace Staleness
+namespace IsolationMonitoring.Staleness
 
 open History
 
-variable {κ ν : Type}
+variable {κ ν : Type} [DecidableEq κ] {l : List (Arrival κ ν)}
 
-/-- The identifiers of the arrivals `l` after the history `H`, in arrival order. -/
-def arrivalIdsAux (H : History κ ν) : List (Arrival κ ν) → List TxnId
-  | [] => []
-  | a :: l => H.nextId a.sid :: arrivalIdsAux (H.add a) l
-
-/-- The identifiers of the transactions in arrival order. -/
-def arrivalIds (l : List (Arrival κ ν)) : List TxnId := arrivalIdsAux ∅ l
-
-theorem arrivalIds_concat (l : List (Arrival κ ν)) (a : Arrival κ ν) :
-    arrivalIds (l ++ [a]) = arrivalIds l ++ [(ofTrace l).nextId a.sid] := by
-  have h : ∀ (l : List (Arrival κ ν)) (H : History κ ν),
-      arrivalIdsAux H (l ++ [a]) = arrivalIdsAux H l ++ [(l.foldl add H).nextId a.sid] := by
-    intro l
-    induction l with
-    | nil => exact fun H => rfl
-    | cons b l ih => exact fun H => congrArg (H.nextId b.sid :: ·) (ih (H.add b))
-  exact h l ∅
-
-theorem mem_arrivalIds {l : List (Arrival κ ν)} {u : TxnId} :
-    u ∈ arrivalIds l ↔ u ∈ ofTrace l := by
-  induction l using List.reverseRecOn with
-  | nil => exact ⟨fun h => absurd h List.not_mem_nil, fun h => absurd h (notMem_empty u)⟩
-  | append_singleton l a ih =>
-    rw [arrivalIds_concat, ofTrace_concat, add, mem_push, List.mem_append, ih, List.mem_singleton]
-
-theorem nodup_arrivalIds (l : List (Arrival κ ν)) : (arrivalIds l).Nodup := by
-  induction l using List.reverseRecOn with
-  | nil => exact List.nodup_nil
-  | append_singleton l a ih =>
-    rw [arrivalIds_concat, List.nodup_append]
-    refine ⟨ih, List.nodup_singleton _, fun u hu v hv huv => ?_⟩
-    rw [List.mem_singleton] at hv
-    exact nextId_notMem _ _ (mem_arrivalIds.mp (hv ▸ huv ▸ hu))
-
-/-- The arrival order contains each transaction of the history one time. -/
-theorem arrivalIds_perm (l : List (Arrival κ ν)) : (arrivalIds l).Perm (ofTrace l).ids :=
-  (List.perm_ext_iff_of_nodup (nodup_arrivalIds l) (nodup_ids _)).mpr fun _ =>
-    mem_arrivalIds.trans mem_ids.symm
-
-variable [DecidableEq κ] [DecidableEq ν] {l : List (Arrival κ ν)}
-
-omit [DecidableEq ν] in
 /-- The writer of the latest version of a key is after each other writer of the key. -/
 theorem exists_latest_writer {k : κ} {v : ν} (h : (versions l k).head? = some v) :
     ∃ u ∈ ofTrace l, ((ofTrace l).txn u).lastWrite k = some v ∧
@@ -129,9 +65,15 @@ theorem exists_latest_writer {k : κ} {v : ν} (h : (versions l k).head? = some 
       · rw [txn_push_nextId] at hck
         exact absurd hck (Txn.lastWrite_eq_none.mp hw)
 
+variable [DecidableEq ν]
+
 /--
-**The arrival order is a serial order.** If each external read returns the latest version of its key
-that arrived, the arrival order is a commit order for Serializability.
+**The arrival order is a commit order.** Let an input be differentiated, and let each external read
+return the latest version of its key that arrived. Then the abstract history satisfies the axiom of
+Serializability with the arrival order.
+
+This statement does not speak about internal reads. See `serialOrder_arrivalIds` for the statement
+about serial execution.
 -/
 theorem satWith_ser_arrivalIds (hd : (ofTrace l).Differentiated) (hf : Fresh 1 l) :
     SatWith .ser (ofTrace l).toAbs (ltOf (arrivalIds l)) := by
@@ -146,9 +88,8 @@ theorem satWith_ser_arrivalIds (hd : (ofTrace l).Differentiated) (hf : Fresh 1 l
     obtain ⟨hrel, hax⟩ := ih hd' hf'
     have hnot : (ofTrace l).nextId a.sid ∉ arrivalIds l := fun h =>
       nextId_notMem _ _ (mem_arrivalIds.mp h)
-    have h : GoodArrival (ofTrace l) a.sid a.txn := ⟨hd, hf'.readsResolved, fun kv hkv =>
-      writer?_isSome_iff.mpr
-        (exists_writer_of_mem_versions (List.mem_of_mem_take (hreads kv hkv)))⟩
+    have h : GoodArrival (ofTrace l) a.sid a.txn := ⟨hd, hf'.readsResolved, fun _ hkv =>
+      hf.writer?_isSome (List.prefix_refl _) hkv⟩
     rw [arrivalIds_concat, add]
     constructor
     · intro x y hxy
@@ -169,12 +110,9 @@ theorem satWith_ser_arrivalIds (hd : (ofTrace l).Differentiated) (hf : Fresh 1 l
         obtain ⟨w, hw₁, heq⟩ := Option.map_eq_some_iff.mp hres
         cases heq
         -- the value is the latest version of the key
-        have hhead : (versions l kv.1).head? = some kv.2 := by
-          have hmem := hreads kv hkv
-          cases hv : versions l kv.1 with
-          | nil => simp [hv] at hmem
-          | cons v vs => simpa [hv, eq_comm] using hmem
-        obtain ⟨u, hu, huv, hmax⟩ := exists_latest_writer hhead
+        have hhead := hreads kv hkv
+        rw [List.take_one] at hhead
+        obtain ⟨u, hu, huv, hmax⟩ := exists_latest_writer (Option.mem_toList.mp hhead)
         obtain rfl : u = t₁ := by
           have := (writer?_eq_some_iff hd').mpr ⟨hu, huv⟩
           rw [hw₁] at this
@@ -184,13 +122,23 @@ theorem satWith_ser_arrivalIds (hd : (ofTrace l).Differentiated) (hf : Fresh 1 l
         exact hax t₃ j k t₁ t₂ hr hne hw
           (((ltOf_concat hnot).mp hp).resolve_right fun h => ht₃ h.2)
 
-/-- If each external read returns the latest version that arrived, the history satisfies each
-level. -/
+/-- If each external read of a differentiated input returns the latest version that arrived, the
+history satisfies each level. -/
 theorem sat_of_fresh_one (I : Level) (hd : (ofTrace l).Differentiated) (hf : Fresh 1 l) :
     ofTrace l ⊨ I := by
   have hser : ofTrace l ⊨ .ser :=
     sat_iff_exists_perm.mpr ⟨arrivalIds l, arrivalIds_perm l, satWith_ser_arrivalIds hd hf⟩
   exact hser.mono (by cases I <;> decide)
+
+/--
+**The arrival order is a serial order.** For each input with arrival staleness 1, the arrival order
+is a serial schedule of the history. A serial database can run the transactions in this order, and
+each read returns its value.
+-/
+theorem serialOrder_arrivalIds (h : Admissible.stale 1 l) :
+    (ofTrace l).SerialOrder (arrivalIds l) :=
+  ⟨arrivalIds_perm l, (serialOrder_iff h.differentiated (arrivalIds_perm l)).mpr
+    ⟨h.1.wellFormed, satWith_ser_arrivalIds h.differentiated h.2⟩⟩
 
 /-- The checker that always accepts is correct on inputs with arrival staleness 1. -/
 theorem trivial_monitors_stale_one (I : Level) :
@@ -198,6 +146,4 @@ theorem trivial_monitors_stale_one (I : Level) :
       (Admissible.stale 1) :=
   fun _ hl => ⟨fun _ => sat_of_fresh_one I hl.differentiated hl.2, fun _ => rfl⟩
 
-end Staleness
-
-end IsolationMonitoring
+end IsolationMonitoring.Staleness

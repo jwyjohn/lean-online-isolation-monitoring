@@ -149,13 +149,7 @@ theorem mem_newAnchors_iff (h : GoodArrival H s T)
     obtain ⟨c', hc', hs', hle⟩ := hcompl a h₁ h₂
     obtain ⟨hw', hr'⟩ := hsound c' hc'
     have hle' := h₃ c' hs' hw' hr'
-    have heq : c' = a := by
-      obtain ⟨s₁, i₁⟩ := a
-      obtain ⟨s₂, i₂⟩ := c'
-      cases hs'
-      cases Nat.le_antisymm hle hle'
-      rfl
-    subst heq
+    obtain rfl : c' = a := congrArg₂ TxnId.mk hs' (Nat.le_antisymm hle' hle)
     refine ⟨hc', fun e' he' hk hs => ?_⟩
     obtain ⟨u', x', c⟩ := e'
     obtain rfl : u' = H.nextId s := (mem_candidates.mp he').1
@@ -171,7 +165,7 @@ theorem update (hI : I ≤ .cc) (h : GoodArrival H s T)
   have hnot := nextId_notMem H s
   -- the closure with the new edges on the kept set and the new transaction
   have hspec := FinRel.addEdges_spec (r := H.toAbs.saturation I)
-    (S := fun u => u ∈ σ.kept ∨ u = H.nextId s) (R := σ.reach) (c := σ.violation)
+    (S := {u | u ∈ σ.kept ∨ u = H.nextId s}) (R := σ.reach) (c := σ.violation)
     (E := newEdges I σ.anchors (σ.prev s) (newReads H T) (H.nextId s)) (by
       rw [inv.reach]
       funext a b
@@ -190,11 +184,11 @@ theorem update (hI : I ≤ .cc) (h : GoodArrival H s T)
     rcases mem_push.mp (mem_ids.mp hu) with hu | rfl
     · rw [txn_push_of_mem s T hu] at hkv
       obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (inv.resolved u (mem_ids.mpr hu) kv hkv)
-      rw [writer?_push h.diff hw]
+      rw [writer?_of_le (le_push H s T) h.diff hw]
       rfl
     · rw [txn_push_nextId] at hkv
       obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (h.reads kv hkv)
-      rw [writer?_push h.diff hw]
+      rw [writer?_of_le (le_push H s T) h.diff hw]
       rfl
   · -- the versions
     intro e he
@@ -238,7 +232,7 @@ theorem update (hI : I ≤ .cc) (h : GoodArrival H s T)
   · -- the closure
     funext a b
     refine propext (mem_reach_update.trans ?_)
-    rw [ht, ← FinRel.toRel_apply, hspec.1, ← hclosure, Rel.restrict_apply, Rel.restrict_apply]
+    rw [ht, FinRel.mem_iff_of_toRel_eq_restrict hspec.1, ← hclosure]
     refine and_congr_right fun ha => and_congr_right fun hb => ?_
     exact ⟨fun hab => hab.2.2, fun hab => ⟨ht ▸ kept_update ha, ht ▸ kept_update hb, hab⟩⟩
   · -- the cycle flag

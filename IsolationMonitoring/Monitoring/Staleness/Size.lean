@@ -2,20 +2,21 @@ module
 
 public import IsolationMonitoring.Monitoring.Staleness.Correct
 public import IsolationMonitoring.Complexity.Params
-public import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Data.Finset.Prod
 
 /-!
-# The size of the state for inputs with a staleness bound
+# The number of transactions and entries in the state
 
-This file gives a bound on the number of transactions in a state of the checker. The bound depends
-on the staleness bound `d`, the number of keys, and the number of sessions. It does not depend on
-the number of transactions of the input. The bound holds for each input, also for an input that
-breaks the assumption.
+This file gives a bound on the number of transactions and list entries in a state of the checker.
+The bound depends on the staleness bound `d`, the number of keys, and the number of sessions. It
+does not depend on the length of the input. The bound holds for each input, also without `Fresh d`.
 
-The bounds count transactions and list entries. An entry contains transaction identifiers, a key, or
-a value. The bounds do not count the bits of one identifier or of one value.
+**The bounds do not count bits.** An entry contains transaction identifiers, a key, or a value. An
+identifier needs a number of bits that grows with the length of its session. A value needs a number
+of bits that grows with the number of different values. Thus the results do not give a fixed number
+of bits or a finite number of states. The file `Limits.lean` proves these two limits.
 
 ## Main definitions
 
@@ -31,6 +32,8 @@ a value. The bounds do not count the bits of one identifier or of one value.
   most `keptBound d K k` transactions.
 * `Staleness.entries_run_le`: the number of entries of the state is at most `M + M ^ 2` with
   `M = keptBound d K k`.
+
+The section "General lemmas" contains lemmas that do not speak about the checker.
 -/
 
 @[expose] public section
@@ -73,23 +76,18 @@ structure SizeInv (d : ℕ) (Ks : Finset κ) (Ss : Finset ℕ) (σ : State κ ν
   /-- The transaction, the key, and the session identify an anchor. -/
   anchors_inj : ∀ e ∈ σ.anchors, ∀ e' ∈ σ.anchors, e.node = e'.node → e.key = e'.key →
     e.writer.sid = e'.writer.sid → e = e'
-  /-- The closure contains pairs of kept transactions, each pair one time. -/
+  /-- The number of pairs in the closure is at most the square of the number of kept transactions.
+  This field gives only a bound on the length of the list. -/
   reach_le : σ.reach.length ≤ σ.kept.length ^ 2
 
 variable {d : ℕ} {Ks : Finset κ} {Ss : Finset ℕ} {σ : State κ ν}
 
+/-- The number of versions is the sum of the numbers of versions for each key. -/
 theorem length_eq_sum_filter {L : List (Version κ ν)} (h : ∀ e ∈ L, e.key ∈ Ks) :
     L.length = ∑ k ∈ Ks, (L.filter fun e => e.key = k).length := by
-  induction L with
-  | nil => simp
-  | cons e L ih =>
-    have he : e.key ∈ Ks := h e List.mem_cons_self
-    have hstep : ∀ k, ((e :: L).filter fun e => e.key = k).length =
-        (L.filter fun e => e.key = k).length + if e.key = k then 1 else 0 := by
-      intro k
-      by_cases hk : e.key = k <;> simp [hk]
-    rw [List.length_cons, ih fun e he => h e (List.mem_cons_of_mem _ he)]
-    simp only [hstep, Finset.sum_add_distrib, Finset.sum_ite_eq, he, ite_true]
+  have hs : ∀ k ∈ (↑(L.map Version.key) : Multiset κ), k ∈ Ks := by simpa using h
+  simpa [List.count_eq_countP, List.countP_eq_length_filter, List.filter_map, Function.comp_def,
+    Bool.beq_eq_decide_eq] using (Multiset.sum_count_eq_card hs).symm
 
 namespace SizeInv
 
@@ -235,7 +233,7 @@ theorem update {I : Level} {s : ℕ} {T : Txn κ ν} {rs : List (κ × TxnId)} (
     rw [List.length_product, ← Nat.pow_two]
     exact Nat.pow_le_pow_left (List.dedup_sublist _).length_le 2
 
-/-- One arrival keeps the size invariant, also if the arrival breaks the assumption. -/
+/-- One arrival keeps the size invariant, also if the arrival sets the flag `broken`. -/
 theorem step [DecidableEq ν] {I : Level} {a : Arrival κ ν} (hs : a.sid ∈ Ss)
     (hT : ∀ x ∈ a.txn.writeKeys, x ∈ Ks) : SizeInv d Ks Ss (Staleness.step I d σ a) := by
   unfold Staleness.step
@@ -249,7 +247,7 @@ end SizeInv
 
 variable [DecidableEq ν] {I : Level} {l : List (Arrival κ ν)}
 
-/-- The size invariant holds after each input. The input can break the assumption. -/
+/-- The size invariant holds after each input. The input does not have to satisfy `Fresh d`. -/
 theorem sizeInv_run (hS : ∀ a ∈ l, a.sid ∈ Ss) (hK : ∀ a ∈ l, ∀ x ∈ a.txn.writeKeys, x ∈ Ks) :
     SizeInv d Ks Ss ((staleChecker I d).run l) := by
   induction l using List.reverseRecOn with
@@ -263,15 +261,17 @@ theorem sizeInv_run (hS : ∀ a ∈ l, a.sid ∈ Ss) (hK : ∀ a ∈ l, ∀ x �
     exact inv.step (hS a (by simp)) (hK a (by simp))
 
 /--
-After each input whose sessions are in `Ss` and whose written keys are in `Ks`, the state contains
-at most `keptBound d Ks.card Ss.card` transactions.
+Let the sessions of an input be in `Ss`, and let its written keys be in `Ks`. Then the state after
+the input contains at most `keptBound d Ks.card Ss.card` transactions. This number does not depend
+on the length of the input. It counts transactions. It does not count the bits of their
+identifiers.
 -/
 theorem length_kept_run_le (hS : ∀ a ∈ l, a.sid ∈ Ss)
     (hK : ∀ a ∈ l, ∀ x ∈ a.txn.writeKeys, x ∈ Ks) :
     ((staleChecker I d).run l).kept.length ≤ keptBound d Ks.card Ss.card :=
   (sizeInv_run hS hK).length_kept_le
 
-/-! ### The bound with the parameters of the input -/
+/-! ### General lemmas: the parameters of an input -/
 
 omit [DecidableEq κ] [DecidableEq ν] in
 theorem txn_mem_session {a : Arrival κ ν} (ha : a ∈ l) : a.txn ∈ (ofTrace l).session a.sid := by
@@ -296,6 +296,8 @@ theorem writeKey_mem_keys {a : Arrival κ ν} (ha : a ∈ l) {x : κ} (hx : x �
   | read k v => exact absurd hox (by simp [Op.writeKey?])
   | write k v => simpa [Op.writeKey?] using hox
 
+/-! ### The bound with the parameters of the input -/
+
 /-- The size invariant with the parameters of the input. -/
 theorem sizeInv_run_params (I : Level) (d : ℕ) (l : List (Arrival κ ν)) :
     SizeInv d (ofTrace l).keys.toFinset (Finset.range (ofTrace l).numSessions)
@@ -304,9 +306,12 @@ theorem sizeInv_run_params (I : Level) (d : ℕ) (l : List (Arrival κ ν)) :
     fun _ ha _ hx => List.mem_toFinset.mpr (writeKey_mem_keys ha hx)
 
 /--
-**The size of the state.** After each input, the number of transactions in the state is at most
-`(K * d + k) * (1 + k * K)` for `K` keys and `k` sessions. The bound does not depend on the number
-of transactions of the input. The input does not have to satisfy an assumption.
+**The number of stored transactions.** After each input with `K` keys and `k` sessions, the state
+contains at most `(K * d + k) * (1 + k * K)` transactions. This number does not depend on the length
+of the input. The input is arbitrary.
+
+The theorem does not give a bound on the number of bits. An identifier and a value still need a
+number of bits that grows. See `Limits.lean`.
 -/
 theorem kept_run_le (I : Level) (d : ℕ) (l : List (Arrival κ ν)) :
     ((staleChecker I d).run l).kept.length ≤
@@ -316,8 +321,12 @@ theorem kept_run_le (I : Level) (d : ℕ) (l : List (Arrival κ ν)) :
   exact Nat.le_trans h (keptBound_mono (List.toFinset_card_le _) (Nat.le_refl _))
 
 /--
-After each input, the number of entries in all lists of the state is at most `M + M ^ 2`, where `M`
-is the bound on the number of kept transactions.
+**The number of list entries.** Let `M` be the bound on the number of stored transactions. After
+each input, all lists of the state together contain at most `M + M ^ 2` entries. This number does
+not depend on the length of the input.
+
+The theorem does not give a bound on the number of bits. An entry contains identifiers or a value,
+and they still need a number of bits that grows. See `Limits.lean`.
 -/
 theorem entries_run_le (I : Level) (d : ℕ) (l : List (Arrival κ ν)) :
     ((staleChecker I d).run l).entries ≤

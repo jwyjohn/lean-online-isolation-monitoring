@@ -8,17 +8,20 @@ public import IsolationMonitoring.Isolation.Restrict
 
 ## Main statements
 
-* `Staleness.broken_run_eq_false_iff`: for each input, the flag `broken` is `false` if and only if
-  each external read returns one of the last `d` versions of its key. Thus the checker finds each
-  input that breaks the assumption.
-* `Staleness.versions_run`: the state contains the last `d` versions of each key.
-* `Staleness.inv_run`: the state after a differentiated input satisfies the invariant if the
-  assumption is not broken.
+* `Staleness.broken_run_eq_false_iff`: for each input `l`, the flag `broken` is `false` if and only
+  if `Fresh d l` holds. The flag does not show if the input is differentiated or internally
+  consistent.
+* `Staleness.versions_run`: if the flag `broken` is `false`, the state contains the last `d`
+  versions of each key.
+* `Staleness.inv_run`: the state after a differentiated input satisfies the invariant if the flag
+  `broken` is `false`.
 * `Staleness.Inv.lastWriter_mem_kept`: the state keeps the last writer of each key in each session.
-* `Staleness.staleChecker_monitors`: **the main theorem.** For RC, RA, and CC, the checker gives the
-  exact verdict after each input with arrival staleness `d`.
+* `Staleness.staleChecker_monitors_fresh`: **the main theorem.** For RC, RA, and CC, the checker
+  gives the exact verdict after each differentiated input with `Fresh d`.
+* `Staleness.staleChecker_monitors`: the same statement for the inputs of `Admissible.stale d`.
+  These inputs are also internally consistent.
 * `Staleness.staleChecker_sound`: for each differentiated input, a reported violation is a
-  violation. This statement does not need the assumption.
+  violation. This statement does not need `Fresh d`.
 -/
 
 @[expose] public section
@@ -96,14 +99,15 @@ theorem lookup_isSome_iff {V : List (Version κ ν)} {kv : κ × ν} :
 theorem step_of_broken (h : σ.broken = true) (a : Arrival κ ν) : step I d σ a = σ := by
   simp [step, h]
 
-/-- The checker does not go back from a broken assumption. -/
+/-- The flag `broken` does not go back to `false`. -/
 theorem broken_of_step {a : Arrival κ ν} (h : (step I d σ a).broken = false) :
     σ.broken = false := by
   cases hb : σ.broken with
   | false => rfl
   | true => rw [step_of_broken hb, hb] at h; exact h
 
-/-- A step with no broken assumption finds each read and updates the state. -/
+/-- If the flag `broken` is `false` after a step, the step found the version of each external read,
+and it updated the state. -/
 theorem step_eq_update {a : Arrival κ ν} (h : (step I d σ a).broken = false) :
     (∀ kv ∈ a.txn.extReads, (lookup σ.versions kv).isSome) ∧
       step I d σ a = update I d σ a.sid a.txn (a.txn.extReads.filterMap (lookup σ.versions)) := by
@@ -114,7 +118,7 @@ theorem step_eq_update {a : Arrival κ ν} (h : (step I d σ a).broken = false) 
   · exact ⟨List.all_eq_true.mp hall, by simp [hall]⟩
   · simp [hall] at h
 
-/-- A step with a broken assumption does not change the flag `violation`. -/
+/-- If the flag `broken` is `true` after a step, the step did not change the flag `violation`. -/
 theorem violation_step_of_broken {a : Arrival κ ν} (h : (step I d σ a).broken = true) :
     (step I d σ a).violation = σ.violation := by
   by_cases hb : σ.broken = true
@@ -124,7 +128,7 @@ theorem violation_step_of_broken {a : Arrival κ ν} (h : (step I d σ a).broken
       exact Bool.noConfusion h
     · simp [step, hb, hall]
 
-/-- If the assumption is not broken, the state contains the last `d` versions of each key. -/
+/-- If the flag `broken` is `false`, the state contains the last `d` versions of each key. -/
 theorem versions_run (h : ((staleChecker I d).run l).broken = false) (k : κ) :
     (((staleChecker I d).run l).versions.filter fun e => e.key = k).map Version.val =
       (versions l k).take d := by
@@ -145,8 +149,8 @@ theorem versions_run (h : ((staleChecker I d).run l).broken = false) (k : κ) :
       | succ d => simp [List.take_take]
 
 /--
-**The checker finds a broken assumption.** For each input, the flag `broken` is `false` if and only
-if each external read returns one of the last `d` versions of its key.
+**The checker decides `Fresh d`.** For each input, the flag `broken` is `false` if and only if each
+external read returns one of the last `d` versions of its key. The input is arbitrary.
 -/
 theorem broken_run_eq_false_iff : ((staleChecker I d).run l).broken = false ↔ Fresh d l := by
   induction l using List.reverseRecOn with
@@ -173,7 +177,8 @@ theorem broken_run_eq_false_iff : ((staleChecker I d).run l).broken = false ↔ 
 /-! ### The invariant of a run -/
 
 theorem inv_init : Inv I (∅ : History κ ν) State.init := by
-  have hrel : ∀ a b, ¬ (∅ : History κ ν).toAbs.rel a b := fun a b h => notMem_empty a (rel_mem_left h)
+  have hrel : ∀ a b, ¬ (∅ : History κ ν).toAbs.rel a b := fun a b h =>
+    notMem_empty a (rel_mem_left h)
   have hsat : ∀ a b, ¬ (∅ : History κ ν).toAbs.saturation I a b := fun a b h =>
     notMem_empty a (saturation_mem h).1
   have hac : ∀ r : TxnId → TxnId → Prop, (∀ a b, ¬ r a b) → Acyclic r := fun r hr =>
@@ -206,7 +211,7 @@ theorem lookup_eq_resolve {H : History κ ν} (hd : H.Differentiated) (inv : Inv
   exact List.mem_append_left _ (List.mem_map_of_mem hmem)
 
 /--
-The state after a differentiated input satisfies the invariant if the assumption is not broken.
+The state after a differentiated input satisfies the invariant if the flag `broken` is `false`.
 -/
 theorem inv_run (hI : I ≤ .cc) (hd : (ofTrace l).Differentiated)
     (h : ((staleChecker I d).run l).broken = false) :
@@ -249,8 +254,8 @@ theorem Inv.lastWriter_mem_kept {H : History κ ν} (inv : Inv I H σ) {a : TxnI
 /-! ### The main theorems -/
 
 /--
-The checker gives the exact verdict after each differentiated input whose external reads return one
-of the last `d` versions. The other two conditions of a writer-first input are not necessary.
+**Main theorem.** For RC, RA, and CC, the checker gives the exact verdict after each differentiated
+input with `Fresh d`. The input can contain a transaction that is not internally consistent.
 -/
 theorem staleChecker_monitors_fresh (hI : I ≤ .cc) (d : ℕ) :
     (staleChecker I d : OnlineChecker κ ν).Monitors I
@@ -262,16 +267,17 @@ theorem staleChecker_monitors_fresh (hI : I ≤ .cc) (d : ℕ) :
   rw [Bool.not_eq_true']
 
 /--
-**Main theorem.** For RC, RA, and CC, the checker gives the exact verdict after each input with
-arrival staleness `d`.
+For RC, RA, and CC, the checker gives the exact verdict after each input with arrival staleness `d`.
+This is a corollary of `staleChecker_monitors_fresh`. The theorem `Admissible.stale_iff` gives the
+exact relation between the two sets of inputs.
 -/
 theorem staleChecker_monitors (hI : I ≤ .cc) (d : ℕ) :
     (staleChecker I d : OnlineChecker κ ν).Monitors I (Admissible.stale d) :=
   (staleChecker_monitors_fresh hI d).mono fun _ hl => ⟨hl.differentiated, hl.2⟩
 
 /--
-**Soundness without the assumption.** For each differentiated input, a violation that the checker
-reports is a violation, also if a read breaks the staleness bound.
+**Soundness without a staleness bound.** For each differentiated input, a violation that the checker
+reports is a violation. An external read can return a version outside the staleness bound.
 -/
 theorem staleChecker_sound (hI : I ≤ .cc) (d : ℕ) :
     (staleChecker I d : OnlineChecker κ ν).Sound I Admissible.differentiated := by
@@ -280,7 +286,8 @@ theorem staleChecker_sound (hI : I ≤ .cc) (d : ℕ) :
   | nil => exact fun _ hv => Bool.noConfusion hv
   | append_singleton l a ih =>
     intro hd hv
-    have hd' : (ofTrace l).Differentiated := hd.of_le (ofTrace_le_of_prefix (List.prefix_append _ _))
+    have hd' : (ofTrace l).Differentiated :=
+      hd.of_le (ofTrace_le_of_prefix (List.prefix_append _ _))
     cases hb : ((staleChecker I d).run (l ++ [a])).broken with
     | false =>
       have hf := broken_run_eq_false_iff.mp hb
@@ -292,9 +299,12 @@ theorem staleChecker_sound (hI : I ≤ .cc) (d : ℕ) :
       rw [← hv, OnlineChecker.verdictAfter, OnlineChecker.verdictAfter, OnlineChecker.run_concat]
       exact congrArg not (violation_step_of_broken hb).symm
 
-/-- The checker decides if the input has arrival staleness `d`, for each writer-first input. -/
-theorem stale_iff_broken_eq_false (hl : Admissible.writerFirst l) :
-    Admissible.stale d l ↔ ((staleChecker I d).run l).broken = false :=
-  ⟨fun h => broken_run_eq_false_iff.mpr h.2, fun h => ⟨hl, broken_run_eq_false_iff.mp h⟩⟩
+/-- For each differentiated and internally consistent input, the flag `broken` decides if the input
+has arrival staleness `d`. -/
+theorem stale_iff_broken_eq_false (hd : (ofTrace l).Differentiated)
+    (hc : (ofTrace l).IntConsistent) :
+    Admissible.stale d l ↔ ((staleChecker I d).run l).broken = false := by
+  rw [Admissible.stale_iff, broken_run_eq_false_iff]
+  exact ⟨fun h => h.2.2, fun h => ⟨hd, hc, h⟩⟩
 
 end IsolationMonitoring.Staleness

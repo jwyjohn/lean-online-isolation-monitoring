@@ -7,21 +7,25 @@ public import Mathlib.Data.List.ProdSigma
 /-!
 # The transitive closure on a set of nodes
 
-A checker with a small memory keeps the transitive closure of a graph on a set `S` of nodes only.
-This file shows that this data is sufficient when each new edge joins two members of `S`.
+A checker can keep the transitive closure of a graph on a set `S` of nodes only. This file shows
+that this data is sufficient when each new edge joins two members of `S`.
+
+The relation `Relation.restrict r S` of CSLib contains the pairs of `r` with the two members in the
+set `S`.
 
 ## Main definitions
 
-* `Rel.restrict S r`: the pairs of `r` with the two members in `S`.
 * `FinRel.addEdge R u v`: the closed edge list `R` after the new edge `(u, v)`.
 * `FinRel.addEdges c E`: the closed edge list and the cycle flag after the new edges `E`.
 
 ## Main statements
 
-* `restrict_transGen_sup`: if each edge of `e` joins two members of `S`, the transitive closure of
-  `r ⊔ e` on `S` is the transitive closure of `Rel.restrict S (TransGen r) ⊔ e` on `S`.
-* `acyclic_sup_iff_restrict`: for the same `e`, the relation `r ⊔ e` is acyclic if and only if `r`
-  is acyclic and `Rel.restrict S (TransGen r) ⊔ e` is acyclic.
+For the first two statements, let each edge of `e` join two members of `S`.
+
+* `restrict_transGen_sup`: on `S`, the relations `r ⊔ e` and
+  `Relation.restrict (TransGen r) S ⊔ e` have the same transitive closure.
+* `acyclic_sup_iff_restrict`: the relation `r ⊔ e` is acyclic if and only if `r` and
+  `Relation.restrict (TransGen r) S ⊔ e` are acyclic.
 * `FinRel.addEdges_spec`: `FinRel.addEdges` calculates the closure on `S` and the acyclicity.
 -/
 
@@ -31,16 +35,10 @@ namespace IsolationMonitoring
 
 open Relation
 
-variable {α : Type*} {r e : α → α → Prop} {S S' : α → Prop} {a b u v : α}
+variable {α : Type*} {r e : α → α → Prop} {S : Set α} {a b u v : α}
 
-/-- The pairs of `r` with the two members in the set `S`. -/
-def Rel.restrict (S : α → Prop) (r : α → α → Prop) : α → α → Prop := fun a b => S a ∧ S b ∧ r a b
-
-@[simp]
-theorem Rel.restrict_apply : Rel.restrict S r a b ↔ S a ∧ S b ∧ r a b := Iff.rfl
-
-/-- Each step of `Rel.restrict S (TransGen r) ⊔ e` is a path of `r ⊔ e`. -/
-theorem transGen_of_restrict_sup (h : TransGen (Rel.restrict S (TransGen r) ⊔ e) a b) :
+/-- Each step of `Relation.restrict (TransGen r) S ⊔ e` is a path of `r ⊔ e`. -/
+theorem transGen_of_restrict_sup (h : TransGen (Relation.restrict (TransGen r) S ⊔ e) a b) :
     TransGen (r ⊔ e) a b := by
   refine TransGen.closed (fun a b hab => ?_) _ _ h
   rcases hab with ⟨-, -, hab⟩ | hab
@@ -48,12 +46,14 @@ theorem transGen_of_restrict_sup (h : TransGen (Rel.restrict S (TransGen r) ⊔ 
   · exact TransGen.single (Or.inr hab)
 
 /--
-A path of `r ⊔ e` from `a` to `b` is a path of `r`, or it has a first part in `r` to a member `c`
-of `S`, a middle part in the restricted relation, and a last part in `r` from a member of `S`.
+The two cases for a path of `r ⊔ e` from `a` to `b`. In the first case, it is a path of `r`. In the
+second case, it has three parts. The first part is in `r` and ends in a member `c` of `S`. The
+middle part is in the restricted relation and ends in a member `c'` of `S`. The last part is in
+`r`.
 -/
-theorem transGen_sup_cases (he : ∀ a b, e a b → S a ∧ S b) (h : TransGen (r ⊔ e) a b) :
-    TransGen r a b ∨ ∃ c c', S c ∧ S c' ∧ ReflTransGen r a c ∧
-      TransGen (Rel.restrict S (TransGen r) ⊔ e) c c' ∧ ReflTransGen r c' b := by
+theorem transGen_sup_cases (he : ∀ a b, e a b → a ∈ S ∧ b ∈ S) (h : TransGen (r ⊔ e) a b) :
+    TransGen r a b ∨ ∃ c c', c ∈ S ∧ c' ∈ S ∧ ReflTransGen r a c ∧
+      TransGen (Relation.restrict (TransGen r) S ⊔ e) c c' ∧ ReflTransGen r c' b := by
   induction h with
   | single hab =>
     rcases hab with hab | hab
@@ -76,15 +76,15 @@ theorem transGen_sup_cases (he : ∀ a b, e a b → S a ∧ S b) (h : TransGen (
         · exact (h₂.tail (Or.inl ⟨hc', hS, h₃⟩)).tail (Or.inr hcb)
 
 /--
-**Restricted closure.** If each edge of `e` joins two members of `S`, a path of `r ⊔ e` between two
-members of `S` is a path of `Rel.restrict S (TransGen r) ⊔ e`.
+**Restricted closure.** Let each edge of `e` join two members of `S`. Then a path of `r ⊔ e` between
+two members of `S` is a path of `Relation.restrict (TransGen r) S ⊔ e`.
 -/
-theorem transGen_sup_iff_restrict (he : ∀ a b, e a b → S a ∧ S b) (ha : S a) (hb : S b) :
-    TransGen (r ⊔ e) a b ↔ TransGen (Rel.restrict S (TransGen r) ⊔ e) a b := by
+theorem transGen_sup_iff_restrict (he : ∀ a b, e a b → a ∈ S ∧ b ∈ S) (ha : a ∈ S) (hb : b ∈ S) :
+    TransGen (r ⊔ e) a b ↔ TransGen (Relation.restrict (TransGen r) S ⊔ e) a b := by
   refine ⟨fun h => ?_, transGen_of_restrict_sup⟩
   rcases transGen_sup_cases he h with h | ⟨c, c', hc, hc', h₁, h₂, h₃⟩
   · exact TransGen.single (Or.inl ⟨ha, hb, h⟩)
-  · have h₄ : TransGen (Rel.restrict S (TransGen r) ⊔ e) a c' := by
+  · have h₄ : TransGen (Relation.restrict (TransGen r) S ⊔ e) a c' := by
       rcases reflTransGen_iff_eq_or_transGen.mp h₁ with heq | h₁
       · exact heq ▸ h₂
       · exact TransGen.head (Or.inl ⟨ha, hc, h₁⟩) h₂
@@ -93,19 +93,19 @@ theorem transGen_sup_iff_restrict (he : ∀ a b, e a b → S a ∧ S b) (ha : S 
     · exact h₄.tail (Or.inl ⟨hc', hb, h₃⟩)
 
 /-- The restricted closure as an equation between relations. -/
-theorem restrict_transGen_sup (he : ∀ a b, e a b → S a ∧ S b) :
-    Rel.restrict S (TransGen (r ⊔ e)) =
-      Rel.restrict S (TransGen (Rel.restrict S (TransGen r) ⊔ e)) := by
+theorem restrict_transGen_sup (he : ∀ a b, e a b → a ∈ S ∧ b ∈ S) :
+    Relation.restrict (TransGen (r ⊔ e)) S =
+      Relation.restrict (TransGen (Relation.restrict (TransGen r) S ⊔ e)) S := by
   funext a b
   exact propext ⟨fun ⟨ha, hb, h⟩ => ⟨ha, hb, (transGen_sup_iff_restrict he ha hb).mp h⟩,
     fun ⟨ha, hb, h⟩ => ⟨ha, hb, (transGen_sup_iff_restrict he ha hb).mpr h⟩⟩
 
 /--
-**Restricted acyclicity.** If each edge of `e` joins two members of `S`, the relation `r ⊔ e` is
-acyclic if and only if `r` is acyclic and the restricted closure with `e` is acyclic.
+**Restricted acyclicity.** Let each edge of `e` join two members of `S`. Then the relation `r ⊔ e`
+is acyclic if and only if `r` is acyclic and the restricted closure with `e` is acyclic.
 -/
-theorem acyclic_sup_iff_restrict (he : ∀ a b, e a b → S a ∧ S b) :
-    Acyclic (r ⊔ e) ↔ Acyclic r ∧ Acyclic (Rel.restrict S (TransGen r) ⊔ e) := by
+theorem acyclic_sup_iff_restrict (he : ∀ a b, e a b → a ∈ S ∧ b ∈ S) :
+    Acyclic (r ⊔ e) ↔ Acyclic r ∧ Acyclic (Relation.restrict (TransGen r) S ⊔ e) := by
   constructor
   · intro h
     exact ⟨Acyclic.mono le_sup_left h,
@@ -119,13 +119,6 @@ theorem acyclic_sup_iff_restrict (he : ∀ a b, e a b → S a ∧ S b) :
       · exact heq ▸ h₄
       · exact h₄.tail (Or.inl ⟨hc', hc, h⟩)
 
-/-- A restriction to a smaller set does not need the pairs outside the larger set. -/
-theorem Rel.restrict_restrict (h : ∀ a, S' a → S a) :
-    Rel.restrict S' (Rel.restrict S r) = Rel.restrict S' r := by
-  funext a b
-  exact propext ⟨fun ⟨ha, hb, _, _, h⟩ => ⟨ha, hb, h⟩, fun ⟨ha, hb, hab⟩ =>
-    ⟨ha, hb, h a ha, h b hb, hab⟩⟩
-
 /-! ### Closed edge lists -/
 
 namespace FinRel
@@ -133,7 +126,7 @@ namespace FinRel
 variable [DecidableEq α]
 
 /--
-The closed edge list `R` after the new edge `(u, v)`: each node that is `u` or reaches `u` gets an
+The closed edge list `R` after the new edge `(u, v)`. Each node that is `u` or reaches `u` gets an
 edge to each node that is `v` or that `v` reaches.
 -/
 def addEdge (R : FinRel α) (u v : α) : FinRel α :=
@@ -154,23 +147,27 @@ theorem mem_addEdge {R : FinRel α} : (a, b) ∈ R.addEdge u v ↔
     List.mem_cons, List.mem_map, decide_eq_true_eq, Prod.exists, exists_and_right, exists_eq_right]
   by_cases h : (a, b) ∈ R <;> simp [h]
 
+omit [DecidableEq α] in
+/-- The members of a list that is a restricted relation. -/
+theorem mem_iff_of_toRel_eq_restrict {R : FinRel α} (hR : R.toRel = Relation.restrict r S) :
+    (a, b) ∈ R ↔ a ∈ S ∧ b ∈ S ∧ r a b :=
+  iff_of_eq (congrFun (congrFun hR a) b)
+
 /-- If `R` is the closure of `r` on `S`, then `R.addEdge u v` is the closure with the new edge. -/
-theorem toRel_addEdge {R : FinRel α} (hR : R.toRel = Rel.restrict S (TransGen r)) (hu : S u)
-    (hv : S v) : (R.addEdge u v).toRel = Rel.restrict S (TransGen (r ⊔ Rel.edge u v)) := by
-  have hmem : ∀ x y, (x, y) ∈ R ↔ S x ∧ S y ∧ TransGen r x y := fun x y =>
-    iff_of_eq (congrFun (congrFun hR x) y)
+theorem toRel_addEdge {R : FinRel α} (hR : R.toRel = Relation.restrict (TransGen r) S)
+    (hu : u ∈ S) (hv : v ∈ S) :
+    (R.addEdge u v).toRel = Relation.restrict (TransGen (r ⊔ Rel.edge u v)) S := by
   funext a b
-  refine propext ?_
-  rw [toRel_apply, mem_addEdge, Rel.restrict_apply]
-  simp only [hmem]
+  refine propext (mem_addEdge.trans ?_)
+  simp only [mem_iff_of_toRel_eq_restrict hR]
   constructor
   · rintro (⟨ha, hb, h⟩ | ⟨h₁, h₂⟩)
     · exact ⟨ha, hb, TransGen.mono le_sup_left _ _ h⟩
-    · have ha : S a ∧ ReflTransGen (r ⊔ Rel.edge u v) a u := by
+    · have ha : a ∈ S ∧ ReflTransGen (r ⊔ Rel.edge u v) a u := by
         rcases h₁ with rfl | ⟨ha, -, h⟩
         · exact ⟨hu, ReflTransGen.refl⟩
         · exact ⟨ha, (TransGen.mono le_sup_left _ _ h).to_reflTransGen⟩
-      have hb : S b ∧ ReflTransGen (r ⊔ Rel.edge u v) v b := by
+      have hb : b ∈ S ∧ ReflTransGen (r ⊔ Rel.edge u v) v b := by
         rcases h₂ with rfl | ⟨-, hb, h⟩
         · exact ⟨hv, ReflTransGen.refl⟩
         · exact ⟨hb, (TransGen.mono le_sup_left _ _ h).to_reflTransGen⟩
@@ -184,22 +181,21 @@ theorem toRel_addEdge {R : FinRel α} (hR : R.toRel = Rel.restrict S (TransGen r
 
 omit [DecidableEq α] in
 /-- The edge `(u, v)` closes a cycle if and only if `u = v` or the closure contains `(v, u)`. -/
-theorem acyclic_sup_edge_iff_mem {R : FinRel α} (hR : R.toRel = Rel.restrict S (TransGen r))
-    (hu : S u) (hv : S v) :
+theorem acyclic_sup_edge_iff_mem {R : FinRel α} (hR : R.toRel = Relation.restrict (TransGen r) S)
+    (hu : u ∈ S) (hv : v ∈ S) :
     Acyclic (r ⊔ Rel.edge u v) ↔ Acyclic r ∧ ¬ (u = v ∨ (v, u) ∈ R) := by
-  have hmem : (v, u) ∈ R ↔ S v ∧ S u ∧ TransGen r v u := iff_of_eq (congrFun (congrFun hR v) u)
-  rw [acyclic_sup_edge_iff, hmem, reflTransGen_iff_eq_or_transGen]
+  rw [acyclic_sup_edge_iff, mem_iff_of_toRel_eq_restrict hR, reflTransGen_iff_eq_or_transGen]
   simp [hu, hv]
 
 /--
-`addEdges` is correct: if `R` is the closure of `r` on `S`, the flag `c` shows a cycle of `r`, and
-each edge of `E` joins two members of `S`, then the result is the closure of `r` with the edges `E`
-on `S`, and the new flag shows a cycle of this relation.
+**`addEdges` is correct.** Let `R` be the closure of `r` on `S`, and let the flag `c` show a cycle
+of `r`. Let each edge of `E` join two members of `S`. Then the new list is the closure of `r` with
+the edges `E` on `S`. The new flag shows a cycle of this relation.
 -/
 theorem addEdges_spec {R : FinRel α} {c : Bool} {E : List (α × α)}
-    (hR : R.toRel = Rel.restrict S (TransGen r)) (hc : c = false ↔ Acyclic r)
-    (hE : ∀ p ∈ E, S p.1 ∧ S p.2) :
-    (addEdges (R, c) E).1.toRel = Rel.restrict S (TransGen (r ⊔ toRel E)) ∧
+    (hR : R.toRel = Relation.restrict (TransGen r) S) (hc : c = false ↔ Acyclic r)
+    (hE : ∀ p ∈ E, p.1 ∈ S ∧ p.2 ∈ S) :
+    (addEdges (R, c) E).1.toRel = Relation.restrict (TransGen (r ⊔ toRel E)) S ∧
       ((addEdges (R, c) E).2 = false ↔ Acyclic (r ⊔ toRel E)) := by
   induction E generalizing R c r with
   | nil =>

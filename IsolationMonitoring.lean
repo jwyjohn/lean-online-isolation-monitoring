@@ -35,6 +35,8 @@ public import IsolationMonitoring.Machine.Space
 public import IsolationMonitoring.Complexity.Params
 public import IsolationMonitoring.Complexity.Bound
 public import IsolationMonitoring.Monitoring.WriterFirst
+public import IsolationMonitoring.Monitoring.Trace
+public import IsolationMonitoring.Monitoring.Bits
 public import IsolationMonitoring.Monitoring.Staleness.Basic
 public import IsolationMonitoring.Monitoring.Staleness.Checker
 public import IsolationMonitoring.Monitoring.Staleness.Arrival
@@ -43,4 +45,5 @@ public import IsolationMonitoring.Monitoring.Staleness.Step
 public import IsolationMonitoring.Monitoring.Staleness.Correct
 public import IsolationMonitoring.Monitoring.Staleness.Size
 public import IsolationMonitoring.Monitoring.Staleness.Serial
+public import IsolationMonitoring.Monitoring.Staleness.Limits
 public import IsolationMonitoring.Targets

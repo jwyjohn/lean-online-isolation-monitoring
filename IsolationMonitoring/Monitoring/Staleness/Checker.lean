@@ -6,18 +6,24 @@ public import IsolationMonitoring.Foundations.RestrictedClosure
 /-!
 # The checker for inputs with a staleness bound
 
-This file defines an online checker that forgets transactions. The checker keeps a set of
-transactions whose size depends on the staleness bound `d`, the number of keys, and the number of
-sessions. The size does not depend on the length of the input.
+This file defines an online checker that forgets transactions. The number of transactions and list
+entries that the checker keeps has a bound. The bound depends on the staleness bound `d`, the number
+of keys, and the number of sessions. It does not depend on the length of the input.
+
+This is not a bound on the number of bits. The state contains transaction identifiers and values. An
+identifier contains a position in a session, and it needs more bits when the session becomes longer.
+A value also needs more bits when more values occur. The file `Limits.lean` proves that no fixed
+number of bits is sufficient.
 
 ## The kept transactions
 
 * The live transactions: the writers of the last `d` versions of each key, and the last transaction
   of each session. The parents of a new transaction are live: the writers that it reads from, and
   the last transaction of its session.
-* The anchors: for each live transaction `u`, each session, and each key `x`, the last writer of `x`
-  in the session that is `u` or an ancestor of `u` in `so ∪ wr`. The last writer of a key in a
-  session is an anchor of the last transaction of the session.
+* The anchors: a live transaction `u` has at most one anchor for each session and each key `x`. Let
+  the writers of `x` in the session that are `u` or an ancestor of `u` in `so ∪ wr` be given. The
+  anchor is the last one of them. The last writer of a key in a session is an anchor of the last
+  transaction of the session.
 
 The checker keeps the transitive closure of the saturated relation on the kept transactions.
 
@@ -26,15 +32,16 @@ The checker keeps the transitive closure of the saturated relation on the kept t
 * `Staleness.Version`, `Staleness.Anchor`, `Staleness.State`: the data of a state.
 * `Staleness.State.live`, `Staleness.State.kept`: the live and the kept transactions of a state.
 * `Staleness.trim d`: keep the first `d` versions of each key.
-* `Staleness.sources`: the writers that the premise of a level gives for one read.
+* `Staleness.sources`: the candidates for the source of an inferred edge, for one external read.
+* `Staleness.newEdges`: the edges that the checker adds for one arrival.
 * `Staleness.step I d`: the step for one arrival.
 * `Staleness.staleChecker I d`: the online checker.
 
-## A read that breaks the assumption
+## An external read outside the staleness bound
 
-If an external read does not return one of the last `d` versions of its key, the assumption is
-broken. Then the checker sets the flag `broken` and stops. It does not report a violation, because
-such a read can be correct. The verdict is `false` only if the checker found a cycle.
+An external read can return a value that is not one of the last `d` versions of its key. Then the
+checker sets the flag `broken` and stops. It does not report a violation, because such a read can be
+correct. The verdict is `false` only if the checker found a cycle.
 -/
 
 @[expose] public section
@@ -78,7 +85,7 @@ structure State (κ ν : Type) where
   reach : FinRel TxnId
   /-- `true` if the checker found a cycle. -/
   violation : Bool
-  /-- `true` if a read did not return one of the last `d` versions of its key. -/
+  /-- `true` if an external read did not return one of the last `d` versions of its key. -/
   broken : Bool
 deriving DecidableEq, Repr
 
@@ -100,7 +107,8 @@ end State
 
 variable [DecidableEq κ]
 
-/-- Keep the first versions of each key. The list `seen` contains the keys of the versions before. -/
+/-- Keep the first versions of each key. The list `seen` contains the keys of the versions
+before. -/
 def trimAux (d : ℕ) : List κ → List (Version κ ν) → List (Version κ ν)
   | _, [] => []
   | seen, e :: L =>
@@ -113,7 +121,7 @@ def trim (d : ℕ) (L : List (Version κ ν)) : List (Version κ ν) := trimAux 
 def newVersions (T : Txn κ ν) (t : TxnId) : List (Version κ ν) :=
   T.writeKeys.dedup.filterMap fun k => (T.lastWrite k).map fun v => ⟨k, v, t⟩
 
-/-- The writer of the value of a read, if the state contains the version. -/
+/-- The key of an external read and the writer of its value, if the state contains the version. -/
 def lookup [DecidableEq ν] (V : List (Version κ ν)) (kv : κ × ν) : Option (κ × TxnId) :=
   (V.find? fun e => e.key = kv.1 ∧ e.val = kv.2).map fun e => (kv.1, e.writer)
 
@@ -124,9 +132,13 @@ def newId (s : ℕ) : List TxnId → TxnId
   | u :: _ => ⟨s, u.idx + 1⟩
 
 /--
-The writers of `x` that must commit before the writer of a read of `x`. The new transaction has the
-reads `rs`, and the read has the index `j`. The list `prev` contains the last transaction of the
-session. The function gives only kept writers. The list is correct for RC, RA, and CC.
+The candidates for the source of an inferred edge, for one external read of key `x`. The edge ends
+in the writer of the read. The list `rs` contains the external reads of the new transaction with
+their writers, and the read has the index `j`. The list `prev` contains the last transaction of the
+session.
+
+Each candidate is a kept writer of `x` that satisfies the premise of the level `I`, for RC, RA, and
+CC. A candidate can be the writer of the read. Then it gives no edge, and `newEdges` removes it.
 -/
 def sources (I : Level) (A : List (Anchor κ)) (prev : List TxnId) (rs : List (κ × TxnId)) (j : ℕ)
     (x : κ) : List TxnId :=
@@ -136,7 +148,12 @@ def sources (I : Level) (A : List (Anchor κ)) (prev : List TxnId) (rs : List (�
       (A.filter fun e => e.node ∈ prev ∧ e.key = x ∧ e.writer.sid = e.node.sid).map Anchor.writer
   | _ => (A.filter fun e => e.node ∈ prev ++ rs.map Prod.snd ∧ e.key = x).map Anchor.writer
 
-/-- The new edges: the edges from the parents to the new transaction `t`, and the inferred edges. -/
+/--
+The edges that the checker adds for the new transaction `t`. The first part contains an edge to `t`
+from each writer in `rs` and from the last transaction of the session. The second part contains the
+inferred edges. For each external read, each candidate in `sources` that is not the writer of the
+read gives an edge to this writer.
+-/
 def newEdges (I : Level) (A : List (Anchor κ)) (prev : List TxnId) (rs : List (κ × TxnId))
     (t : TxnId) : List (TxnId × TxnId) :=
   (prev ++ rs.map Prod.snd).map (fun p => (p, t)) ++
@@ -155,7 +172,8 @@ def newAnchors (C : List (Anchor κ)) : List (Anchor κ) :=
   (C.filter fun e => ∀ e' ∈ C, e'.key = e.key → e'.writer.sid = e.writer.sid →
     e'.writer.idx ≤ e.writer.idx).dedup
 
-/-- The state after the new transaction `T` of session `s` whose reads have the writers `rs`. -/
+/-- The state after the new transaction `T` of session `s`. The list `rs` contains the external
+reads of `T` with their writers. -/
 def update (I : Level) (d : ℕ) (σ : State κ ν) (s : ℕ) (T : Txn κ ν) (rs : List (κ × TxnId)) :
     State κ ν :=
   let prev := σ.prev s
@@ -175,8 +193,8 @@ def update (I : Level) (d : ℕ) (σ : State κ ν) (s : ℕ) (T : Txn κ ν) (r
     broken := false }
 
 /--
-The step for one arrival. If the assumption is broken, the state does not change. If a read does
-not return a kept version, the assumption becomes broken.
+The step for one arrival. If the flag `broken` is `true`, the state does not change. If an external
+read does not return a kept version, the flag becomes `true`.
 -/
 def step [DecidableEq ν] (I : Level) (d : ℕ) (σ : State κ ν) (a : Arrival κ ν) : State κ ν :=
   if σ.broken then σ

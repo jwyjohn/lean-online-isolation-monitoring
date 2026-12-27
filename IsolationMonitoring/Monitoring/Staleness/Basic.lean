@@ -1,6 +1,6 @@
 module
 
-public import IsolationMonitoring.Monitoring.WriterFirst
+public import IsolationMonitoring.Monitoring.Trace
 
 /-!
 # Arrival staleness
@@ -19,13 +19,26 @@ arrived before the reader.
 ## Main statements
 
 * `Staleness.fresh_concat`: the staleness bound after one more arrival.
-* `Staleness.Fresh.of_length_versions_le`: an input with at most `d` versions of each key has the
-  staleness bound `d`, if it has some staleness bound.
-* `Staleness.Fresh.readsResolved`: a staleness bound gives a writer to each external read.
-* `Admissible.stale_iff`: the staleness bound implies that each writer arrives before its readers.
+* `Staleness.Fresh.of_length_versions_le`: let an input have some staleness bound and at most `d`
+  versions of each key. Then it has the staleness bound `d`.
+* `Staleness.Fresh.writer?_isSome`: a staleness bound gives an earlier writer to each external read.
 * `Admissible.stale.of_prefix`: a prefix of an input with arrival staleness `d` has arrival
   staleness `d`.
 * `Admissible.stale.mono`: a larger bound permits more inputs.
+
+## The relation between the two sets of inputs
+
+The correctness theorem of the checker holds for each differentiated input with `Fresh d`. This set
+contains the inputs of `Admissible.stale d`.
+
+* `Staleness.Fresh.writerFirst`: a differentiated and internally consistent input with a staleness
+  bound is writer-first.
+* `Admissible.stale_iff`: the inputs of `Admissible.stale d` are the differentiated inputs with
+  `Fresh d` that are internally consistent. Internal consistency is the only difference.
+* `Admissible.stale_iff_prefixResolved`: the weaker assumption `Admissible.prefixResolved` gives
+  the same set. In a differentiated input with a staleness bound, no transaction reads its own last
+  write.
+* `Admissible.exists_fresh_not_stale`: the first set is larger than the second set.
 -/
 
 @[expose] public section
@@ -54,11 +67,14 @@ variable {d d' : ℕ} {l p : List (Arrival κ ν)} {a : Arrival κ ν} {k : κ} 
 
 @[simp] theorem versions_nil (k : κ) : versions ([] : List (Arrival κ ν)) k = [] := rfl
 
+/-- The versions after one more arrival. -/
 theorem versions_concat (l : List (Arrival κ ν)) (a : Arrival κ ν) (k : κ) :
     versions (l ++ [a]) k = (a.txn.lastWrite k).toList ++ versions l k := by
-  simp only [versions, List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append,
-    List.cons_append, List.filterMap_cons]
-  cases a.txn.lastWrite k <;> rfl
+  cases h : a.txn.lastWrite k <;> simp [versions, h]
+
+/-- A version of a key is the last write of the key in some arrival. -/
+theorem mem_versions : v ∈ versions l k ↔ ∃ b ∈ l, b.txn.lastWrite k = some v := by
+  simp [versions]
 
 theorem fresh_nil (d : ℕ) : Fresh d ([] : List (Arrival κ ν)) := by
   intro p a h
@@ -94,48 +110,27 @@ theorem Fresh.of_length_versions_le (h : Fresh d' l) (hlen : ∀ k, (versions l 
   rw [List.take_of_length_le hle]
   exact List.mem_of_mem_take (h p a hp kv hkv)
 
-/-- Each version has a writer in the history. -/
-theorem exists_writer_of_mem_versions (h : v ∈ versions l k) :
-    ∃ u ∈ ofTrace l, ((ofTrace l).txn u).lastWrite k = some v := by
-  induction l using List.reverseRecOn with
-  | nil => exact absurd h List.not_mem_nil
-  | append_singleton l a ih =>
-    rw [versions_concat] at h
-    rw [ofTrace_concat]
-    rcases List.mem_append.mp h with h | h
-    · refine ⟨_, mem_push.mpr (Or.inr rfl), ?_⟩
-      rw [add, txn_push_nextId]
-      exact Option.mem_toList.mp h
-    · obtain ⟨u, hu, hv⟩ := ih h
-      refine ⟨u, mem_push.mpr (Or.inl hu), ?_⟩
-      rw [add, txn_push_of_mem _ _ hu]
-      exact hv
-
 variable [DecidableEq ν]
 
-theorem writer?_isSome_iff {H : History κ ν} : (H.writer? k v).isSome ↔
-    ∃ u ∈ H, (H.txn u).lastWrite k = some v := by
-  simp [writer?, List.find?_isSome]
+/-- A staleness bound gives a writer among the earlier arrivals to each external read. -/
+theorem Fresh.writer?_isSome (h : Fresh d l) (hp : p ++ [a] <+: l) {kv : κ × ν}
+    (hkv : kv ∈ a.txn.extReads) : ((ofTrace p).writer? kv.1 kv.2).isSome :=
+  writer?_ofTrace_isSome_iff.mpr (mem_versions.mp (List.mem_of_mem_take (h p a hp kv hkv)))
 
-/-- A staleness bound gives a writer to each external read. -/
+/-- A staleness bound gives a writer to each external read of the history. -/
 theorem Fresh.readsResolved (h : Fresh d l) : (ofTrace l).ReadsResolved := by
-  induction l using List.reverseRecOn with
-  | nil => exact fun t ht => absurd (mem_ids.mp ht) (notMem_empty t)
-  | append_singleton l a ih =>
-    obtain ⟨h₁, h₂⟩ := fresh_concat.mp h
-    intro t ht kv hkv
-    -- a value with a writer before the arrival has a writer after the arrival
-    have hold : (∃ u ∈ ofTrace l, ((ofTrace l).txn u).lastWrite kv.1 = some kv.2) →
-        ((ofTrace (l ++ [a])).writer? kv.1 kv.2).isSome := by
-      rintro ⟨u, hu, hv⟩
-      have hle := ofTrace_le_of_prefix (List.prefix_append l [a])
-      exact writer?_isSome_iff.mpr ⟨u, mem_of_le hle hu, by rw [txn_of_le hle hu]; exact hv⟩
-    rw [ofTrace_concat] at ht hkv
-    rcases mem_push.mp (mem_ids.mp ht) with ht | rfl
-    · rw [add, txn_push_of_mem _ _ ht] at hkv
-      exact hold (writer?_isSome_iff.mp (ih h₁ t (mem_ids.mpr ht) kv hkv))
-    · rw [add, txn_push_nextId] at hkv
-      exact hold (exists_writer_of_mem_versions (List.mem_of_mem_take (h₂ kv hkv)))
+  refine readsResolved_ofTrace_iff.mpr fun a ha kv hkv => ?_
+  obtain ⟨l₁, l₂, rfl⟩ := List.append_of_mem ha
+  obtain ⟨b, hb, hv⟩ := writer?_ofTrace_isSome_iff.mp (h.writer?_isSome (p := l₁) ⟨l₂, by simp⟩ hkv)
+  exact ⟨b, List.mem_append_left _ hb, hv⟩
+
+/--
+Let an input be differentiated and internally consistent. If it has a staleness bound, then it is
+writer-first.
+-/
+theorem Fresh.writerFirst (h : Fresh d l) (hd : (ofTrace l).Differentiated)
+    (hc : (ofTrace l).IntConsistent) : Admissible.writerFirst l :=
+  ⟨hd, hc, fun _ _ hp _ hkv => h.writer?_isSome hp hkv⟩
 
 end Staleness
 
@@ -144,16 +139,13 @@ namespace Admissible
 variable [DecidableEq ν]
 
 /--
-The inputs with arrival staleness `d`: the input is writer-first, and each external read returns one
-of the last `d` versions of its key that arrived before the reader.
+The inputs with arrival staleness `d`. The input is writer-first: each external read has a writer
+among the earlier arrivals. Each external read also returns one of the last `d` versions of its key
+that arrived before the reader.
 -/
 def stale (d : ℕ) (l : List (Arrival κ ν)) : Prop := writerFirst l ∧ Staleness.Fresh d l
 
 variable {d d' : ℕ} {l p : List (Arrival κ ν)}
-
-theorem writerFirst.of_prefix (h : writerFirst l) (hp : p <+: l) : writerFirst p :=
-  ⟨h.1.of_le (ofTrace_le_of_prefix hp), h.2.1.of_le (ofTrace_le_of_prefix hp),
-    fun q hq => h.2.2 q (hq.trans hp)⟩
 
 /-- A prefix of an input with arrival staleness `d` has arrival staleness `d`. -/
 theorem stale.of_prefix (h : stale d l) (hp : p <+: l) : stale d p :=
@@ -164,11 +156,32 @@ theorem stale.mono (hd : d ≤ d') (h : stale d l) : stale d' l := ⟨h.1, h.2.m
 
 theorem stale.differentiated (h : stale d l) : differentiated l := h.1.1
 
-/-- The staleness bound implies that each writer arrives before its readers. -/
+/--
+**The exact domain.** An input has arrival staleness `d` if and only if it is differentiated and
+internally consistent and has the staleness bound `d`. The bound gives the earlier writers.
+-/
 theorem stale_iff : stale d l ↔
     (ofTrace l).Differentiated ∧ (ofTrace l).IntConsistent ∧ Staleness.Fresh d l :=
-  ⟨fun h => ⟨h.1.1, h.1.2.1, h.2⟩,
-    fun h => ⟨⟨h.1, h.2.1, fun _ hp => (h.2.2.of_prefix hp).readsResolved⟩, h.2.2⟩⟩
+  ⟨fun h => ⟨h.1.1, h.1.2.1, h.2⟩, fun h => ⟨h.2.2.writerFirst h.1 h.2.1, h.2.2⟩⟩
+
+/--
+With a staleness bound, the assumptions `prefixResolved` and `writerFirst` agree. The bound gives
+an earlier writer. Thus no external read of a differentiated input returns the last write of its
+reader.
+-/
+theorem stale_iff_prefixResolved : stale d l ↔ prefixResolved l ∧ Staleness.Fresh d l :=
+  ⟨fun h => ⟨h.1.prefixResolved, h.2⟩, fun h => stale_iff.mpr ⟨h.1.1, h.1.2.1, h.2⟩⟩
+
+/--
+A differentiated input exists that has each staleness bound and that is not in `stale d` for any
+`d`. Its transaction writes the value 1 and then reads the value 2 from the same key.
+-/
+theorem exists_fresh_not_stale : ∃ l : List (Arrival ℕ ℕ),
+    (ofTrace l).Differentiated ∧ (∀ d, Staleness.Fresh d l) ∧ ∀ d, ¬ stale d l := by
+  refine ⟨[⟨0, ⟨[.write 0 1, .read 0 2]⟩⟩], by decide, fun d => ?_, fun d h => ?_⟩
+  · exact (Staleness.fresh_concat (l := [])).mpr ⟨Staleness.fresh_nil d, by simp [Txn.extReads,
+      Txn.extReadsAux]⟩
+  · exact absurd h.1.intConsistent (by decide)
 
 end Admissible
 

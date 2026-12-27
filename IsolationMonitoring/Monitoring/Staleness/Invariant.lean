@@ -18,13 +18,25 @@ connection.
 
 ## Main statements
 
-* `Staleness.exists_anchor`: each writer that is an ancestor of `u` has an anchor of `u` that is the
-  same transaction or a later transaction of the same session.
-* `Staleness.Inv.transGen_newEdges`: the edges that the checker adds give the same transitive closure as
-  all new edges of the saturated relation. An edge from a forgotten transaction is not necessary,
-  because a kept later transaction of the same session has the same edge.
-* `Staleness.Inv.newEdges_kept`: each edge that the checker adds joins two members of the kept set
-  with the new transaction.
+* `Staleness.exists_anchor`: let a writer of a key be `u` or an ancestor of `u`. Then `u` has an
+  anchor for the key that is the same transaction or a later transaction of the same session.
+* `Staleness.Inv.sources_sound`, `Staleness.Inv.sources_complete`: the candidates in `sources`
+  satisfy the premise of the level. Each transaction that satisfies the premise is a candidate, or a
+  later transaction of its session is a candidate.
+* `Staleness.Inv.transGen_newEdges`: the old saturated relation with the edges in `newEdges` has the
+  same transitive closure as the new saturated relation.
+* `Staleness.Inv.newEdges_kept`: each edge in `newEdges` joins two members of a set. The set
+  contains the kept transactions and the new transaction.
+
+## Edges from forgotten transactions
+
+Let the saturated relation have a new edge from `a` to `b`, and let `a` be forgotten. Then a kept
+transaction `c` of the session of `a` replaces `a`. Two cases are possible.
+
+* The transaction `c` is not `b`. Then the checker adds the edge from `c` to `b`. The session order
+  gives the edge from `a` to `c`.
+* The transaction `c` is `b`. Then the checker adds no edge, because the edge from `a` to `b` is
+  already in the session order.
 -/
 
 @[expose] public section
@@ -86,8 +98,8 @@ variable [DecidableEq ν] {H : History κ ν} {σ : State κ ν} {s : ℕ} {T : 
 /-! ### Anchors -/
 
 /--
-The meaning of an anchor: `e.writer` writes `e.key`, it is `e.node` or an ancestor of `e.node`, and
-no later transaction of its session has these two properties.
+The meaning of an anchor. The transaction `e.writer` writes `e.key`, and it is `e.node` or an
+ancestor of `e.node`. No later transaction of its session has these two properties.
 -/
 def IsAnchor (H : History κ ν) (e : Anchor κ) : Prop :=
   H.toAbs.Writes e.writer e.key ∧ ReflTransGen H.toAbs.rel e.writer e.node ∧
@@ -111,13 +123,7 @@ theorem exists_anchor (hw : H.toAbs.Writes a k) (ha : ReflTransGen H.toAbs.rel a
       obtain ⟨c', hc', hs, hle⟩ := ih hcw hcu (by rw [hc]; omega)
       exact ⟨c', hc', hs.trans hc, by omega⟩
 
-/-- In an acyclic history, an ancestor in the same session has a smaller index. -/
-theorem idx_le_of_reflTransGen (hac : Acyclic H.toAbs.rel) (hs : a.sid = b.sid) (hb : b ∈ H)
-    (h : ReflTransGen H.toAbs.rel a b) : a.idx ≤ b.idx := by
-  by_contra hlt
-  have hso : H.toAbs.rel b a := Or.inl ⟨hs.symm, Nat.lt_of_not_le hlt, reflTransGen_rel_mem h hb⟩
-  exact hac.irrefl b (TransGen.head' hso h)
-
+/-- In an acyclic history, each writer of a key is its own anchor for the key. -/
 theorem isAnchor_self (hac : Acyclic H.toAbs.rel) (hw : H.toAbs.Writes a k) :
     IsAnchor H ⟨a, k, a⟩ :=
   ⟨hw, ReflTransGen.refl, fun _ hs _ h => idx_le_of_reflTransGen hac hs (mem_of_toAbs_writes hw) h⟩
@@ -137,17 +143,12 @@ structure Inv (I : Level) (H : History κ ν) (σ : State κ ν) : Prop where
   /-- `σ.anchors` contains the anchors of the live transactions. -/
   anchors : ∀ e, e ∈ σ.anchors ↔ e.node ∈ σ.live ∧ IsAnchor H e
   /-- `σ.reach` is the closure of the saturated relation on the kept transactions. -/
-  reach : σ.reach.toRel = Rel.restrict (· ∈ σ.kept) (TransGen (H.toAbs.saturation I))
+  reach : σ.reach.toRel = Relation.restrict (TransGen (H.toAbs.saturation I)) {u | u ∈ σ.kept}
   /-- The flag `violation` shows a cycle of the saturated relation. -/
   violation : σ.violation = false ↔ Acyclic (H.toAbs.saturation I)
 
 omit [DecidableEq κ] [DecidableEq ν] in
 theorem mem_prev : u ∈ σ.prev s ↔ u ∈ σ.lasts ∧ u.sid = s := by simp [State.prev]
-
-theorem saturation_mem (h : H.toAbs.saturation I a b) : a ∈ H ∧ b ∈ H := by
-  rcases h with h | ⟨t₃, j, k, hr, -, hw, -⟩
-  · exact ⟨rel_mem_left h, rel_mem_right h⟩
-  · exact ⟨mem_of_toAbs_writes hw, writer_mem_of_mem_reads (List.mem_of_getElem? hr)⟩
 
 namespace Inv
 
@@ -222,7 +223,7 @@ theorem live_of_parent (hlive : ∀ w ∈ rs.map Prod.snd, w ∈ σ.live)
 
 /-! ### The new edges -/
 
-/-- Each source that the checker uses satisfies the premise of the level. -/
+/-- Each candidate in `sources` writes the key and satisfies the premise of the level. -/
 theorem sources_sound (hI : I ≤ .cc) (h : t₂ ∈ sources I σ.anchors (σ.prev s) rs j k) :
     H.toAbs.Writes t₂ k ∧ NewPremise I H s rs t₂ j := by
   cases I with
@@ -254,8 +255,8 @@ theorem sources_sound (hI : I ≤ .cc) (h : t₂ ∈ sources I σ.anchors (σ.pr
   | _ => exact absurd hI (by decide)
 
 /--
-Each transaction that satisfies the premise is a source that the checker uses, or a later
-transaction of the same session is such a source.
+Let a writer of the key satisfy the premise of the level. Then it is a candidate in `sources`, or a
+later transaction of its session is a candidate.
 -/
 theorem sources_complete (hI : I ≤ .cc) (hlive : ∀ w ∈ rs.map Prod.snd, w ∈ σ.live)
     (hw : H.toAbs.Writes t₂ k) (hp : NewPremise I H s rs t₂ j) :
@@ -270,12 +271,7 @@ theorem sources_complete (hI : I ≤ .cc) (hlive : ∀ w ∈ rs.map Prod.snd, w 
     refine ⟨c, (inv.anchors _).mpr ⟨hpl, hc⟩, hs, ?_⟩
     rcases Nat.lt_or_eq_of_le hle with hlt | heq
     · exact Or.inr ⟨hs.symm, hlt, mem_of_toAbs_writes hc.1⟩
-    · refine Or.inl ?_
-      obtain ⟨s₁, i₁⟩ := t₂
-      obtain ⟨s₂, i₂⟩ := c
-      cases hs
-      cases heq
-      rfl
+    · exact Or.inl (congrArg₂ TxnId.mk hs.symm heq)
   cases I with
   | rc =>
     obtain ⟨i, hij, hi⟩ := hp
@@ -315,8 +311,9 @@ omit inv in
 theorem mem_newEdges {A : List (Anchor κ)} {prev : List TxnId} {t : TxnId} :
     (a, b) ∈ newEdges I A prev rs t ↔ (a ∈ prev ++ rs.map Prod.snd ∧ b = t) ∨
       ∃ j k, rs[j]? = some (k, b) ∧ a ≠ b ∧ a ∈ sources I A prev rs j k := by
-  simp only [newEdges, List.mem_append (s := List.map _ _), List.mem_flatMap, List.mem_map (b := (a, b)),
-    List.mem_filter, Prod.mk.injEq, decide_not, Bool.not_eq_true', decide_eq_false_iff_not]
+  simp only [newEdges, List.mem_append (s := List.map _ _), List.mem_flatMap,
+    List.mem_map (b := (a, b)), List.mem_filter, Prod.mk.injEq, decide_not, Bool.not_eq_true',
+    decide_eq_false_iff_not]
   constructor
   · rintro (⟨p, hp, rfl, rfl⟩ | ⟨⟨⟨k, w⟩, j⟩, hr, c, ⟨hc, hne⟩, rfl, rfl⟩)
     · exact Or.inl ⟨hp, rfl⟩
@@ -326,8 +323,8 @@ theorem mem_newEdges {A : List (Anchor κ)} {prev : List TxnId} {t : TxnId} :
     · exact Or.inr ⟨((k, b), j), List.mem_zipIdx_iff_getElem?.mpr hr, a, ⟨hc, hne⟩, rfl, rfl⟩
 
 /--
-**Forgotten sources.** The edges that the checker adds give the same transitive closure as all new
-edges of the saturated relation.
+**Forgotten sources.** With the old saturated relation, the edges in `newEdges` give the same
+transitive closure as all new edges in `NewEdge`. The two sets of edges can be different.
 -/
 theorem transGen_newEdges (hI : I ≤ .cc) (hlive : ∀ w ∈ rs.map Prod.snd, w ∈ σ.live) :
     TransGen (H.toAbs.saturation I ⊔ NewEdge I H s rs) =
@@ -384,7 +381,7 @@ theorem sources_kept (h : t₂ ∈ sources I σ.anchors (σ.prev s) rs j k) : t�
   | _ => exact hgen _ h
 
 omit [DecidableEq ν] inv in
-/-- Each new edge joins two members of the kept set with the new transaction. -/
+/-- Each member of an edge in `newEdges` is a kept transaction or the new transaction. -/
 theorem newEdges_kept {t : TxnId} (hlive : ∀ w ∈ rs.map Prod.snd, w ∈ σ.live)
     (h : (a, b) ∈ newEdges I σ.anchors (σ.prev s) rs t) :
     (a ∈ σ.kept ∨ a = t) ∧ (b ∈ σ.kept ∨ b = t) := by
