@@ -7,9 +7,11 @@ public import IsolationMonitoring.Checker.Reference
 # Dead values
 
 A value is dead if each later external read of the value is a violation. This file shows that the
-set of dead values depends on the set of admissible inputs. If a new session can arrive, no
-written value is dead after a satisfied input. If the input has one session only, the dead values
-are the overwritten values, for the levels from RA to SER.
+set of dead values depends on the set of admissible inputs. It examines three sets: the clean
+inputs, the writer-first inputs, and the inputs with `prefixResolved`. For each set, let the
+history of an admissible input satisfy the level. If a new session can arrive, no written value is
+dead. If the inputs have one session only, the dead written values are the overwritten values, for
+the levels from RA to SER. After a violation, each value is dead.
 
 In this file, a written value is the last write of a key in a transaction. Only a last write has a
 writer (`History.writer?`). An internal read is not a read of a value in the sense of this file.
@@ -29,20 +31,25 @@ the state of a correct checker must contain.
 
 ## Main statements
 
+The part `clean`, `writerFirst`, or `prefixResolved` of a name gives the set of admissible inputs.
+The statement `Forget.exists_not_dead_of_writes` is about clean inputs.
+
 * `Forget.not_dead_clean`, `Forget.not_dead_writerFirst`, `Forget.not_dead_prefixResolved`:
-  **no written value is dead** after a satisfied input.
-* `Forget.dead_clean_iff`, `Forget.dead_writerFirst_iff`, `Forget.dead_prefixResolved_iff`: a
-  written value is dead if and only if the history has a violation.
-* `Forget.exists_not_dead_of_writes`, `Forget.exists_not_dead_writerFirst_of_writes`: each
-  transaction with a write has a value that is not dead. Thus a rule that rejects each later
-  external read from some transaction with a write is not correct.
-* `Forget.dead_of_overwritten`: on inputs with one session, an overwritten value is dead for
-  each level from RA to SER.
+  **no written value is dead** after an admissible input whose history satisfies the level.
+* `Forget.dead_clean_iff`, `Forget.dead_writerFirst_iff`, `Forget.dead_prefixResolved_iff`: after
+  an admissible input, a written value is dead if and only if the history violates the level.
+* `Forget.exists_not_dead_of_writes`, `Forget.exists_not_dead_writerFirst_of_writes`: let the
+  history of an admissible input satisfy the level. Then each transaction with a write has a value
+  that is not dead. Thus a checker that rejects each later external read from this transaction is
+  not correct.
+* `Forget.dead_of_overwritten`: let each admissible input be differentiated. On inputs with one
+  session, an overwritten value is dead for each level from RA to SER.
 * `Forget.dead_oneSession_clean_iff`, `Forget.dead_oneSession_writerFirst_iff`,
-  `Forget.dead_oneSession_prefixResolved_iff`: let the input be satisfied and have one session.
-  Then a written value is dead if and only if the level is RA or stronger and the value is
-  overwritten.
-* `Forget.exists_dead_oneSession`: a dead value exists on inputs with one session.
+  `Forget.dead_oneSession_prefixResolved_iff`: let the history of an admissible input with one
+  session satisfy the level. Then a written value is dead if and only if the level is RA or
+  stronger and the value is overwritten.
+* `Forget.exists_dead_oneSession`: on inputs with one session, a written value can be dead although
+  the history satisfies each level.
 -/
 
 @[expose] public section
@@ -78,12 +85,13 @@ theorem Dead.append (hd : Dead I A l k v) (w : List (Arrival κ ν)) : Dead I A 
   rw [List.append_assoc] at hw ⊢
   exact hd (w ++ w') hw ⟨a, List.mem_append_right _ ha, hkv⟩
 
-/-- After a violation, each value is dead. -/
+/-- Let each admissible input be differentiated. Then each value is dead after a violation. -/
 theorem dead_of_not_sat (hA : ∀ l, A l → (ofTrace l).Differentiated) (hI : ¬ ofTrace l ⊨ I) :
     Dead I A l k v :=
   fun _ hw _ => not_sat_of_le (ofTrace_le_of_prefix (List.prefix_append _ _)) (hA _ hw) hI
 
-/-- If a reader in a new session is admissible, the value is not dead after a satisfied input. -/
+/-- Let the history of `l` be differentiated, and let it satisfy `I`. Let a reader of the value `v`
+be admissible after `l` in each new session. Then `v` is not dead. -/
 theorem not_dead_of_reader (hd : (ofTrace l).Differentiated) (hI : ofTrace l ⊨ I)
     (hA : ∀ s, (∀ a ∈ l, a.sid ≠ s) → A (l ++ [reader s k v])) : ¬ Dead I A l k v := by
   intro hdead
@@ -99,20 +107,23 @@ theorem not_dead_writerFirst (hl : Admissible.writerFirst l) (hI : ofTrace l ⊨
     (hw : (ofTrace l).writer? k v = some t) : ¬ Dead I Admissible.writerFirst l k v :=
   not_dead_of_reader hl.1 hI fun _ _ => writerFirst_reader hl hw
 
-/-- **No written value is dead (inputs with resolved reads in each prefix).** -/
+/--
+**No written value is dead (inputs with resolved reads in each prefix).** Let `prefixResolved`
+hold for the input, and let its history satisfy `I`. Then a value that has a writer is not dead.
+-/
 theorem not_dead_prefixResolved (hl : Admissible.prefixResolved l) (hI : ofTrace l ⊨ I)
     (hw : (ofTrace l).writer? k v = some t) : ¬ Dead I Admissible.prefixResolved l k v :=
   not_dead_of_reader hl.1 hI fun _ _ => prefixResolved_reader hl hw
 
-/-- After a writer-first input, a written value is dead if and only if the history has a
-violation. -/
+/-- After a writer-first input, a written value is dead for `I` if and only if the history violates
+`I`. -/
 theorem dead_writerFirst_iff (hl : Admissible.writerFirst l)
     (hw : (ofTrace l).writer? k v = some t) :
     Dead I Admissible.writerFirst l k v ↔ ¬ ofTrace l ⊨ I :=
   ⟨fun hdead hI => not_dead_writerFirst hl hI hw hdead, dead_of_not_sat fun _ h => h.1⟩
 
-/-- Let the reads of the input be resolved in each prefix. Then a written value is dead if and
-only if the history has a violation. -/
+/-- Let `prefixResolved` hold for the input. Then a written value is dead for `I` if and only if the
+history violates `I`. -/
 theorem dead_prefixResolved_iff (hl : Admissible.prefixResolved l)
     (hw : (ofTrace l).writer? k v = some t) :
     Dead I Admissible.prefixResolved l k v ↔ ¬ ofTrace l ⊨ I :=
@@ -120,8 +131,8 @@ theorem dead_prefixResolved_iff (hl : Admissible.prefixResolved l)
 
 /--
 **Each transaction with a write has a value that is not dead (writer-first inputs).** Let the
-history of the input satisfy `I`. Then each transaction that writes a key `k` is the writer of a
-value of `k` that is not dead.
+history of a writer-first input satisfy `I`. Then each transaction that writes a key `k` is the
+writer of a value of `k` that is not dead.
 -/
 theorem exists_not_dead_writerFirst_of_writes (hl : Admissible.writerFirst l)
     (hI : ofTrace l ⊨ I) (hk : ((ofTrace l).txn t).Writes k) :
@@ -143,16 +154,17 @@ theorem not_dead_clean (hl : Targets.Clean l) (hI : ofTrace l ⊨ I)
     (hw : (ofTrace l).writer? k v = some t) : ¬ Dead I Targets.Clean l k v :=
   not_dead_of_reader hl.1.differentiated hI fun _ _ => clean_reader hl hw
 
-/-- After a clean input, a written value is dead if and only if the history has a violation. -/
+/-- After a clean input, a written value is dead for `I` if and only if the history violates
+`I`. -/
 theorem dead_clean_iff (hl : Targets.Clean l) (hw : (ofTrace l).writer? k v = some t) :
     Dead I Targets.Clean l k v ↔ ¬ ofTrace l ⊨ I :=
   ⟨fun hdead hI => not_dead_clean hl hI hw hdead, dead_of_not_sat fun _ h => h.1.differentiated⟩
 
 /--
 **Each transaction with a write has a value that is not dead (clean inputs).** Let the history of
-the input satisfy `I`. Then each transaction that writes a key `k` is the writer of a value of `k`
-that is not dead. Thus a checker is not correct if it rejects each later external read from this
-transaction.
+a clean input satisfy `I`. Then each transaction that writes a key `k` is the writer of a value of
+`k` that is not dead. Thus a checker is not correct if it rejects each later external read from
+this transaction.
 -/
 theorem exists_not_dead_of_writes (hl : Targets.Clean l) (hI : ofTrace l ⊨ I)
     (hk : ((ofTrace l).txn t).Writes k) :
@@ -181,9 +193,10 @@ def Overwritten (H : History κ ν) (k : κ) (v : ν) : Prop :=
   ∃ t t', H.writer? k v = some t ∧ H.so t t' ∧ (H.txn t').Writes k
 
 /--
-**An overwritten value is dead on inputs with one session.** For each level from RA to SER, a
-later external read of the value violates the level. The reader is after the second writer in the
-session order. Thus Read Atomic puts the second writer before the first writer.
+**An overwritten value is dead on inputs with one session.** Let each admissible input be
+differentiated. For each level from RA to SER, a later external read of the value violates the
+level. The reader is after the second writer in the session order. Thus Read Atomic puts the second
+writer before the first writer.
 -/
 theorem dead_of_overwritten (hA : ∀ l, A l → (ofTrace l).Differentiated) (hI : .ra ≤ I)
     (ho : Overwritten (ofTrace l) k v) : Dead I (OneSession A) l k v := by
@@ -216,8 +229,8 @@ theorem dead_of_overwritten (hA : ∀ l, A l → (ofTrace l).Differentiated) (hI
   have h₂ : co t' t := hco.ax _ j k t t' hj hne hk' (Or.inl hso')
   exact Std.Irrefl.irrefl t (IsTrans.trans t t' t h₁ h₂)
 
-/-- An external read of a value that is not overwritten keeps each level, at the end of the one
-session. -/
+/-- Let the history of `l` be differentiated, and let each arrival of `l` use the session `s`. Then
+a reader of a value that is not overwritten keeps each level, at the end of the session `s`. -/
 theorem sat_reader_oneSession {s : ℕ} (hd : (ofTrace l).Differentiated)
     (hs : ∀ a ∈ l, a.sid = s) (ho : ¬ Overwritten (ofTrace l) k v) (hI : ofTrace l ⊨ I) :
     ofTrace (l ++ [reader s k v]) ⊨ I := by
@@ -238,15 +251,16 @@ theorem sat_reader_oneSession {s : ℕ} (hd : (ofTrace l).Differentiated)
     simp_all
   · exact absurd ⟨t₁, t₂, hw, ⟨hsid'.symm, h, h₂⟩, hk⟩ ho
 
-/-- One external read keeps Read Committed. The session of the reader can be old. -/
+/-- Let the history of `l` be differentiated. Then a reader keeps Read Committed. The session of the
+reader can be old. -/
 theorem sat_reader_rc {s : ℕ} (hd : (ofTrace l).Differentiated) (hI : ofTrace l ⊨ .rc) :
     ofTrace (l ++ [reader s k v]) ⊨ .rc :=
   sat_concat_rc hd not_writes_reader (Nat.le_refl 1) hI
 
 /--
-**The dead values on inputs with one session.** Let `l` be an input with one session whose history
-satisfies `I`. Let each reader of `v` be admissible after `l`. Then `v` is dead if and only if the
-level is RA or stronger and the value is overwritten.
+**The dead values on inputs with one session.** Let each input in `A` be differentiated. Let `l` be
+an input in `A` with one session whose history satisfies `I`. Let each reader of `v` after `l` be in
+`A`. Then `v` is dead if and only if the level is RA or stronger and the value is overwritten.
 -/
 theorem dead_oneSession_iff (hA : ∀ l, A l → (ofTrace l).Differentiated)
     (hl : OneSession A l) (hI : ofTrace l ⊨ I) (hr : ∀ s, A (l ++ [reader s k v])) :
@@ -268,21 +282,24 @@ theorem dead_oneSession_iff (hA : ∀ l, A l → (ofTrace l).Differentiated)
   · by_contra ho
     exact hno (sat_reader_oneSession (hA l hAl) hs ho hI)
 
-/-- The dead values on writer-first inputs with one session. -/
+/-- Let the history of a writer-first input with one session satisfy `I`. Then a written value is
+dead if and only if the level is RA or stronger and the value is overwritten. -/
 theorem dead_oneSession_writerFirst_iff (hl : OneSession Admissible.writerFirst l)
     (hI : ofTrace l ⊨ I) (hw : (ofTrace l).writer? k v = some t) :
     Dead I (OneSession Admissible.writerFirst) l k v ↔
       .ra ≤ I ∧ Overwritten (ofTrace l) k v :=
   dead_oneSession_iff (fun _ h => h.1) hl hI fun _ => writerFirst_reader hl.1 hw
 
-/-- The dead values on inputs with one session and with resolved reads in each prefix. -/
+/-- Let `prefixResolved` hold for an input with one session, and let its history satisfy `I`. Then a
+written value is dead if and only if the level is RA or stronger and the value is overwritten. -/
 theorem dead_oneSession_prefixResolved_iff (hl : OneSession Admissible.prefixResolved l)
     (hI : ofTrace l ⊨ I) (hw : (ofTrace l).writer? k v = some t) :
     Dead I (OneSession Admissible.prefixResolved) l k v ↔
       .ra ≤ I ∧ Overwritten (ofTrace l) k v :=
   dead_oneSession_iff (fun _ h => h.1) hl hI fun _ => prefixResolved_reader hl.1 hw
 
-/-- The dead values on clean inputs with one session. -/
+/-- Let the history of a clean input with one session satisfy `I`. Then a written value is dead if
+and only if the level is RA or stronger and the value is overwritten. -/
 theorem dead_oneSession_clean_iff {l : List (Arrival ℕ ℕ)} {k v : ℕ}
     (hl : OneSession Targets.Clean l) (hI : ofTrace l ⊨ I)
     (hw : (ofTrace l).writer? k v = some t) :
@@ -295,7 +312,8 @@ has these properties:
 
 * The value has a writer.
 * A later external read of the value gives a writer-first input with one session.
-* The value is dead for the levels from RA to SER, and it is not dead for RC.
+* On clean inputs with one session, the value is dead for the levels from RA to SER, and it is not
+  dead for RC. The same is true on writer-first inputs with one session.
 
 In the proof, one session writes the values `0` and `1` to one key.
 -/

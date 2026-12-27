@@ -7,8 +7,8 @@ public import IsolationMonitoring.Monitoring.Trace
 # One new arrival that keeps the isolation levels
 
 An input `l` gets one new arrival `a`. This file gives three sufficient conditions that keep the
-levels of the history. The shared file `Monitoring/Trace.lean` contains the conditions that keep
-the input assumptions.
+levels of the history. In each of the three statements, the new history is differentiated. The
+shared file `Monitoring/Trace.lean` contains the conditions that keep the input assumptions.
 
 ## Main definitions
 
@@ -18,10 +18,11 @@ the input assumptions.
 ## Main statements
 
 * `Forget.sat_concat_reader`: a new session starts with a transaction that writes no key. Its
-  external reads return values of one transaction only. This transaction keeps each level.
-* `Forget.sat_concat_last`: no external read returns a last write of the new transaction. Each of
-  its external reads returns the last version of the key in the session order. This transaction
-  keeps each level.
+  external reads that have a writer read from one transaction only. This transaction keeps each
+  level.
+* `Forget.sat_concat_last`: no external read returns a last write of the new transaction. For each
+  of its external reads, each different writer of the key is a session predecessor of the writer.
+  This transaction keeps each level.
 * `Forget.sat_concat_rc`: a transaction with no write and at most one external read keeps Read
   Committed.
 
@@ -31,7 +32,8 @@ the input assumptions.
   `Forget.so_of_so_push`: the transactions and the session order after `History.push`.
 * `Forget.differentiated_concat_of_not_writes`: an arrival with no write keeps the history
   differentiated.
-* `Forget.exists_writer_of_writes`: each transaction that writes a key is the writer of a value.
+* `Forget.exists_writer_of_writes`: in a differentiated history, each transaction that writes a key
+  is the writer of a value.
 -/
 
 @[expose] public section
@@ -52,7 +54,7 @@ theorem txn_push_of_ne (h : t ≠ H.nextId s) : (H.push s T).txn t = H.txn t := 
   · exact txn_push_of_mem s T ht
   · rw [txn_of_notMem ht, txn_of_notMem fun h' => (mem_push.mp h').elim ht h]
 
-/-- The session predecessors of the new transaction are the transactions of its session. -/
+/-- The session predecessors of the new transaction are the old transactions of its session. -/
 theorem so_push_nextId : (H.push s T).so a (H.nextId s) ↔ a ∈ H ∧ a.sid = s := by
   constructor
   · rintro ⟨h₁, h₂, -⟩
@@ -106,11 +108,12 @@ def Unread (l : List (Arrival κ ν)) (a : Arrival κ ν) : Prop :=
   ∀ b ∈ l ++ [a], ∀ k v, (k, v) ∈ b.txn.extReads → a.txn.lastWrite k ≠ some v
 
 omit [DecidableEq ν] in
-/-- If the new transaction writes no key, no read returns a last write of it. -/
+/-- If the new transaction writes no key, no external read returns a last write of it. -/
 theorem unread_of_not_writes (hw : ∀ k, ¬ a.txn.Writes k) : Unread l a :=
   fun _ _ k _ _ h => hw k (Txn.writes_of_lastWrite h)
 
-/-- The reads of the new transaction in the abstract history. Their writers are old. -/
+/-- Let the new history be differentiated, and let no external read return a last write of `a`. Then
+the abstract reads of the new transaction are its external reads that have a writer in `l`. -/
 theorem mem_toAbs_reads_nextId (hd : (ofTrace (l ++ [a])).Differentiated) (hu : Unread l a) :
     (k, t) ∈ (ofTrace (l ++ [a])).toAbs.reads ((ofTrace l).nextId a.sid) ↔
       ∃ v, (k, v) ∈ a.txn.extReads ∧ (ofTrace l).writer? k v = some t := by
@@ -118,7 +121,8 @@ theorem mem_toAbs_reads_nextId (hd : (ofTrace (l ++ [a])).Differentiated) (hu : 
   refine exists_congr fun v => and_congr_right fun hv => ?_
   rw [writer?_ofTrace_concat hd, ite_eq_right (hu a (by simp) k v hv)]
 
-/-- The abstract history gets one new transaction that nobody reads. -/
+/-- Let the new history be differentiated, and let no external read return a last write of `a`. Then
+the abstract history gets one new transaction, in the sense of `AddsOne`. -/
 theorem addsOne_concat (hd : (ofTrace (l ++ [a])).Differentiated) (hu : Unread l a) :
     AddsOne (ofTrace l).toAbs (ofTrace (l ++ [a])).toAbs ((ofTrace l).nextId a.sid) := by
   have hread : ∀ t k v, (k, v) ∈ ((ofTrace (l ++ [a])).txn t).extReads →
@@ -148,10 +152,10 @@ theorem addsOne_concat (hd : (ofTrace (l ++ [a])).Differentiated) (hu : Unread l
 /-! ### The isolation levels -/
 
 /--
-**A new reader in a new session.** The arrival `a` writes no key, and no arrival of `l` uses its
-session. Each external read of `a` that has a writer reads from `t`. Then the new history
-satisfies each level that the old history satisfies. The proof puts `a` immediately after `t` in
-the commit order.
+**A new reader in a new session.** Let the history of `l` be differentiated. Let the arrival `a`
+write no key, and let no arrival of `l` use its session. Let each external read of `a` that has a
+writer read from `t`. Then the new history satisfies each level that the old history satisfies.
+The proof puts `a` immediately after `t` in the commit order.
 -/
 theorem sat_concat_reader (hd : (ofTrace l).Differentiated) (hs : ∀ b ∈ l, b.sid ≠ a.sid)
     (hw : ∀ k, ¬ a.txn.Writes k)
@@ -185,10 +189,10 @@ theorem sat_concat_reader (hd : (ofTrace l).Differentiated) (hs : ∀ b ∈ l, b
     exact hD.resolve_left hne
 
 /--
-**A new last transaction.** No external read returns a last write of the arrival `a`. For each
-external read of `a` from `t₁`, each different writer of the key is a session predecessor of
-`t₁`. Then the new history satisfies each level that the old history satisfies. The proof puts
-`a` at the end of the commit order.
+**A new last transaction.** Let the new history be differentiated, and let no external read return a
+last write of the arrival `a`. For each external read of `a` from `t₁`, let each different writer
+of the key in `l` be a session predecessor of `t₁`. Then the new history satisfies each level that
+the old history satisfies. The proof puts `a` at the end of the commit order.
 -/
 theorem sat_concat_last (hd : (ofTrace (l ++ [a])).Differentiated) (hu : Unread l a)
     (hr : ∀ k v t₁ t₂, (k, v) ∈ a.txn.extReads → (ofTrace l).writer? k v = some t₁ → t₂ ≠ t₁ →
@@ -203,8 +207,9 @@ theorem sat_concat_last (hd : (ofTrace (l ++ [a])).Differentiated) (hu : Unread 
   exact hco.rel_le _ _ (Or.inl (hr k v t₁ t₂ hv hw₁ hne (hadd.writes_of_ne h₂ hw)))
 
 /--
-**One read is not a violation of Read Committed.** A new transaction that writes no key and has
-at most one external read keeps Read Committed. The session of the transaction can be old.
+**One external read is not a violation of Read Committed.** Let the history of `l` be
+differentiated. Then a new transaction that writes no key and has at most one external read keeps
+Read Committed. The session of the transaction can be old.
 -/
 theorem sat_concat_rc (hd : (ofTrace l).Differentiated) (hw : ∀ k, ¬ a.txn.Writes k)
     (hone : a.txn.extReads.length ≤ 1) (hI : ofTrace l ⊨ .rc) : ofTrace (l ++ [a]) ⊨ .rc := by

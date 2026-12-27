@@ -7,14 +7,16 @@ public import IsolationMonitoring.Monitoring.Trace
 /-!
 # Smaller states and distinguishable inputs
 
-A checker forgets data if it joins two states. This file shows when this is correct. A stable rule
-that joins inputs is possible for a correct checker if and only if it joins no two distinguishable
-inputs. A stable rule has this property: if it joins two inputs, it also joins them after each new
-arrival. Each rule that comes from the states of a deterministic checker is stable.
+A checker forgets data if it joins two states. This file shows when this is correct. Let a rule for
+joined inputs be a stable equivalence relation. "Stable" has this meaning: if the rule joins two
+inputs, it also joins them after each new arrival. A correct checker can obey the rule if and only
+if the rule joins no two distinguishable inputs. The relation "the checker is in the same state" is
+a stable equivalence relation for each checker.
 
-The relation "not distinguishable" is not transitive on clean inputs. Thus this relation has no
-classes, and a rule cannot join all pairs of inputs that are not distinguishable. The main
-statements start from a stable equivalence relation for this reason.
+A rule that is stable but not an equivalence relation is not sufficient. The relation "not
+distinguishable" is stable, and it joins no two distinguishable inputs. But it is not transitive on
+clean inputs, and no correct checker on clean inputs can obey it. For this reason, the main
+statements start from a stable equivalence relation.
 
 ## Main definitions
 
@@ -34,15 +36,26 @@ statements start from a stable equivalence relation for this reason.
   joins the inputs of each class exists if and only if no two inputs of a class are
   distinguishable.
 * `Forget.exists_monitors_state_map_iff`: the same statement for a function on the states of a
-  checker.
+  checker that agrees with the steps of the checker.
 * `Forget.exists_monitors_run_eq_iff`: let two inputs have the same length. A correct checker that
   joins the two inputs exists if and only if they are not distinguishable.
 * `Forget.not_distinguishable_of_sameShape`: let two inputs have the same shape and no last write
   in common. Then they are not distinguishable on clean inputs.
-* `Forget.not_distinguishable_not_transitive`: **the relation "not distinguishable" is not
-  transitive** on clean inputs, for each level.
-* `Forget.not_exists_monitors_join`: no correct checker joins all pairs of inputs that are not
-  distinguishable.
+* `Forget.not_distinguishable_not_transitive`: let `A` contain each writer-first input, and let each
+  input in `A` be clean. Then **the relation "not distinguishable" is not transitive** on `A`, for
+  each level.
+* `Forget.not_exists_monitors_join`: let `A` contain each writer-first input, and let each input in
+  `A` be clean. Then no correct checker on `A` joins all pairs of inputs that are not
+  distinguishable on `A`.
+
+## General lemmas
+
+* `Forget.not_distinguishable_self`, `Forget.distinguishable_symm`: no input is distinguishable from
+  itself, and the relation "distinguishable" is symmetric.
+* `Forget.distinguishable_of_append`: two inputs are distinguishable if they are distinguishable
+  after the same new arrivals.
+* `Forget.not_distinguishable_of_not_sat`: let each admissible input be differentiated. Then two
+  inputs with a violation are not distinguishable.
 -/
 
 @[expose] public section
@@ -53,6 +66,34 @@ open History OnlineChecker
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {I : Level}
   {A : List (Arrival κ ν) → Prop} {l₁ l₂ : List (Arrival κ ν)}
+
+/-! ### General lemmas -/
+
+/-- No input is distinguishable from itself. -/
+theorem not_distinguishable_self (l : List (Arrival κ ν)) : ¬ Distinguishable I A l l :=
+  fun ⟨_, _, _, hne⟩ => hne Iff.rfl
+
+/-- The relation "distinguishable" is symmetric. -/
+theorem distinguishable_symm (h : Distinguishable I A l₁ l₂) : Distinguishable I A l₂ l₁ := by
+  obtain ⟨w, h₁, h₂, hne⟩ := h
+  exact ⟨w, h₂, h₁, fun e => hne e.symm⟩
+
+/-- If two inputs are distinguishable after the same arrivals `w`, they are distinguishable. -/
+theorem distinguishable_of_append {w : List (Arrival κ ν)}
+    (h : Distinguishable I A (l₁ ++ w) (l₂ ++ w)) : Distinguishable I A l₁ l₂ := by
+  obtain ⟨w', h₁, h₂, hne⟩ := h
+  rw [List.append_assoc] at h₁ h₂
+  rw [List.append_assoc, List.append_assoc] at hne
+  exact ⟨w ++ w', h₁, h₂, hne⟩
+
+/-- Let each admissible input be differentiated. Then a violation is final, and two inputs with a
+violation are not distinguishable. -/
+theorem not_distinguishable_of_not_sat (hA : ∀ l, A l → (ofTrace l).Differentiated)
+    (h₁ : ¬ ofTrace l₁ ⊨ I) (h₂ : ¬ ofTrace l₂ ⊨ I) : ¬ Distinguishable I A l₁ l₂ := by
+  rintro ⟨w, hw₁, hw₂, hne⟩
+  have hp : ∀ l, l <+: l ++ w := fun l => List.prefix_append l w
+  exact hne (iff_of_false (not_sat_of_le (ofTrace_le_of_prefix (hp l₁)) (hA _ hw₁) h₁)
+    (not_sat_of_le (ofTrace_le_of_prefix (hp l₂)) (hA _ hw₂) h₂))
 
 /-! ### Functions of the state -/
 
@@ -70,30 +111,6 @@ theorem not_distinguishable_of_state_map {C D : OnlineChecker κ ν} (f : C.Stat
     (hf : ∀ l, D.run l = f (C.run l)) (hD : D.Monitors I A)
     (he : f (C.run l₁) = f (C.run l₂)) : ¬ Distinguishable I A l₁ l₂ :=
   not_distinguishable_of_run_eq hD (by rw [hf, hf, he])
-
-/-- No input is distinguishable from itself. -/
-theorem not_distinguishable_self (l : List (Arrival κ ν)) : ¬ Distinguishable I A l l :=
-  fun ⟨_, _, _, hne⟩ => hne Iff.rfl
-
-theorem distinguishable_symm (h : Distinguishable I A l₁ l₂) : Distinguishable I A l₂ l₁ := by
-  obtain ⟨w, h₁, h₂, hne⟩ := h
-  exact ⟨w, h₂, h₁, fun e => hne e.symm⟩
-
-/-- If two inputs are distinguishable after the same arrivals `w`, they are distinguishable. -/
-theorem distinguishable_of_append {w : List (Arrival κ ν)}
-    (h : Distinguishable I A (l₁ ++ w) (l₂ ++ w)) : Distinguishable I A l₁ l₂ := by
-  obtain ⟨w', h₁, h₂, hne⟩ := h
-  rw [List.append_assoc] at h₁ h₂
-  rw [List.append_assoc, List.append_assoc] at hne
-  exact ⟨w ++ w', h₁, h₂, hne⟩
-
-/-- Two inputs with a violation are not distinguishable: a violation is final. -/
-theorem not_distinguishable_of_not_sat (hA : ∀ l, A l → (ofTrace l).Differentiated)
-    (h₁ : ¬ ofTrace l₁ ⊨ I) (h₂ : ¬ ofTrace l₂ ⊨ I) : ¬ Distinguishable I A l₁ l₂ := by
-  rintro ⟨w, hw₁, hw₂, hne⟩
-  have hp : ∀ l, l <+: l ++ w := fun l => List.prefix_append l w
-  exact hne (iff_of_false (not_sat_of_le (ofTrace_le_of_prefix (hp l₁)) (hA _ hw₁) h₁)
-    (not_sat_of_le (ofTrace_le_of_prefix (hp l₂)) (hA _ hw₂) h₂))
 
 /-! ### Stable equivalence relations -/
 
@@ -126,8 +143,8 @@ new arrivals. The two statements are equivalent:
 * No two inputs of a class are distinguishable.
 
 The relation `r` is a parameter, because the relation "not distinguishable" is not an equivalence
-relation (`not_distinguishable_not_transitive`). The verdict function of the proof is classical.
-Thus the statement gives no algorithm.
+relation on clean inputs (`not_distinguishable_not_transitive`). The verdict function of the proof
+is classical. Thus the statement gives no algorithm.
 -/
 theorem exists_monitors_iff (r : Setoid (List (Arrival κ ν)))
     (hr : ∀ l₁ l₂ a, r l₁ l₂ → r (l₁ ++ [a]) (l₂ ++ [a])) :
@@ -251,9 +268,9 @@ theorem txn_of_sameShape (h : List.Forall₂ SameShape l₁ l₂) (t : TxnId) :
 
 /--
 Let two inputs have the same shape and no last write in common. Let `w` be a continuation, and let
-each external read have a writer in the two longer inputs. Then the two longer inputs have the
-same abstract history. A read of a last write of the first part is not possible, because this read
-has no writer in one of the two inputs.
+the two longer inputs be differentiated. Let each external read have a writer in each of the two
+longer inputs. Then the two longer inputs have the same abstract history. In the proof, the writer
+of each external read is in `w`, and it has the same identifier in the two histories.
 -/
 theorem toAbs_eq_of_sameShape (h : List.Forall₂ SameShape l₁ l₂)
     (hne : ∀ a ∈ l₁, ∀ b ∈ l₂, ∀ k v, a.txn.lastWrite k = some v → b.txn.lastWrite k ≠ some v)
@@ -299,9 +316,8 @@ theorem toAbs_eq_of_sameShape (h : List.Forall₂ SameShape l₁ l₂)
   rw [hso, hreads, funext fun t => (txn_of_sameShape (happ w) t).1]
 
 /--
-**Clean inputs do not separate two inputs with the same shape.** Let two inputs have the same
-shape and no last write in common. Then they are not distinguishable on clean inputs, for each
-level.
+**Two inputs with the same shape and no last write in common.** These two inputs are not
+distinguishable on clean inputs, for each level.
 -/
 theorem not_distinguishable_of_sameShape (I : Level) {l₁ l₂ : List (Arrival ℕ ℕ)}
     (h : List.Forall₂ SameShape l₁ l₂)
@@ -325,8 +341,8 @@ theorem lastWrite_of_mem_twoWrites {x y k v : ℕ} {a : Arrival ℕ ℕ} (ha : a
   rcases ha with rfl | rfl <;>
     simp only [Txn.lastWrite, Txn.bufAux, Function.update_apply] at h <;> split at h <;> simp_all
 
-/-- On clean inputs, two inputs with two writes are not distinguishable if they have no value in
-common. -/
+/-- Let `twoWrites x y` and `twoWrites z u` have no value in common. Then they are not
+distinguishable on clean inputs, for each level. -/
 theorem not_distinguishable_twoWrites (I : Level) {x y z u : ℕ}
     (h : ∀ v, v = x ∨ v = y → ¬ (v = z ∨ v = u)) :
     ¬ Distinguishable I Targets.Clean (twoWrites x y) (twoWrites z u) :=
@@ -336,11 +352,11 @@ theorem not_distinguishable_twoWrites (I : Level) {x y z u : ℕ}
       h v (lastWrite_of_mem_twoWrites ha hv) (lastWrite_of_mem_twoWrites hb hv')
 
 /--
-Two orders of the same two writes are distinguishable on writer-first inputs, for each level. The
-continuation has two transactions. The first reads `0` and writes the keys `0` and `1`. The second
-reads the key `1` from the first, and then it reads the value `1` of key `0`. If `0` is the first
-write, the history satisfies Serializability. If `0` is the second write, the history violates Read
-Committed.
+The two orders of the writes `0` and `1` are distinguishable on writer-first inputs, for each level.
+The continuation has two transactions. The first reads the value `0` of key `0` and writes the keys
+`0` and `1`. The second reads the key `1` from the first, and then it reads the value `1` of key
+`0`. If `0` is the first write, the history satisfies Serializability. If `0` is the second write,
+the history violates Read Committed.
 -/
 theorem distinguishable_twoWrites (I : Level) :
     Distinguishable I Admissible.writerFirst (twoWrites 0 1) (twoWrites 1 0) := by
@@ -351,10 +367,11 @@ theorem distinguishable_twoWrites (I : Level) :
     ((h.mp (Sat.mono (le_ser I) (by decide +kernel))).mono (rc_le I))
 
 /--
-**The relation "not distinguishable" is not transitive.** Three writer-first inputs satisfy each
-level. The first and the second input are not distinguishable, and the second and the third input
-are not distinguishable. The first and the third input are distinguishable. This is true for each
-level and for each set of inputs `A` between the writer-first inputs and the clean inputs.
+**The relation "not distinguishable" is not transitive.** Let `A` contain each writer-first input,
+and let each input in `A` be clean. For each level, three writer-first inputs exist with these
+properties. Their histories satisfy Serializability. The first and the second input are not
+distinguishable on `A`, and the second and the third input are not distinguishable on `A`. The first
+and the third input are distinguishable on `A`.
 -/
 theorem not_distinguishable_not_transitive (I : Level) {A : List (Arrival ℕ ℕ) → Prop}
     (h₁ : ∀ l, Admissible.writerFirst l → A l) (h₂ : ∀ l, A l → Targets.Clean l) :
@@ -367,9 +384,10 @@ theorem not_distinguishable_not_transitive (I : Level) {A : List (Arrival ℕ �
   · exact fun h => not_distinguishable_twoWrites I (by omega) (Targets.distinguishable_mono h₂ h)
 
 /--
-**No checker joins all pairs.** No correct checker is in the same state after each pair of inputs
-that are not distinguishable. For one pair of inputs of the same length, such a checker exists
-(`exists_monitors_run_eq_iff`).
+**No checker joins all pairs.** Let `A` contain each writer-first input, and let each input in `A`
+be clean. Then no correct checker on `A` has this property: it is in the same state after each two
+inputs that are not distinguishable on `A`. For one pair of inputs of the same length, a correct
+checker that joins the pair exists (`exists_monitors_run_eq_iff`).
 -/
 theorem not_exists_monitors_join (I : Level) {A : List (Arrival ℕ ℕ) → Prop}
     (h₁ : ∀ l, Admissible.writerFirst l → A l) (h₂ : ∀ l, A l → Targets.Clean l) :

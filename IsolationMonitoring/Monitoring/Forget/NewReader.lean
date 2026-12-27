@@ -5,9 +5,10 @@ public import IsolationMonitoring.Monitoring.Forget.Push
 /-!
 # A new reader in a new session
 
-A new session starts with one transaction that reads one written value. This file shows that
-the longer input is admissible and that its history satisfies the same levels. The value can be
-old: other transactions can have a later write of the same key.
+After an input, a new session starts with one transaction that reads one written value. This file
+shows that the history of the longer input satisfies the same levels. If the input is clean, the
+longer input is clean. The same is true for writer-first inputs and for `prefixResolved`. The value
+can be old: other transactions can have a later write of the same key.
 
 ## Main definitions
 
@@ -16,7 +17,8 @@ old: other transactions can have a later write of the same key.
 
 ## Main statements
 
-* `Forget.sat_reader_iff`: the reader in a new session does not change the verdict of a level.
+* `Forget.sat_reader_iff`: after a differentiated input, a reader in a new session does not change
+  the verdict of a level.
 * `Forget.clean_sat_reader`: **the main result.** Let the history of a clean input satisfy `I`.
   Then a reader of a written value in a new session gives a clean input whose history satisfies
   `I`.
@@ -71,8 +73,9 @@ theorem differentiated_reader (hd : (ofTrace l).Differentiated) :
 variable [DecidableEq ν]
 
 /--
-A reader in a new session does not change the verdict of a level. This statement is true for
-each of the six levels. The value can have a writer, or it can have no writer.
+Let the history of `l` be differentiated, and let no arrival of `l` use the session `s`. Then a
+reader in the session `s` does not change the verdict of a level. This statement is true for each
+of the six levels. The value can have a writer, or it can have no writer.
 -/
 theorem sat_reader_iff (hd : (ofTrace l).Differentiated) (hs : ∀ a ∈ l, a.sid ≠ s) :
     ofTrace (l ++ [reader s k v]) ⊨ I ↔ ofTrace l ⊨ I := by
@@ -111,7 +114,12 @@ theorem writerFirst_sat_reader (hl : Admissible.writerFirst l) (hI : ofTrace l �
       ofTrace (l ++ [⟨s, ⟨[Op.read k v]⟩⟩]) ⊨ I :=
   ⟨writerFirst_reader hl hw, (sat_reader_iff hl.1 hs).mpr hI⟩
 
-/-- **A new reader after an input with resolved reads in each prefix.** -/
+/--
+**A new reader after an input with resolved reads in each prefix.** Let `prefixResolved` hold for
+the input `l`, and let its history satisfy the level `I`. Let the value `v` of key `k` have a
+writer. Let no arrival of `l` use the session `s`. Then `prefixResolved` holds for the input with a
+reader of `v` in session `s`, and its history satisfies `I`.
+-/
 theorem prefixResolved_sat_reader (hl : Admissible.prefixResolved l) (hI : ofTrace l ⊨ I)
     (hw : (ofTrace l).writer? k v = some t) (hs : ∀ a ∈ l, a.sid ≠ s) :
     Admissible.prefixResolved (l ++ [⟨s, ⟨[Op.read k v]⟩⟩]) ∧

@@ -6,25 +6,28 @@ public import IsolationMonitoring.Isolation.Hierarchy
 # One new transaction in a commit order
 
 An abstract history gets one new transaction `n`. No transaction reads from `n`, and `n` has no
-session successor. This file puts `n` into a commit order of the old history. The result is a
-commit order of the new history, for each of the six levels, if two conditions hold. The reads
-of the new transaction obey the axiom of the level at its position. The new transaction writes
-no key, or its position is the last position.
+session successor. This file puts `n` into a commit order of the old history. It gives sufficient
+conditions for a commit order of the new history, for each of the six levels.
 
 ## Main definitions
 
 * `Forget.insertAt co n D`: the order `co` with `n` at a new position. The elements of `D` that
-  are not `n` are before `n`. The other elements are after `n`.
+  are not `n` are before `n`. The elements that are not in `D` and that are not `n` are after `n`.
 * `Forget.AddsOne H H' n`: apart from the transaction `n`, the history `H'` has no data that `H`
-  does not have.
+  does not have. In `H'`, no transaction reads from `n`, and `n` has no session successor.
 
 ## Main statements
 
-* `Forget.isStrictTotalOrder_insertAt`: the new order is a strict total order.
-* `Forget.AddsOne.premise_of_ne`: the new transaction adds no premise for two old transactions.
-* `Forget.isCommitOrder_insertAt`: the new order is a commit order of the new history.
+* `Forget.isStrictTotalOrder_insertAt`: let `co` be a strict total order, and let `D` contain each
+  predecessor of its elements. Then the new order is a strict total order.
+* `Forget.AddsOne.premise_of_ne`: let `n` write no key, or let `D` contain each old transaction.
+  Then the new transaction adds no premise for two old transactions.
+* `Forget.isCommitOrder_insertAt`: the new order is a commit order of the new history if `D` and
+  the reads of `n` obey the conditions of the theorem.
 
-General lemmas: `Forget.rc_le` and `Forget.le_ser` give the weakest and the strongest level.
+## General lemmas
+
+* `Forget.rc_le`, `Forget.le_ser`: the weakest level and the strongest level.
 -/
 
 @[expose] public section
@@ -50,8 +53,8 @@ theorem le_ser (I : Level) : I ≤ .ser := by
 
 /--
 The order `co` with `n` at a new position. The elements of `D` that are not `n` are before `n`.
-The other elements are after `n`. The position of `n` in `co` has no effect, and it has no effect
-if `D` contains `n`.
+The elements that are not in `D` and that are not `n` are after `n`. The position of `n` in `co`
+has no effect, and it has no effect if `D` contains `n`.
 -/
 def insertAt (co : τ → τ → Prop) (n : τ) (D : τ → Prop) : τ → τ → Prop := fun a b =>
   (a ≠ n ∧ b ≠ n ∧ co a b) ∨ (a ≠ n ∧ b = n ∧ D a) ∨ (a = n ∧ b ≠ n ∧ ¬ D b)
@@ -68,7 +71,8 @@ theorem insertAt_left (hb : b ≠ n) : insertAt co n D n b ↔ ¬ D b := by
 theorem not_insertAt_self : ¬ insertAt co n D n n := by
   simp [insertAt]
 
-/-- If `D` contains each predecessor of its elements, the new order is a strict total order. -/
+/-- Let `co` be a strict total order, and let `D` contain each predecessor of its elements. Then the
+new order is a strict total order. -/
 theorem isStrictTotalOrder_insertAt (hco : IsStrictTotalOrder τ co)
     (hD : ∀ a b, co a b → D b → D a) : IsStrictTotalOrder τ (insertAt co n D) where
   trichotomous a b hab hba := by
@@ -133,8 +137,8 @@ theorem transGen_of_ne (h : AddsOne H H' n) (hb : b ≠ n) (hab : TransGen H'.re
   | tail _ hcb ih => exact (ih (h.ne_of_rel hcb)).tail (h.rel_of_ne hb hcb)
 
 /--
-The new transaction adds no premise for two old transactions. The new transaction must write no
-key, or no old transaction is after its position.
+Let the new order be transitive. Let the new transaction write no key, or let `D` contain each old
+transaction. Then the new transaction adds no premise for two old transactions.
 -/
 theorem premise_of_ne (h : AddsOne H H' n) [IsTrans τ (insertAt co n D)]
     (hw : (∀ k, ¬ H'.Writes n k) ∨ ∀ a, a ≠ n → D a) (h₂ : t₂ ≠ n) (h₃ : t₃ ≠ n)
@@ -169,17 +173,18 @@ theorem premise_of_ne (h : AddsOne H H' n) [IsTrans τ (insertAt co n D)]
 end AddsOne
 
 /--
-**Insertion of one transaction.** Let `co` be a commit order of `H` for the level `I`. Put the
-new transaction `n` after the transactions in `D`. The result is a commit order of `H'` for `I`
-if these conditions hold:
+**Insertion of one transaction.** Let `AddsOne H H' n` hold, and let `co` be a commit order of `H`
+for the level `I`. Put `n` after the transactions in `D` that are not `n`, and before all other
+transactions. The result is a commit order of `H'` for `I` if these conditions hold:
 
 * `D` contains each predecessor of its elements;
 * `D` contains the session predecessors of `n` and the writers that `n` reads from;
-* `n` writes no key, or `n` is at the last position;
+* `n` writes no key, or `D` contains each transaction that is not `n`;
 * each read of `n` obeys the axiom.
 
-The last condition has this meaning. Let `n` read key `k` from `t₁`. Let `D` contain a different
-writer `t₂` of `k`, and let the premise of `I` hold for `t₂`. Then `t₂` is before `t₁` in `co`.
+The last condition has this meaning. Let `n` read key `k` from `t₁`. Let `D` contain a writer `t₂`
+of `k` that is not `t₁` and not `n`. Let the premise of `I` hold for `t₂` and `n` in the new order.
+Then `t₂` is before `t₁` in `co`.
 -/
 theorem isCommitOrder_insertAt (h : AddsOne H H' n) (hco : IsCommitOrder I H co)
     (hD : ∀ a b, co a b → D b → D a) (hrel : ∀ a, H'.rel a n → D a)

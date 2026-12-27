@@ -14,9 +14,9 @@ last write of the key in a transaction. The answer depends on the admissible inp
   Thus a correct checker must know if a value has a writer. Its state determines the set of the
   written values under two assumptions. The histories satisfy the level, and the type of the values
   is infinite. Two examples show that the statement is not true without one of the assumptions.
-* On clean inputs, each external read has a writer. Thus a read of a value shows that the value has
-  a writer, and the checker does not need this data in its state. This file gives two clean inputs
-  with different written values and a correct checker that joins their states.
+* On clean inputs, each external read has a writer. Thus an external read of a value shows that the
+  value has a writer, and the checker does not need this data in its state. This file gives two
+  clean inputs with different written values and a correct checker that joins their states.
 
 ## Main definitions
 
@@ -27,11 +27,13 @@ last write of the key in a transaction. The answer depends on the admissible inp
 
 The verdict after a new reader:
 
-* `Forget.verdictAfter_reader`, `Forget.verdictAfter_reader_writerFirst`: let the verdict of a
-  correct checker be `true`. Then it stays `true` after a reader of a written value in a new
+* `Forget.verdictAfter_reader`: let a checker be correct on clean inputs, and let its verdict be
+  `true` after a clean input. Then it stays `true` after a reader of a written value in a new
   session.
+* `Forget.verdictAfter_reader_writerFirst`: the same statement for writer-first inputs.
 
-Differentiated inputs:
+Differentiated inputs. In these statements, each input is differentiated, and each checker is
+correct on all differentiated inputs:
 
 * `Forget.distinguishable_of_writer`: let a value have a writer in the first input only. Let the
   history of the second input satisfy the level, and let the type of the values be infinite. Then
@@ -41,13 +43,14 @@ Differentiated inputs:
   the type of the values be infinite. If a correct checker is in the same state after the two
   inputs, the same values have a writer in the two inputs.
 * `Forget.exists_run_eq_of_writer_not_sat`: `Forget.run_ne_of_writer` is not true if the second
-  history can violate the level.
+  history can violate the level. The two inputs of the example are writer-first.
 * `Forget.exists_run_eq_of_writer_unit`: `Forget.run_ne_of_writer` is not true for a type with one
-  value.
+  value. The two inputs of the example are writer-first.
 
 Clean inputs:
 
-* `Forget.not_distinguishable_write_clean`: two inputs with one write of different values are not
+* `Forget.not_distinguishable_write_clean`: let two inputs have one transaction each. Let the two
+  transactions write one value to the same key in the same session. Then the two inputs are not
   distinguishable.
 * `Forget.exists_monitors_run_eq_clean`, `Forget.exists_monitors_run_eq_prefixResolved`,
   `Forget.exists_monitors_run_eq_writerFirst`: a correct checker exists that is in the same state
@@ -57,8 +60,8 @@ Clean inputs:
 
 ## General lemmas
 
-* `Forget.exists_unused_value`: for each input, a value exists that no external read returns and
-  that is not a last write.
+* `Forget.exists_unused_value`: let the type of the values be infinite. For each input and each
+  value, a different value exists that no external read returns and that is not a last write.
 -/
 
 @[expose] public section
@@ -66,6 +69,25 @@ Clean inputs:
 namespace IsolationMonitoring.Forget
 
 open History OnlineChecker
+
+/-! ### General lemmas -/
+
+/--
+Let the type of the values be infinite. For each input `l` and each value `v`, a value `c` exists
+that is different from `v` and that has two properties. No external read returns `c`, and `c` is
+not the last write of a key in a transaction. A transaction of `l` can write `c` and then overwrite
+it.
+-/
+theorem exists_unused_value {κ ν : Type} [DecidableEq κ] [Infinite ν] (l : List (Arrival κ ν))
+    (v : ν) :
+    ∃ c, c ≠ v ∧ ∀ a ∈ l, ∀ k, (k, c) ∉ a.txn.extReads ∧ a.txn.lastWrite k ≠ some c := by
+  classical
+  obtain ⟨c, hc⟩ := Infinite.exists_notMem_finset (v :: l.flatMap fun a =>
+    a.txn.extReads.map Prod.snd ++ a.txn.writeKeys.filterMap a.txn.lastWrite).toFinset
+  simp only [List.mem_toFinset, List.mem_cons, List.mem_flatMap, List.mem_append, List.mem_map,
+    List.mem_filterMap, not_or, not_exists, not_and] at hc
+  exact ⟨c, hc.1, fun a ha k => ⟨fun h => (hc.2 a ha).1 (k, c) h rfl,
+    fun h => (hc.2 a ha).2 k (Txn.writes_of_lastWrite h) h⟩⟩
 
 /-! ### The verdict after a new reader -/
 
@@ -84,7 +106,11 @@ theorem verdictAfter_reader (hC : C.Monitors I Targets.Clean) (hl : Targets.Clea
   have h := clean_sat_reader hl ((hC l hl).mp hv) hw hs
   (hC _ h.1).mpr h.2
 
-/-- **A correct checker accepts a late reader (writer-first inputs).** -/
+/--
+**A correct checker accepts a late reader (writer-first inputs).** Let the checker be correct on
+writer-first inputs, and let its verdict after the writer-first input `l` be `true`. Then its
+verdict stays `true` after a reader of a written value in a new session.
+-/
 theorem verdictAfter_reader_writerFirst (hC : C.Monitors I Admissible.writerFirst)
     (hl : Admissible.writerFirst l) (hv : C.verdictAfter l = true)
     (hw : (ofTrace l).writer? k v = some t) (hs : ∀ a ∈ l, a.sid ≠ s) :
@@ -121,22 +147,8 @@ omit [DecidableEq κ] in
 theorem not_writes_staleReader (k' : κ) : ¬ (staleReader s k c v).txn.Writes k' :=
   List.not_mem_nil
 
-/--
-For each input, a value `c` exists that is different from `v` and that has two properties. No
-external read returns `c`, and `c` is not the last write of a key in a transaction. A transaction
-can write `c` and then overwrite it.
--/
-theorem exists_unused_value [Infinite ν] (l : List (Arrival κ ν)) (v : ν) :
-    ∃ c, c ≠ v ∧ ∀ a ∈ l, ∀ k, (k, c) ∉ a.txn.extReads ∧ a.txn.lastWrite k ≠ some c := by
-  classical
-  obtain ⟨c, hc⟩ := Infinite.exists_notMem_finset (v :: l.flatMap fun a =>
-    a.txn.extReads.map Prod.snd ++ a.txn.writeKeys.filterMap a.txn.lastWrite).toFinset
-  simp only [List.mem_toFinset, List.mem_cons, List.mem_flatMap, List.mem_append, List.mem_map,
-    List.mem_filterMap, not_or, not_exists, not_and] at hc
-  exact ⟨c, hc.1, fun a ha k => ⟨fun h => (hc.2 a ha).1 (k, c) h rfl,
-    fun h => (hc.2 a ha).2 k (Txn.writes_of_lastWrite h) h⟩⟩
-
-/-- The overwriter keeps the history differentiated if `c` is not a last write. -/
+/-- Let the history of `l` be differentiated, and let `c` not be a last write of key `k` in `l`.
+Then the overwriter keeps the history differentiated. -/
 theorem differentiated_overwriter (hd : (ofTrace l).Differentiated)
     (hc : ∀ a ∈ l, a.txn.lastWrite k ≠ some c) :
     (ofTrace (l ++ [overwriter s k v c])).Differentiated := by
@@ -150,8 +162,11 @@ theorem differentiated_overwriter (hd : (ofTrace l).Differentiated)
 variable [DecidableEq ν]
 
 /--
-If the value `v` has a writer `t`, the two new transactions make a violation of each level. The
-first new transaction reads from `t`. Thus it is after `t`. The second new transaction reads
+Let the history of `l` be differentiated, and let the value `v` of key `k` have a writer `t`. Let
+`c` be a fresh value: it is not a last write of key `k` in `l`. Then the two new transactions make
+a violation of each level.
+
+The first new transaction reads from `t`. Thus it is after `t`. The second new transaction reads
 from the first and then from `t`. Thus Read Committed puts the first before `t`.
 -/
 theorem not_sat_overwriter_staleReader (hd : (ofTrace l).Differentiated)
@@ -180,8 +195,10 @@ theorem not_sat_overwriter_staleReader (hd : (ofTrace l).Differentiated)
     exact List.mem_singleton_self _
 
 /--
-If the value `v` has no writer, the abstract history ignores the reads of `v`. Then the two new
-transactions keep each level.
+Let the history of `l` be differentiated, and let the value `v` of key `k` have no writer. Let `c`
+be a fresh value: it is not `v`, and `l` has no external read and no last write of `c` for key `k`.
+Let `s'` be a new session: the arrivals of `l` and the overwriter do not use it. Then the two new
+transactions keep each level. The abstract history ignores the reads of `v`.
 -/
 theorem sat_overwriter_staleReader (hd : (ofTrace l).Differentiated) (hcv : c ≠ v)
     (hc : ∀ a ∈ l, (k, c) ∉ a.txn.extReads ∧ a.txn.lastWrite k ≠ some c)
@@ -226,9 +243,9 @@ let the type of the values be infinite. Let the value `v` of key `k` have a writ
 writer in `l₂`. Let the history of `l₂` satisfy `I`. Then the two inputs are distinguishable for
 `I` on differentiated inputs.
 
-The continuation has two transactions. The first reads `v` and writes a new value `c`. The
-second reads `c` and then `v`. After `l₁`, this is a violation of each level. After `l₂`, the
-reads of `v` have no writer, and the abstract history ignores them.
+The continuation has two transactions. The first reads `v` and writes a fresh value `c`. The second
+is in a new session, and it reads `c` and then `v`. After `l₁`, this is a violation of each level.
+After `l₂`, the reads of `v` have no writer, and the abstract history ignores them.
 -/
 theorem distinguishable_of_writer [Infinite ν] (h₁ : (ofTrace l₁).Differentiated)
     (h₂ : (ofTrace l₂).Differentiated) (hI : ofTrace l₂ ⊨ I)
@@ -252,9 +269,9 @@ theorem distinguishable_of_writer [Infinite ν] (h₁ : (ofTrace l₁).Different
       (hiff.mpr (sat_overwriter_staleReader h₂ hcv hc₂ hw₂ hs hI))⟩
 
 /--
-A correct checker on differentiated inputs is in different states after `l₁` and `l₂` if these
-conditions hold. A value has a writer in `l₁` only, and the history of `l₂` satisfies the level.
-The type of the values is infinite.
+A correct checker on differentiated inputs is in different states after the differentiated inputs
+`l₁` and `l₂` if these conditions hold. A value has a writer in `l₁` only, and the history of `l₂`
+satisfies the level. The type of the values is infinite.
 -/
 theorem run_ne_of_writer [Infinite ν] {C : OnlineChecker κ ν}
     (hC : C.Monitors I Admissible.differentiated) (h₁ : (ofTrace l₁).Differentiated)
@@ -265,9 +282,9 @@ theorem run_ne_of_writer [Infinite ν] {C : OnlineChecker κ ν}
 
 /--
 **The state determines the written values of a satisfied input.** Let a checker be correct on
-differentiated inputs, and let the type of the values be infinite. Let the histories of two inputs
-satisfy the level. If the checker is in the same state after the two inputs, then the same values
-have a writer in the two inputs.
+differentiated inputs, and let the type of the values be infinite. Let the histories of two
+differentiated inputs satisfy the level. If the checker is in the same state after the two inputs,
+then the same values have a writer in the two inputs.
 -/
 theorem writer_isSome_eq_of_run_eq [Infinite ν] {C : OnlineChecker κ ν}
     (hC : C.Monitors I Admissible.differentiated) (h₁ : (ofTrace l₁).Differentiated)
@@ -288,27 +305,30 @@ theorem writer_isSome_eq_of_run_eq [Infinite ν] {C : OnlineChecker κ ν}
 
 /--
 **The assumption about the level cannot be omitted.** For each level, a correct checker on
-differentiated inputs and two differentiated inputs exist with these properties. A value has a
-writer in the first input only, and the checker is in the same state after the two inputs. In the
-proof, the two histories violate each level. After a violation, a checker needs no data about the
-input.
+differentiated inputs and two writer-first inputs exist with these properties. The two histories
+violate the level. A value has a writer in the first input only, and the checker is in the same
+state after the two inputs.
+
+In the proof, two transactions of one session write two values. A third transaction reads the two
+values in the reverse order. After a violation, a checker needs no data about the input.
 -/
 theorem exists_run_eq_of_writer_not_sat (I : Level) :
     ∃ (C : OnlineChecker ℕ ℕ) (l₁ l₂ : List (Arrival ℕ ℕ)) (k v : ℕ),
-      C.Monitors I Admissible.differentiated ∧ (ofTrace l₁).Differentiated ∧
-        (ofTrace l₂).Differentiated ∧ ((ofTrace l₁).writer? k v).isSome ∧
+      C.Monitors I Admissible.differentiated ∧ (Admissible.writerFirst l₁ ∧ ¬ ofTrace l₁ ⊨ I) ∧
+        (Admissible.writerFirst l₂ ∧ ¬ ofTrace l₂ ⊨ I) ∧ ((ofTrace l₁).writer? k v).isSome ∧
           (ofTrace l₂).writer? k v = none ∧ C.run l₁ = C.run l₂ := by
   have hrc : ∀ {l : List (Arrival ℕ ℕ)}, ¬ ofTrace l ⊨ .rc → ¬ ofTrace l ⊨ I :=
     fun h hs => h (hs.mono (rc_le I))
-  obtain ⟨C, hC, he⟩ := (exists_monitors_run_eq_iff (I := I) (A := Admissible.differentiated)
-    (l₁ := [overwriter 0 0 7 7]) (l₂ := [overwriter 0 0 8 8]) rfl).mpr
-      (not_distinguishable_of_not_sat (fun _ h => h) (hrc (by decide +kernel))
-        (hrc (by decide +kernel)))
-  exact ⟨C, _, _, 0, 7, hC, by decide +kernel, by decide +kernel, by decide +kernel,
+  have h₁ : ¬ ofTrace (twoWrites 0 1 ++ [staleReader 0 0 1 0]) ⊨ I := hrc (by decide +kernel)
+  have h₂ : ¬ ofTrace (twoWrites 2 3 ++ [staleReader 0 0 3 2]) ⊨ I := hrc (by decide +kernel)
+  obtain ⟨C, hC, he⟩ := (exists_monitors_run_eq_iff (by rfl)).mpr
+    (not_distinguishable_of_not_sat (A := Admissible.differentiated) (fun _ h => h) h₁ h₂)
+  exact ⟨C, _, _, 0, 0, hC, ⟨by decide +kernel, h₁⟩, ⟨by decide +kernel, h₂⟩, by decide +kernel,
     by decide +kernel, he⟩
 
-/-- Let the type of the values have at most one value. Then new transactions with no write keep
-each level, because each key has at most one writer. -/
+/-- Let the type of the values have at most one value. Let the history of `l ++ w` be
+differentiated, and let no transaction of `w` write a key. Then `w` keeps each level that `l`
+satisfies, because each key has at most one writer. -/
 theorem sat_append_of_subsingleton [Subsingleton ν] {w : List (Arrival κ ν)}
     (hd : (ofTrace (l ++ w)).Differentiated) (hw : ∀ a ∈ w, ∀ k, ¬ a.txn.Writes k)
     (hI : ofTrace l ⊨ I) : ofTrace (l ++ w) ⊨ I := by
@@ -327,22 +347,24 @@ theorem sat_append_of_subsingleton [Subsingleton ν] {w : List (Arrival κ ν)}
 /--
 **The assumption about the type of the values cannot be omitted.** Let the key and the value have
 a type with one element. For each level, a correct checker on differentiated inputs and two
-satisfied inputs exist with these properties. The value has a writer in the first input only, and
-the checker is in the same state after the two inputs. In the proof, the first input writes the
-value, and the second input reads it. No differentiated continuation of the first input writes the
-value again. Thus each such continuation keeps the level in the two inputs.
+writer-first inputs exist with these properties. The two histories satisfy the level. The value has
+a writer in the first input only, and the checker is in the same state after the two inputs.
+
+In the proof, the first input writes the value, and the second input has one transaction with no
+operation. No differentiated continuation of the first input writes the value again. Thus each such
+continuation keeps the level in the two inputs.
 -/
 theorem exists_run_eq_of_writer_unit (I : Level) :
     ∃ (C : OnlineChecker Unit Unit) (l₁ l₂ : List (Arrival Unit Unit)),
-      C.Monitors I Admissible.differentiated ∧ ((ofTrace l₁).Differentiated ∧ ofTrace l₁ ⊨ I) ∧
-        ((ofTrace l₂).Differentiated ∧ ofTrace l₂ ⊨ I) ∧ ((ofTrace l₁).writer? () ()).isSome ∧
+      C.Monitors I Admissible.differentiated ∧ (Admissible.writerFirst l₁ ∧ ofTrace l₁ ⊨ I) ∧
+        (Admissible.writerFirst l₂ ∧ ofTrace l₂ ⊨ I) ∧ ((ofTrace l₁).writer? () ()).isSome ∧
           (ofTrace l₂).writer? () () = none ∧ C.run l₁ = C.run l₂ := by
   have hI₁ : ofTrace [(⟨0, ⟨[.write () ()]⟩⟩ : Arrival Unit Unit)] ⊨ I :=
     Sat.mono (le_ser I) (by decide +kernel)
-  have hI₂ : ofTrace [(reader 0 () () : Arrival Unit Unit)] ⊨ I :=
+  have hI₂ : ofTrace [(⟨0, Txn.nil⟩ : Arrival Unit Unit)] ⊨ I :=
     Sat.mono (le_ser I) (by decide +kernel)
   suffices h : ¬ Distinguishable I Admissible.differentiated
-      [(⟨0, ⟨[.write () ()]⟩⟩ : Arrival Unit Unit)] [reader 0 () ()] by
+      [(⟨0, ⟨[.write () ()]⟩⟩ : Arrival Unit Unit)] [⟨0, Txn.nil⟩] by
     obtain ⟨C, hC, he⟩ := (exists_monitors_run_eq_iff (by rfl)).mpr h
     exact ⟨C, _, _, hC, ⟨by decide +kernel, hI₁⟩, ⟨by decide +kernel, hI₂⟩, by decide +kernel,
       by decide +kernel, he⟩
@@ -361,9 +383,9 @@ end Differentiated
 section Clean
 
 /--
-**Clean inputs do not separate two written values.** Two inputs have one transaction each. The
-transactions write the values `v₁` and `v₂` to the same key. For each level, no clean
-continuation gives different verdicts. If `v₁ ≠ v₂`, the value `v₁` has a writer in the first
+**Clean inputs do not separate two written values.** Two inputs have one transaction each, in the
+same session. The transactions write the values `v₁` and `v₂` to the same key. For each level, no
+clean continuation gives different verdicts. If `v₁ ≠ v₂`, the value `v₁` has a writer in the first
 input only.
 -/
 theorem not_distinguishable_write_clean (I : Level) (s k v₁ v₂ : ℕ) :
@@ -376,10 +398,11 @@ theorem not_distinguishable_write_clean (I : Level) (s k v₁ v₂ : ℕ) :
     grind
 
 /--
-**On clean inputs, a correct checker can forget which value was written.** A checker exists that
-is correct on clean inputs and that is in the same state after the two inputs. Thus the state of
-a correct checker on clean inputs does not determine the set of the written values. A later
-clean read of the value shows that the value has a writer.
+**On clean inputs, a correct checker can forget which value a transaction writes.** A checker exists
+that is correct on clean inputs and that is in the same state after two inputs. Each input has one
+transaction, and the two transactions write to the same key in the same session. Thus the state of a
+correct checker on clean inputs does not always determine the set of the written values. A later
+external read of the value in a clean input shows that the value has a writer.
 -/
 theorem exists_monitors_run_eq_clean (I : Level) (s k v₁ v₂ : ℕ) :
     ∃ C : OnlineChecker ℕ ℕ, C.Monitors I Targets.Clean ∧
