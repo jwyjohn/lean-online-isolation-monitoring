@@ -34,3 +34,12 @@ public import IsolationMonitoring.Machine.Space
 public import IsolationMonitoring.Complexity.Params
 public import IsolationMonitoring.Complexity.Bound
 public import IsolationMonitoring.Targets
+public import IsolationMonitoring.Monitoring.WriterFirst
+public import IsolationMonitoring.Monitoring.Trace
+public import IsolationMonitoring.Monitoring.Bits
+public import IsolationMonitoring.Monitoring.Forget.Insert
+public import IsolationMonitoring.Monitoring.Forget.Push
+public import IsolationMonitoring.Monitoring.Forget.NewReader
+public import IsolationMonitoring.Monitoring.Forget.Dead
+public import IsolationMonitoring.Monitoring.Forget.StateMap
+public import IsolationMonitoring.Monitoring.Forget.Versions
