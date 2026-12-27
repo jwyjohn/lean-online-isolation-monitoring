@@ -22,12 +22,13 @@ In a writer-first input, each writer arrives before its readers (`Admissible.wri
 
 ## Main statements
 
-The list `p` has no duplicate and contains `v` and `v'`. The relation `ltOf p v v'` means that
-`v` is before `v'` in `p`.
+Each statement has the conditions that the list `p` has no duplicate and contains `v` and `v'`. The
+relation `ltOf p v v'` means that `v` is before `v'` in `p`.
 
-* `OneKey.oneSession_rcCont`, `OneKey.oneKey_raCont`: the inputs with a continuation are
-  admissible.
-* `OneKey.sat_rcCont_iff`: for `v ≠ v'`, the input `writes p ++ rcCont v v'` satisfies RC if and
+* `OneKey.oneSession_rcCont`: the input `writes p ++ rcCont v v'` is in `OneKey.OneSession`.
+* `OneKey.oneKey_raCont`: if `c` is not in `p`, the input `writes p ++ raCont v v' c` is in
+  `OneKey`.
+* `OneKey.sat_rcCont_iff`: if `v ≠ v'`, the input `writes p ++ rcCont v v'` satisfies RC if and
   only if `ltOf p v v'`.
 * `OneKey.sat_raCont_iff`: if `c` is not in `p`, the input `writes p ++ raCont v v' c` satisfies
   a level from RA to SER if and only if `ltOf p v v'`.
@@ -110,7 +111,7 @@ theorem lastWrite_writeTxn_eq_some {k x : ℕ} (h : (writeTxn v).lastWrite k = s
 
 /-! ### The inputs are admissible -/
 
-/-- The writers of different values are a writer-first input. -/
+/-- If `p` has no duplicate, the input `writes p` is writer-first. -/
 theorem writerFirst_writes (hp : p.Nodup) : Admissible.writerFirst (writes p) := by
   refine Admissible.writerFirst_of_extReads_eq_nil
     (differentiated_ofTrace_iff.mpr (List.pairwise_map.mpr (hp.imp ?_))) fun a ha => ?_
@@ -127,7 +128,10 @@ theorem oneSession_writes (hp : p.Nodup) : OneSession (writes p) := by
 theorem exists_mem_writes (hv : v ∈ p) : ∃ b ∈ writes p, b.txn.lastWrite 0 = some v :=
   ⟨⟨0, writeTxn v⟩, List.mem_map.mpr ⟨v, hv, rfl⟩, lastWrite_writeTxn⟩
 
-/-- The input with the continuation for RC is admissible, and it uses session 0 only. -/
+/--
+Let `p` have no duplicate and contain `v` and `v'`. Then the input with the continuation for RC is
+in `OneSession`. The values `v` and `v'` can be equal.
+-/
 theorem oneSession_rcCont (hp : p.Nodup) (hv : v ∈ p) (hv' : v' ∈ p) :
     OneSession (writes p ++ rcCont v v') := by
   have h₀ := writerFirst_writes hp
@@ -146,7 +150,11 @@ theorem oneSession_rcCont (hp : p.Nodup) (hv : v ∈ p) (hv' : v' ∈ p) :
     · obtain rfl := List.mem_singleton.mp ha
       simp
 
-/-- The input with the continuation for the levels from RA to SER is admissible. -/
+/--
+Let `p` have no duplicate and contain `v` and `v'`. Let the value `c` be new: `c` is not in `p`.
+Then the input with the continuation for the levels from RA to SER is in `OneKey`. The values `v`
+and `v'` can be equal.
+-/
 theorem oneKey_raCont (hp : p.Nodup) (hv : v ∈ p) (hv' : v' ∈ p) (hc : c ∉ p) :
     OneKey (writes p ++ raCont v v' c) := by
   have h₀ := writerFirst_writes hp
@@ -193,28 +201,35 @@ theorem session_writes_append (s : ℕ) : (ofTrace (writes p ++ w)).session s =
   · have hs' : ¬ 0 = s := fun e => hs e.symm
     simp [writes, List.filter_map, Function.comp_def, hs, hs']
 
-/-- The writer with position `i` is in the history. -/
+/-- If `p` has a value with position `i`, then the identifier with position `i` in session 0 is in
+the history. -/
 theorem mem_writer (h : p[i]? = some v) : (⟨0, i⟩ : TxnId) ∈ ofTrace (writes p ++ w) := by
   obtain ⟨hi, -⟩ := List.getElem?_eq_some_iff.mp h
   rw [mem_def, session_writes_append]
   simp
   omega
 
-/-- The transaction with position `i` in session 0 writes the value with position `i`. -/
+/-- If `v` has position `i` in `p`, then the transaction with position `i` in session 0 is the
+writer of `v`. -/
 theorem txn_writer (h : p[i]? = some v) :
     (ofTrace (writes p ++ w)).txn ⟨0, i⟩ = writeTxn v := by
   obtain ⟨hi, he⟩ := List.getElem?_eq_some_iff.mp h
   rw [txn, session_writes_append]
   simp [List.getD, List.getElem?_append_left, hi, he]
 
-/-- The writer of a value is the transaction with the position of the value. -/
+/-- Let the history be differentiated, and let `v` have position `i` in `p`. Then the resolution
+finds the transaction with position `i` in session 0 as the writer of `v`. -/
 theorem writer?_eq (hd : (ofTrace (writes p ++ w)).Differentiated) (h : p[i]? = some v) :
     (ofTrace (writes p ++ w)).writer? 0 v = some ⟨0, i⟩ :=
   (writer?_eq_some_iff hd).mpr ⟨mem_writer h, by rw [txn_writer h, lastWrite_writeTxn]⟩
 
 /-! ### Read Committed -/
 
-/-- The reads of the transaction of the continuation for RC. -/
+/--
+The reads of the transaction of the continuation for RC. Let the history be differentiated. Let
+`v` have position `i` in `p`, and let `v'` have position `j`. Then the transaction reads from the
+writer with position `i` and then from the writer with position `j`.
+-/
 theorem reads_rcCont (hd : (ofTrace (writes p ++ rcCont v v')).Differentiated)
     (hi : p[i]? = some v) (hj : p[j]? = some v') :
     (ofTrace (writes p ++ rcCont v v')).toAbs.reads ⟨0, p.length⟩ =
@@ -226,7 +241,8 @@ theorem reads_rcCont (hd : (ofTrace (writes p ++ rcCont v v')).Differentiated)
   rw [toAbs_reads, ht]
   simp [Txn.extReads, Txn.extReadsAux, resolve, writer?_eq hd hi, writer?_eq hd hj]
 
-/-- Each transaction with a read is the transaction of the continuation. -/
+/-- In the abstract history of the input with the continuation for RC, only the transaction of the
+continuation has a read. -/
 theorem eq_of_mem_reads_rcCont {t : TxnId} {x : ℕ × TxnId}
     (h : x ∈ (ofTrace (writes p ++ rcCont v v')).toAbs.reads t) : t = ⟨0, p.length⟩ := by
   have ht := mem_of_mem_reads h
@@ -243,8 +259,8 @@ theorem eq_of_mem_reads_rcCont {t : TxnId} {x : ℕ × TxnId}
     simp [rcCont, hs, hs'] at ht
 
 /--
-**Read Committed.** Let `v` and `v'` be different values. The input with the transaction that
-reads `v` and then `v'` satisfies RC if and only if session 0 writes `v` before `v'`.
+**Read Committed.** Let `p` have no duplicate and contain the two different values `v` and `v'`.
+Then the input `writes p ++ rcCont v v'` satisfies RC if and only if `v` is before `v'` in `p`.
 -/
 theorem sat_rcCont_iff (hp : p.Nodup) (hv : v ∈ p) (hv' : v' ∈ p) (hne : v ≠ v') :
     ofTrace (writes p ++ rcCont v v') ⊨ .rc ↔ ltOf p v v' := by
@@ -298,7 +314,8 @@ theorem sat_rcCont_iff (hp : p.Nodup) (hv : v ∈ p) (hv' : v' ∈ p) (hne : v �
 
 /-! ### The levels from Read Atomic to Serializability -/
 
-/-- A serial database can run the writers from each store. -/
+/-- A serial database can run the writers from each store `σ`. The result is the store `σ` after the
+last writes of the writers. -/
 theorem execAll_writes (σ : Store ℕ ℕ) (p : List ℕ) :
     execAll σ ((writes p).map Arrival.txn) =
       some (applyAll σ ((writes p).map Arrival.txn)) := by
@@ -308,9 +325,11 @@ theorem execAll_writes (σ : Store ℕ ℕ) (p : List ℕ) :
   exact ⟨rfl, rfl⟩
 
 /--
-If session 0 writes `v` before `v'`, the input has a serial schedule. The transaction that reads
-`v` runs immediately after the writer of `v`. The transaction that reads `v'` runs immediately
-after the writer of `v'`.
+Let the list `q₁ ++ v :: (q₂ ++ v' :: q₃)` have no duplicate, and let `c` not be in the list. Then
+the input with the continuation `raCont v v' c` satisfies SER.
+
+The proof gives a serial schedule. In the schedule, each reader runs immediately after the writer
+of the value that it reads.
 -/
 theorem ser_raCont {q₁ q₂ q₃ : List ℕ} (hp : (q₁ ++ v :: (q₂ ++ v' :: q₃)).Nodup)
     (hc : c ∉ q₁ ++ v :: (q₂ ++ v' :: q₃)) :
@@ -327,7 +346,10 @@ theorem ser_raCont {q₁ q₂ q₃ : List ℕ} (hp : (q₁ ++ v :: (q₂ ++ v' :
   · simp only [List.map_append, List.map_cons, execAll_append, execAll_writes, execAll, Txn.exec,
       writeTxn, runOps, Function.update_self, ite_true, Option.bind_some, Option.isSome_some]
 
-/-- If session 0 does not write `v` before `v'`, the input violates RA. -/
+/--
+Let `p` have no duplicate and contain `v` and `v'`, and let `c` not be in `p`. If `v` is not before
+`v'` in `p`, then the input `writes p ++ raCont v v' c` violates RA.
+-/
 theorem not_ra_raCont (hp : p.Nodup) (hv : v ∈ p) (hv' : v' ∈ p) (hc : c ∉ p)
     (hlt : ¬ ltOf p v v') : ¬ ofTrace (writes p ++ raCont v v' c) ⊨ .ra := by
   have hd := (oneKey_raCont hp hv hv' hc).1.differentiated
@@ -375,9 +397,10 @@ theorem not_ra_raCont (hp : p.Nodup) (hv : v ∈ p) (hv' : v' ∈ p) (hc : c ∉
     exact Std.Irrefl.irrefl (r := co) _ (IsTrans.trans _ _ _ h₃ h₄)
 
 /--
-**The levels from Read Atomic to Serializability.** The input with the continuation
-`raCont v v' c` satisfies the level if and only if session 0 writes `v` before `v'`. The values
-`v` and `v'` can be equal: then the input violates the level.
+**The levels from Read Atomic to Serializability.** Let `p` have no duplicate and contain `v` and
+`v'`, and let `c` not be in `p`. Let `I` be a level from RA to SER. Then the input
+`writes p ++ raCont v v' c` satisfies `I` if and only if `v` is before `v'` in `p`. The values `v`
+and `v'` can be equal: then the input violates `I`.
 -/
 theorem sat_raCont_iff {I : Level} (hI : .ra ≤ I) (hp : p.Nodup) (hv : v ∈ p) (hv' : v' ∈ p)
     (hc : c ∉ p) : ofTrace (writes p ++ raCont v v' c) ⊨ I ↔ ltOf p v v' := by

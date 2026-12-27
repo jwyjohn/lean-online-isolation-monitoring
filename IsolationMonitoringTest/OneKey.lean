@@ -58,7 +58,7 @@ def pairs : List (ℕ × ℕ) := [0, 1, 2].flatMap fun v => [0, 1, 2].map fun v'
 
 /-! ### The admissible inputs -/
 
--- The writer of the value 3 does not arrive before the reader.
+-- No transaction writes the value 3.
 #guard !decide (OneKey (writes [2, 0, 1] ++ rcCont 2 3))
 
 -- The first reader writes a value that session 0 also writes.

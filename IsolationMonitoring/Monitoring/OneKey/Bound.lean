@@ -13,7 +13,7 @@ public import Mathlib.Order.Preorder.Finite
 
 Session 0 writes `N` different values to key 0. The order of the writes is a permutation. The
 `N !` orders are distinguishable in pairs for each of the six levels. Thus a correct online
-checker must keep the full order of the writes, although the input has at most one key.
+checker is in a different state after each of the orders. The inputs use key 0 only.
 
 ## Main definitions
 
@@ -46,12 +46,14 @@ The number of states:
 
 The number of bits:
 
-* `OneKey.factorial_le_two_pow_of_imp`: let a checker be correct on `OneKey` or on a larger set.
-  If it keeps its states on the inputs `u π` in `b` bits, then `N ! ≤ 2 ^ b`.
+* `OneKey.factorial_le_two_pow_of_imp`: let a checker be correct for some level on `OneKey` or on
+  a larger set. If it keeps its states on the inputs `u π` in `b` bits, then `N ! ≤ 2 ^ b`.
   The named special cases are `OneKey.factorial_le_two_pow`,
   `OneKey.factorial_le_two_pow_writerFirst`, `OneKey.factorial_le_two_pow_prefixResolved`, and
   `OneKey.factorial_le_two_pow_clean`.
 * `OneKey.rc_factorial_le_two_pow`: the statement for RC and session 0.
+* `OneKey.usesBits_u_of_imp`: a bit bound for a set that contains the small inputs of
+  `OneKey.OneSession` is a bit bound for the inputs `u π`.
 * `OneKey.usesBits_u`: each checker keeps its states on the inputs `u π` in `⌈log₂ (N !)⌉` bits.
 * `OneKey.half_mul_log_le_of_factorial_le`: `N ! ≤ 2 ^ b` gives `(N / 2) * log₂ (N / 2) ≤ b`.
 
@@ -73,6 +75,14 @@ variable {N : ℕ} {π σ : Equiv.Perm (Fin N)}
 
 /-! ### General lemmas -/
 
+/-- The number of operations of `l₁ ++ l₂` is the number of operations of `l₁` plus the sizes of
+the transactions of `l₂`. -/
+theorem ops_append (l₁ l₂ : List (Arrival ℕ ℕ)) : (Params.ofTrace (l₁ ++ l₂)).ops =
+    (Params.ofTrace l₁).ops + (l₂.map fun a => a.txn.size).sum := by
+  change (ofTrace (l₁ ++ l₂)).numOps = (ofTrace l₁).numOps + _
+  rw [numOps_ofTrace, numOps_ofTrace, List.map_append, List.sum_append]
+
+/-- The number `2 ^ N` is at most `(N + 1)!`. -/
 theorem two_pow_le_factorial_succ (N : ℕ) : 2 ^ N ≤ (N + 1)! := by
   simpa [Nat.add_comm] using @Nat.factorial_mul_pow_le_factorial 1 N
 
@@ -157,12 +167,6 @@ The input `l` has at most `N + 2` arrivals, at most `N + 3` operations, and no v
 def Small (N : ℕ) (l : List (Arrival ℕ ℕ)) : Prop :=
   l.length ≤ N + 2 ∧ (Params.ofTrace l).ops ≤ N + 3 ∧ ∀ a ∈ l, ∀ o ∈ a.txn.ops, o.val ≤ N
 
-/-- The number of operations of an input in two parts. -/
-theorem ops_append (l₁ l₂ : List (Arrival ℕ ℕ)) : (Params.ofTrace (l₁ ++ l₂)).ops =
-    (Params.ofTrace l₁).ops + (l₂.map fun a => a.txn.size).sum := by
-  change (ofTrace (l₁ ++ l₂)).numOps = (ofTrace l₁).numOps + _
-  rw [numOps_ofTrace, numOps_ofTrace, List.map_append, List.sum_append]
-
 /-- Each prefix of a small input is small. -/
 theorem Small.of_prefix {l₁ l₂ : List (Arrival ℕ ℕ)} (h : Small N l₂) (hp : l₁ <+: l₂) :
     Small N l₁ := by
@@ -178,7 +182,11 @@ theorem val_le_of_mem_u {a : Arrival ℕ ℕ} (ha : a ∈ u π) : ∀ o ∈ a.tx
   obtain rfl := List.mem_singleton.mp ho
   exact Nat.le_of_lt ((mem_order π).mp hv)
 
-/-- The input with the continuation for RC is small. -/
+/-- The input `u π` is small. -/
+theorem small_u (π : Equiv.Perm (Fin N)) : Small N (u π) :=
+  ⟨by simp, by simp, fun _ ha => val_le_of_mem_u ha⟩
+
+/-- For two values less than `N`, the input with the continuation for RC is small. -/
 theorem small_rcCont (π : Equiv.Perm (Fin N)) (v v' : Fin N) : Small N (u π ++ rcCont v v') := by
   refine ⟨by simp [rcCont], by simp [ops_append, rcCont, Txn.size], fun a ha => ?_⟩
   rcases List.mem_append.mp ha with ha | ha
@@ -186,7 +194,8 @@ theorem small_rcCont (π : Equiv.Perm (Fin N)) (v v' : Fin N) : Small N (u π ++
   · obtain rfl := List.mem_singleton.mp ha
     simp [Nat.le_of_lt v.isLt, Nat.le_of_lt v'.isLt]
 
-/-- The input with the continuation for the levels from RA to SER is small. -/
+/-- For two values less than `N` and the new value `N`, the input with the continuation for the
+levels from RA to SER is small. -/
 theorem small_raCont (π : Equiv.Perm (Fin N)) (v v' : Fin N) :
     Small N (u π ++ raCont v v' N) := by
   refine ⟨by simp [raCont], by simp [ops_append, raCont, Txn.size], fun a ha => ?_⟩
@@ -209,8 +218,8 @@ theorem finite_oneKey_small (N : ℕ) : {l | OneKey l ∧ Small N l}.Finite := b
 /-! ### The inputs are distinguishable -/
 
 /--
-**Read Committed.** Two different orders are distinguishable for RC. The admissible inputs use
-key 0 only and session 0 only, and they have a bound on the size.
+**Read Committed.** Two different orders are distinguishable for RC. The admissible inputs are the
+small inputs of `OneSession`.
 -/
 theorem rc_distinguishable_small (h : π ≠ σ) :
     Distinguishable .rc (fun l => OneSession l ∧ Small N l) (u π) (u σ) := by
@@ -225,8 +234,8 @@ theorem rc_distinguishable_small (h : π ≠ σ) :
   exact hσ (hiff.mp hπ)
 
 /--
-Two different orders are distinguishable for each level. The admissible inputs use key 0 only and
-the sessions 0 and 1 only, and they have a bound on the size.
+Two different orders are distinguishable for each level. The admissible inputs are the small inputs
+of `OneKey`.
 -/
 theorem distinguishable_small (I : Level) (h : π ≠ σ) :
     Distinguishable I (fun l => OneKey l ∧ Small N l) (u π) (u σ) := by
@@ -249,14 +258,15 @@ theorem distinguishable_small (I : Level) (h : π ≠ σ) :
       sat_raCont_iff hra (nodup_order σ) (hm σ v) (hm σ v') (hc σ)] at hiff
     exact hσ (hiff.mp hπ)
 
-/-- **One key is sufficient.** Two different orders are distinguishable for each level. -/
+/-- **One key is sufficient.** Two different orders are distinguishable for each level. The
+admissible inputs are the inputs of `OneKey`. -/
 theorem distinguishable_of_ne (I : Level) {π σ : Equiv.Perm (Fin N)} (h : π ≠ σ) :
     Distinguishable I OneKey (u π) (u σ) :=
   Targets.distinguishable_mono (fun _ hl => hl.1) (distinguishable_small I h)
 
 /--
-**One key and one session are sufficient for RC.** The inputs and the continuation use session 0
-only.
+**One key and one session are sufficient for RC.** Two different orders are distinguishable for RC.
+The admissible inputs are the inputs of `OneSession`: they use session 0 only.
 -/
 theorem rc_distinguishable_of_ne {π σ : Equiv.Perm (Fin N)} (h : π ≠ σ) :
     Distinguishable .rc OneSession (u π) (u σ) :=
@@ -266,8 +276,8 @@ theorem rc_distinguishable_of_ne {π σ : Equiv.Perm (Fin N)} (h : π ≠ σ) :
 
 variable {C : OnlineChecker ℕ ℕ} {I : Level} {A : List (Arrival ℕ ℕ) → Prop} {b : ℕ}
 
-/-- Two different orders are distinguishable for each set of admissible inputs that contains
-`OneKey`. -/
+/-- Two different orders are distinguishable for each level and for each set of admissible inputs
+that contains the inputs of `OneKey`. -/
 theorem distinguishable_of_imp (hA : ∀ l, OneKey l → A l) (I : Level) (h : π ≠ σ) :
     Distinguishable I A (u π) (u σ) :=
   Targets.distinguishable_mono hA (distinguishable_of_ne I h)
@@ -290,8 +300,11 @@ theorem distinguishable_clean (I : Level) (h : π ≠ σ) :
 
 /-! ### The number of states -/
 
-/-- If the `N !` orders are distinguishable in pairs, a correct checker has `N !` states or
-more. -/
+/--
+Let the `N !` orders be distinguishable in pairs for the level `I` and the admissible inputs `A`.
+Let a checker with a finite number of states be correct for `I` on `A`. Then it has `N !` states or
+more.
+-/
 theorem factorial_le_card_of_distinguishable [Fintype C.State] (hC : C.Monitors I A)
     (hu : ∀ π σ : Equiv.Perm (Fin N), π ≠ σ → Distinguishable I A (u π) (u σ)) :
     N ! ≤ Fintype.card C.State := by
@@ -301,17 +314,18 @@ theorem factorial_le_card_of_distinguishable [Fintype C.State] (hC : C.Monitors 
     fun i j hij => hu _ _ (e.symm.injective.ne hij)
 
 /--
-**The number of states.** A checker that is correct for some level on the small inputs of `OneKey`
-has `N !` states or more. The theorem `exists_finite_monitors_small` shows that a checker with
-these hypotheses exists.
+**The number of states.** Let a checker with a finite number of states be correct for some level on
+the small inputs of `OneKey`. Then it has `N !` states or more. The theorem
+`exists_finite_monitors_small` shows that a checker with these hypotheses exists.
 -/
 theorem factorial_le_card_small [Fintype C.State]
     (hC : C.Monitors I fun l => OneKey l ∧ Small N l) : N ! ≤ Fintype.card C.State :=
   factorial_le_card_of_distinguishable hC fun _ _ h => distinguishable_small I h
 
 /--
-A checker that is correct for RC on the small inputs of `OneSession` has `N !` states or more. The
-theorem `rc_exists_finite_monitors_small` shows that a checker with these hypotheses exists.
+Let a checker with a finite number of states be correct for RC on the small inputs of `OneSession`.
+Then it has `N !` states or more. The theorem `rc_exists_finite_monitors_small` shows that a
+checker with these hypotheses exists.
 -/
 theorem rc_factorial_le_card_small [Fintype C.State]
     (hC : C.Monitors .rc fun l => OneSession l ∧ Small N l) : N ! ≤ Fintype.card C.State :=
@@ -363,37 +377,47 @@ theorem factorial_le_two_pow_of_imp (hA : ∀ l, OneKey l → A l) (hC : C.Monit
   simpa [Fintype.card_perm] using hC.card_le_two_pow_of_distinguishable u (fun π => ⟨π, rfl⟩)
     (fun _ _ h => distinguishable_of_imp hA I h) hb
 
-/-- The bound on the number of bits for a checker that is correct on `OneKey`. -/
+/-- The statement `factorial_le_two_pow_of_imp` for the inputs of `OneKey`. -/
 theorem factorial_le_two_pow (hC : C.Monitors I OneKey)
     (hb : C.UsesBits (fun l => ∃ π : Equiv.Perm (Fin N), l = u π) b) : N ! ≤ 2 ^ b :=
   factorial_le_two_pow_of_imp (fun _ hl => hl) hC hb
 
-/-- The bound on the number of bits for a checker that is correct on writer-first inputs. -/
+/-- The statement `factorial_le_two_pow_of_imp` for the writer-first inputs. -/
 theorem factorial_le_two_pow_writerFirst (hC : C.Monitors I Admissible.writerFirst)
     (hb : C.UsesBits (fun l => ∃ π : Equiv.Perm (Fin N), l = u π) b) : N ! ≤ 2 ^ b :=
   factorial_le_two_pow_of_imp (fun _ hl => hl.1) hC hb
 
-/-- The bound on the number of bits for a checker that is correct on the inputs with resolved
-reads in each prefix. -/
+/-- The statement `factorial_le_two_pow_of_imp` for the inputs with resolved reads in each
+prefix. -/
 theorem factorial_le_two_pow_prefixResolved (hC : C.Monitors I Admissible.prefixResolved)
     (hb : C.UsesBits (fun l => ∃ π : Equiv.Perm (Fin N), l = u π) b) : N ! ≤ 2 ^ b :=
   factorial_le_two_pow_of_imp (fun _ hl => hl.1.prefixResolved) hC hb
 
-/-- The bound on the number of bits for a checker that is correct on clean inputs. -/
+/-- The statement `factorial_le_two_pow_of_imp` for the clean inputs. -/
 theorem factorial_le_two_pow_clean (hC : C.Monitors I Targets.Clean)
     (hb : C.UsesBits (fun l => ∃ π : Equiv.Perm (Fin N), l = u π) b) : N ! ≤ 2 ^ b :=
   factorial_le_two_pow_of_imp (fun _ hl => hl.1.clean) hC hb
 
-/-- For RC, a checker that is correct on `OneSession` is sufficient for the bound on the number of
-bits. -/
+/-- Let a checker be correct for RC on the inputs of `OneSession`. If it keeps its states on the
+inputs `u π` in `b` bits, then `N ! ≤ 2 ^ b`. -/
 theorem rc_factorial_le_two_pow (hC : C.Monitors .rc OneSession)
     (hb : C.UsesBits (fun l => ∃ π : Equiv.Perm (Fin N), l = u π) b) : N ! ≤ 2 ^ b := by
   simpa [Fintype.card_perm] using hC.card_le_two_pow_of_distinguishable u (fun π => ⟨π, rfl⟩)
     (fun _ _ h => rc_distinguishable_of_ne h) hb
 
 /--
-Each checker keeps its states on the inputs `u π` in `⌈log₂ (N !)⌉` bits. Thus the bounds on the
-number of bits are exact on this family.
+Let `P` contain the small inputs of `OneSession`. If a checker keeps its states on `P` in `b` bits,
+then it keeps its states on the inputs `u π` in `b` bits. For example, `P` can be the set of the
+small inputs of `OneKey`.
+-/
+theorem usesBits_u_of_imp {P : List (Arrival ℕ ℕ) → Prop}
+    (hP : ∀ l, OneSession l → Small N l → P l) (hb : C.UsesBits P b) :
+    C.UsesBits (fun l => ∃ π : Equiv.Perm (Fin N), l = u π) b :=
+  hb.mono fun _ ⟨π, h⟩ => h ▸ hP _ (oneSession_u π) (small_u π)
+
+/--
+Each checker keeps its states on the inputs `u π` in `⌈log₂ (N !)⌉` bits. This is the smallest
+number `b` with `N ! ≤ 2 ^ b`.
 -/
 theorem usesBits_u (C : OnlineChecker ℕ ℕ) (N : ℕ) :
     C.UsesBits (fun l => ∃ π : Equiv.Perm (Fin N), l = u π) (Nat.clog 2 (N !)) := by
@@ -403,8 +427,8 @@ theorem usesBits_u (C : OnlineChecker ℕ ℕ) (N : ℕ) :
 
 /--
 For each level and each set `A` of admissible inputs, a correct checker exists that keeps its
-states on the inputs `u π` in `⌈log₂ (N !)⌉` bits. Thus the hypotheses of the bounds on the number
-of bits can hold.
+states on the inputs `u π` in `⌈log₂ (N !)⌉` bits. Thus the hypotheses of
+`factorial_le_two_pow_of_imp` and of `rc_factorial_le_two_pow` can hold.
 -/
 theorem exists_monitors_usesBits (I : Level) (A : List (Arrival ℕ ℕ) → Prop) (N : ℕ) :
     ∃ C : OnlineChecker ℕ ℕ, C.Monitors I A ∧
@@ -415,9 +439,9 @@ theorem exists_monitors_usesBits (I : Level) (A : List (Arrival ℕ ℕ) → Pro
 /-! ### The space lower bound -/
 
 /--
-**The space lower bound with one key.** For each level, `2 ^ N` inputs with `N + 1` operations are
-distinguishable in pairs. The inputs use key 0 only. This family is a second family for the two
-claims of `Targets.lean`.
+**The space lower bound with one key.** The space lower bound holds for each level on the inputs of
+`OneKey`. The proof uses the constant 1 and `2 ^ N` inputs `u π` with `N + 1` operations. This
+family is a second family for the two claims of `Targets.lean`.
 -/
 theorem spaceLowerBound_oneKey (I : Level) : Targets.SpaceLowerBound I OneKey := by
   refine ⟨1, fun N => ?_⟩
