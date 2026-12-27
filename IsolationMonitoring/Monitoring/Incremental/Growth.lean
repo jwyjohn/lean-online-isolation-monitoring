@@ -8,8 +8,8 @@ public import IsolationMonitoring.Model.Stream
 # Growth of the saturation relation
 
 If the history after the new arrivals is differentiated, the saturation relation only grows. Then
-an online checker can keep each edge that it added. The condition is necessary: a second writer
-of the same value can change the writer of an old read. The theorem
+an online checker can keep each edge that it added. If the history is not differentiated, a second
+writer of the same value can change the writer of an old read. The theorem
 `Incremental.growth_needs_differentiated` in `Monitoring/Incremental/Examples.lean` gives an
 example.
 
@@ -21,9 +21,9 @@ example.
 
 * `Incremental.inferred_mono`, `Incremental.saturation_mono`: for abstract histories `H₁ ≤ H₂`,
   each inferred edge and each saturation edge of `H₁` is an edge of `H₂`.
-* `Incremental.saturation_ofTrace_mono`: **growth.** If `l₁` is a prefix of `l₂` and the history
-  of `l₂` is differentiated, then each saturation edge of `ofTrace l₁` is a saturation edge of
-  `ofTrace l₂`.
+* `Incremental.saturation_ofTrace_mono`: **growth.** Let `l₁` be a prefix of `l₂`, and let the
+  history of `l₂` be differentiated. Then each saturation edge of `ofTrace l₁` is a saturation
+  edge of `ofTrace l₂`.
 -/
 
 @[expose] public section
@@ -32,13 +32,18 @@ namespace IsolationMonitoring.Incremental
 
 open History Relation
 
-section Abstract
+/-! ### General lemmas -/
+
+section General
 
 variable {τ κ : Type*} {H H₁ H₂ : AbsHistory τ κ} {I : Level} {t₁ t₂ t₃ : τ}
 
 /--
-The inferred edges `(t₂, t₁)` that the reader `t₃` gives: `t₃` reads a key from `t₁`, the
-transaction `t₂ ≠ t₁` writes the key, and the premise of the level holds for `t₂` and this read.
+The inferred edges `(t₂, t₁)` that the reader `t₃` gives. Such an edge has three conditions:
+
+* `t₃` reads a key from `t₁`;
+* the transaction `t₂ ≠ t₁` writes the key;
+* the premise of the level holds for `t₂` and this read.
 -/
 def inferredBy (I : Level) (H : AbsHistory τ κ) (t₃ t₂ t₁ : τ) : Prop :=
   ∃ j k, (H.reads t₃)[j]? = some (k, t₁) ∧ t₂ ≠ t₁ ∧ H.Writes t₂ k ∧
@@ -72,14 +77,15 @@ theorem inferred_mono (h : H₁ ≤ H₂) : H₁.inferred I.premise ≤ H₂.inf
 theorem saturation_mono (h : H₁ ≤ H₂) : H₁.saturation I ≤ H₂.saturation I :=
   sup_le_sup (AbsHistory.rel_mono h) (inferred_mono h)
 
-end Abstract
+end General
+
+/-! ### Growth for the arrivals of an input -/
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {l₁ l₂ : List (Arrival κ ν)} {I : Level}
 
 /--
-**Growth.** If `l₁` is a prefix of `l₂` and the history of `l₂` is differentiated, then each
-edge of the saturation relation of `ofTrace l₁` is an edge of the saturation relation of
-`ofTrace l₂`.
+**Growth.** Let `l₁` be a prefix of `l₂`, and let the history of `l₂` be differentiated. Then
+each saturation edge of `ofTrace l₁` is a saturation edge of `ofTrace l₂`.
 -/
 theorem saturation_ofTrace_mono (hpre : l₁ <+: l₂) (hd : (ofTrace l₂).Differentiated) :
     (ofTrace l₁).toAbs.saturation I ≤ (ofTrace l₂).toAbs.saturation I :=

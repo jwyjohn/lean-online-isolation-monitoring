@@ -1,7 +1,6 @@
 module
 
 public import IsolationMonitoring.Monitoring.Incremental.Count
-public import Mathlib.Algebra.Order.BigOperators.Group.List
 
 /-!
 # The incremental checker with the last writer of each session
@@ -18,7 +17,7 @@ eligible writer gives no edge.
 * In a session that is not the session of `t₁`, the edge from the last eligible writer is
   sufficient. Each earlier eligible writer reaches it by the session order.
 * In the session of `t₁`, the checker adds no edge. A local test examines if the last eligible
-  writer is after `t₁`. If it is after `t₁`, the history has a violation: the session order goes
+  writer is after `t₁`. If it is after `t₁`, the history has a violation. The session order goes
   from `t₁` to the writer, and the axiom gives the opposite edge. If it is not after `t₁`, the
   session order contains each inferred edge from this session.
 
@@ -30,10 +29,12 @@ Thus the checker adds at most `k - 1` inferred edges for each external read, if 
 
 ## Scope
 
-The definition `lastWriterChecker` accepts each level and each input. The correctness theorem has
-two conditions: `I ≤ cc` and `Admissible.prefixResolved`. The bound counts the queries of the
-program only. The search for the eligible writers has no cost in this model (see
-`Monitoring/Incremental/Count.lean`).
+The definition `lastWriterChecker` accepts each level, each implementation, and each input. The
+correctness theorem has three hypotheses: `I ≤ cc`, a correct implementation (`M.Correct`), and an
+input that satisfies `Admissible.prefixResolved`.
+
+The bound counts the queries of the program only. The search for the eligible writers has no cost
+in this model (see `Monitoring/Incremental/Count.lean`).
 
 ## Main definitions
 
@@ -52,6 +53,8 @@ program only. The search for the eligible writers has no cost in this model (see
 * `Incremental.length_readEdges_le`: the checker adds at most `k - 1` inferred edges for each
   external read.
 * `Incremental.stepQueries_lastWriterChecker_le`: the bound on the number of queries of one step.
+
+The names with `_of_writerFirst` give the same statements for writer-first inputs.
 -/
 
 @[expose] public section
@@ -90,32 +93,24 @@ theorem exists_lastBelow {p : ℕ → Bool} {n i : ℕ} (hi : i < n) (hp : p i =
     · rename_i hn
       exact ih (lt_of_le_of_ne (Nat.lt_succ_iff.mp hi) fun e => hn (e ▸ hp))
 
-/-- If each element gives a list of at most `c` elements, the joined list has at most
-`c * L.length` elements. -/
-theorem length_flatMap_le {α β : Type*} (c : ℕ) (f : α → List β) (L : List α)
-    (h : ∀ x ∈ L, (f x).length ≤ c) : (L.flatMap f).length ≤ c * L.length := by
-  rw [List.length_flatMap, Nat.mul_comm]
-  simpa only [List.length_map, Nat.nsmul_eq_mul] using
-    List.sum_le_length_nsmul (L.map fun x => (f x).length) c (by simpa using h)
-
 /-! ### The rule of the last eligible writers -/
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν]
 
-/-- The test for an eligible writer `t₂` of the read `j` of `t₃`: it writes key `k`, and the
-premise of the level `I` holds for `t₂` and the read. -/
+/-- The test for an eligible writer `t₂` of the read `j` of `t₃`. It is `true` if `t₂` writes key
+`k` and the premise of the level `I` holds for `t₂` and the read. -/
 def writerTest (I : Level) (H : History κ ν) (t₃ : TxnId) (k : κ) (j : ℕ) (t₂ : TxnId) : Bool :=
   decide (k ∈ H.toAbs.writeKeys t₂ ∧ I.premiseFin H.toAbs H.ids (fun _ _ => False) t₂ t₃ j)
 
-/-- The last eligible writer in session `s`: the last transaction of the session that writes key
-`k` and for which the premise of the level `I` holds with the read `j` of `t₃`. The result is
-`none` if the session has no eligible writer. -/
+/-- The last eligible writer in session `s`. An eligible writer writes key `k`, and the premise of
+the level `I` holds for it and the read `j` of `t₃`. The result is `none` if the session has no
+eligible writer. -/
 def lastWriter? (I : Level) (H : History κ ν) (t₃ : TxnId) (k : κ) (j s : ℕ) : Option TxnId :=
   (lastBelow (fun i => writerTest I H t₃ k j ⟨s, i⟩) (H.session s).length).map (TxnId.mk s)
 
-/-- The edges for one external read `r = ((k, t₁), j)` of `t₃`. Each session that is not the
-session of `t₁` and that has an eligible writer gives one edge: the edge from its last eligible
-writer to `t₁`. The source is different from `t₁`, because the sessions are different. -/
+/-- The edges for one external read `r = ((k, t₁), j)` of `t₃`. The session of `t₁` gives no edge.
+Each other session with an eligible writer gives one edge, from its last eligible writer to `t₁`.
+The source is different from `t₁`, because the sessions are different. -/
 def readEdges (I : Level) (H : History κ ν) (t₃ : TxnId) (r : (κ × TxnId) × ℕ) :
     List (TxnId × TxnId) :=
   ((List.range H.numSessions).filter fun s => s ≠ r.1.2.sid).filterMap fun s =>
@@ -257,10 +252,14 @@ theorem lastWriterRule_adequate (I : Level) :
 The incremental checker that adds, for each external read, only the inferred edges from the last
 eligible writer of each session.
 
-The definition accepts each level and each input. The verdicts are correct for `I ≤ cc` and for
-inputs that satisfy `prefixResolved` (`lastWriterChecker_monitors`). The theorems
-`lastWriterChecker_monitors_iff` and `lastWriterChecker_not_monitors_clean` show that the two
-conditions are necessary.
+The definition accepts each level, each implementation, and each input. The theorem
+`lastWriterChecker_monitors` gives correct verdicts under three hypotheses: `I ≤ cc`, `M.Correct`,
+and an input that satisfies `prefixResolved`.
+
+Two theorems give limits, for natural numbers as keys and values. On writer-first inputs, the
+checker monitors `I` only if `I ≤ cc` (`lastWriterChecker_monitors_iff`). It does not monitor a
+weak level on the set of all clean inputs (`lastWriterChecker_not_monitors_clean`). The second
+theorem does not give the largest set of inputs with correct verdicts.
 -/
 def lastWriterChecker (I : Level) (M : ReachImpl TxnId) : OnlineChecker κ ν :=
   checkerOf (lastWriterRule I) M
@@ -274,20 +273,29 @@ theorem lastWriterChecker_monitors (hI : I ≤ .cc) (hM : M.Correct) :
     (lastWriterChecker I M : OnlineChecker κ ν).Monitors I Admissible.prefixResolved :=
   checkerOf_monitors hI hM (lastWriterRule_adequate I)
 
-/-- **Correctness of the checker with the last eligible writers** on writer-first inputs. -/
+/-- **Correctness of the checker with the last eligible writers** (`lastWriterChecker_monitors`) on
+writer-first inputs, for `I ≤ cc` and a correct implementation `M`. -/
 theorem lastWriterChecker_monitors_of_writerFirst (hI : I ≤ .cc) (hM : M.Correct) :
     (lastWriterChecker I M : OnlineChecker κ ν).Monitors I Admissible.writerFirst :=
   checkerOf_monitors_of_writerFirst hI hM (lastWriterRule_adequate I)
 
-/-- The two incremental checkers give the same verdict on each `prefixResolved` input. -/
+/-- For `I ≤ cc` and correct implementations, the two incremental checkers give the same verdict on
+each `prefixResolved` input. -/
 theorem lastWriterChecker_verdictAfter_eq {M₁ M₂ : ReachImpl TxnId} (hI : I ≤ .cc)
     (h₁ : M₁.Correct) (h₂ : M₂.Correct) (hw : Admissible.prefixResolved l) :
     (lastWriterChecker I M₁).verdictAfter l = (checker I M₂).verdictAfter l := by
   rw [Bool.eq_iff_iff, lastWriterChecker_monitors hI h₁ l hw, checker_monitors hI h₂ l hw]
 
+/-- The two incremental checkers give the same verdict (`lastWriterChecker_verdictAfter_eq`) on
+each writer-first input, under the same hypotheses. -/
+theorem lastWriterChecker_verdictAfter_eq_of_writerFirst {M₁ M₂ : ReachImpl TxnId} (hI : I ≤ .cc)
+    (h₁ : M₁.Correct) (h₂ : M₂.Correct) (hw : Admissible.writerFirst l) :
+    (lastWriterChecker I M₁).verdictAfter l = (checker I M₂).verdictAfter l :=
+  lastWriterChecker_verdictAfter_eq hI h₁ h₂ hw.prefixResolved
+
 /-! ### The number of edges and queries -/
 
-/-- One step adds at most `k - 1` inferred edges for each external read of the new transaction.
+/-- One step adds at most `k - 1` pairs of the rule for each external read of the new transaction.
 Here `k` is the number of sessions after the arrival. -/
 theorem length_newEdges_lastWriter_le (hw : Admissible.prefixResolved (l ++ [a])) :
     (newEdges (lastWriterRule I) ((lastWriterChecker I M).run l).1 a).length ≤
@@ -308,6 +316,13 @@ theorem length_newEdges_lastWriter_le (hw : Admissible.prefixResolved (l ++ [a])
   rw [newEdges, hhist]
   exact ((List.length_filter_le _ _).trans
     (List.dedup_sublist ((lastWriterRule I).edges (ofTrace l) a)).length_le).trans h
+
+/-- The bound on the number of added pairs (`length_newEdges_lastWriter_le`) for writer-first
+inputs. -/
+theorem length_newEdges_lastWriter_le_of_writerFirst (hw : Admissible.writerFirst (l ++ [a])) :
+    (newEdges (lastWriterRule I) ((lastWriterChecker I M).run l).1 a).length ≤
+      ((ofTrace (l ++ [a])).numSessions - 1) * a.txn.extReads.length :=
+  length_newEdges_lastWriter_le hw.prefixResolved
 
 /--
 **The bound on the number of queries with the last eligible writers.** Let `l ++ [a]` satisfy

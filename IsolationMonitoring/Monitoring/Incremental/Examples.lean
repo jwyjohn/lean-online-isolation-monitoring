@@ -6,8 +6,8 @@ public import IsolationMonitoring.Monitoring.Incremental.LastWriter
 /-!
 # Examples for the conditions of the theorems
 
-This file gives small closed inputs. Each input shows that a theorem of the incremental checker
-needs one of its conditions.
+This file gives small closed inputs. For each input, one condition of a theorem is false, and the
+conclusion of the theorem is also false.
 
 ## Main definitions
 
@@ -15,8 +15,8 @@ The complete inputs:
 
 * `Incremental.duplicateInput`: a third arrival writes the same value as the first arrival.
 * `Incremental.lateWriterInput`: a writer (`Incremental.lateWriter`) arrives after its reader.
-* `Incremental.selfReaderInput`: the only transaction (`Incremental.selfReader`) reads a value that
-  it writes later itself.
+* `Incremental.selfReaderInput`: the only transaction (`Incremental.selfReader`) reads the value of
+  its own last write.
 * `Incremental.selfReaderOutInput`: the last transaction (`Incremental.selfReaderOut`) reads from
   itself, and an inferred edge goes from it to the first transaction.
 * `Incremental.lateSessionInput`: a transaction reads a value that a later transaction of the same
@@ -45,9 +45,11 @@ The scope of the checkers:
 * `Incremental.checker_accepts_ser_violation`: at the level SER, the two checkers accept the
   writer-first input `crossedReadsInput`, which violates SER.
 * `Incremental.checker_monitors_iff`, `Incremental.lastWriterChecker_monitors_iff`: on writer-first
-  inputs, each checker monitors `I` if and only if `I ≤ cc`.
+  inputs, each checker monitors `I` if and only if `I ≤ cc`. The keys and the values are natural
+  numbers.
 * `Incremental.checker_not_monitors_clean`, `Incremental.lastWriterChecker_not_monitors_clean`: the
-  checkers do not monitor a weak level on all clean inputs. The input `lateSessionInput` shows this.
+  checkers do not monitor a weak level on the set of all clean inputs. The input `lateSessionInput`
+  shows this. The theorems do not give the largest set of inputs with correct verdicts.
 -/
 
 @[expose] public section
@@ -130,7 +132,7 @@ theorem lateWriter_not_local :
         (ofTrace lateWriterInput).toAbs.reads (newId beforeLateWriter lateWriter) = [] := by
   decide +kernel
 
-/-! ### A transaction that reads its own later write -/
+/-! ### A transaction that reads the value of its own last write -/
 
 /-- A transaction that reads `x = 1` and then writes `x := 1`. -/
 def selfReader : Arrival ℕ ℕ := ⟨0, ⟨[.read 0 1, .write 0 1]⟩⟩
@@ -215,8 +217,9 @@ theorem checker_accepts_longFork (hM : M.Correct) (hI : ¬ I ≤ .cc) :
     revert hI
     cases I <;> decide +kernel
 
-/-- **The condition on the level is exact.** On writer-first inputs, the incremental checker
-monitors the level `I` if and only if `I ≤ cc`. -/
+/-- **The levels of the incremental checker.** Let the keys and the values be natural numbers, and
+let `M` be correct. On writer-first inputs, the checker monitors the level `I` if and only if
+`I ≤ cc`. -/
 theorem checker_monitors_iff (hM : M.Correct) :
     (checker I M : OnlineChecker ℕ ℕ).Monitors I Admissible.writerFirst ↔ I ≤ .cc := by
   refine ⟨fun h => ?_, fun hI => checker_monitors_of_writerFirst hI hM⟩
@@ -224,7 +227,8 @@ theorem checker_monitors_iff (hM : M.Correct) :
   obtain ⟨hw, hv, hc, -⟩ := checker_accepts_longFork hM hI
   exact hv ((h _ hw).mp hc)
 
-/-- **The condition on the level is exact** for the checker with the last eligible writers. -/
+/-- **The levels of the checker with the last eligible writers.** The statement is the same as
+`checker_monitors_iff`, also for natural numbers as keys and values. -/
 theorem lastWriterChecker_monitors_iff (hM : M.Correct) :
     (lastWriterChecker I M : OnlineChecker ℕ ℕ).Monitors I Admissible.writerFirst ↔ I ≤ .cc := by
   refine ⟨fun h => ?_, fun hI => lastWriterChecker_monitors_of_writerFirst hI hM⟩
@@ -256,15 +260,16 @@ theorem checker_accepts_lateSession (hM : M.Correct) (hI : I ≤ .cc) :
     revert hI
     cases I <;> decide +kernel
 
-/-- **The condition on the input is necessary.** The incremental checker does not monitor a weak
-level on all clean inputs. -/
+/-- **The set of all clean inputs is too large.** The incremental checker does not monitor a weak
+level on this set. The theorem does not give the largest set of inputs with correct verdicts. -/
 theorem checker_not_monitors_clean (hM : M.Correct) (hI : I ≤ .cc) :
     ¬ (checker I M).Monitors I Targets.Clean := by
   intro h
   obtain ⟨hw, -, hv, hc, -⟩ := checker_accepts_lateSession hM hI
   exact hv ((h _ hw).mp hc)
 
-/-- **The condition on the input is necessary** for the checker with the last eligible writers. -/
+/-- **The set of all clean inputs is too large** for the checker with the last eligible writers. The
+theorem does not give the largest set of inputs with correct verdicts. -/
 theorem lastWriterChecker_not_monitors_clean (hM : M.Correct) (hI : I ≤ .cc) :
     ¬ (lastWriterChecker I M).Monitors I Targets.Clean := by
   intro h

@@ -1,6 +1,7 @@
 module
 
 public import IsolationMonitoring.Monitoring.Incremental.Checker
+public import Mathlib.Algebra.Order.BigOperators.Group.List
 public import Mathlib.SetTheory.Cardinal.NatCard
 
 /-!
@@ -12,10 +13,14 @@ on the implementation of the queries.
 ## What the count contains
 
 The count contains the instructions of the query program (`ReachProg`) only: each `addEdge` and
-each `reachable` is one query. It does not contain the local computation of the step. The step
-finds the inferred edges from the full history. For CC, this computation tests paths of `so ∪ wr`
+each `reachable` is one query. It does not contain the local computation of the step. The edge rule
+selects its pairs from the full history. For CC, the rules of this folder test paths of `so ∪ wr`
 (`Level.premiseFin`). These tests are not queries of the program, and they have no cost in this
 model. Thus the count is not a time bound for the checker.
+
+For a general rule, the count contains two queries for each pair of `newEdges`. These are the
+pairs that the rule selects, and a rule can also select a base edge. Only for the rule `fullRule`
+does this file prove that the pairs are the new inferred edges (`stepQueries_checker`).
 
 ## Main definitions
 
@@ -24,15 +29,16 @@ model. Thus the count is not a time bound for the checker.
 
 ## Main statements
 
-* `Incremental.numQueries_stepProg`: from each state, the step makes one query for each base
-  edge and two queries for each new inferred edge.
-* `Incremental.mem_checker_added_iff`: after a `prefixResolved` input, the added inferred edges
-  are the inferred edges of the history.
-* `Incremental.stepQueries_checker`: **the exact count.** The step makes one query for the
-  session edge (if the session has an earlier transaction), one query for each write-read edge
-  into the new transaction, and two queries for each new inferred edge.
+* `Incremental.numQueries_stepProg`, `Incremental.stepQueries_eq`: for each rule, the step makes
+  one query for each base edge and two queries for each pair of `newEdges`.
+* `Incremental.mem_checker_added_iff`: after a `prefixResolved` input, the pairs that `checker I`
+  added are the inferred edges of the history.
+* `Incremental.stepQueries_checker`: **the exact count for `fullRule`.** The step makes one query
+  for each base edge into the new transaction. It makes two queries for each new inferred edge.
 * `Incremental.time_stepProg_le`: if each query uses at most `c` time units, the queries of the
   step use at most `c` time units for each counted query.
+
+The names with `_of_writerFirst` give the same statements for writer-first inputs.
 -/
 
 @[expose] public section
@@ -49,6 +55,22 @@ theorem ncard_eq_length {α : Type*} [DecidableEq α] {S : Set α} {L : List α}
     (h : ∀ x, x ∈ L ↔ x ∈ S) : S.ncard = L.length := by
   have hS : S = {x | x ∈ L} := Set.ext fun x => (h x).symm
   rw [hS, List.ncard_ofPred_mem, List.dedup_eq_self.mpr hL]
+
+/-- If a list contains each element of a set, the set has at most as many elements as the list. -/
+theorem ncard_le_length {α : Type*} [DecidableEq α] {S : Set α} {L : List α}
+    (h : ∀ x ∈ S, x ∈ L) : S.ncard ≤ L.length := by
+  have hS : S ⊆ {x | x ∈ L} := h
+  refine (Set.ncard_le_ncard hS (List.finite_toSet L)).trans ?_
+  rw [List.ncard_ofPred_mem]
+  exact (List.dedup_sublist L).length_le
+
+/-- If each element gives a list of at most `c` elements, the joined list has at most
+`c * L.length` elements. -/
+theorem length_flatMap_le {α β : Type*} (c : ℕ) (f : α → List β) (L : List α)
+    (h : ∀ x ∈ L, (f x).length ≤ c) : (L.flatMap f).length ≤ c * L.length := by
+  rw [List.length_flatMap, Nat.mul_comm]
+  simpa only [List.length_map, Nat.nsmul_eq_mul] using
+    List.sum_le_length_nsmul (L.map fun x => (f x).length) c (by simpa using h)
 
 /-! ### The count from an arbitrary state -/
 
@@ -85,8 +107,8 @@ def stepQueries (R : EdgeRule κ ν) (M : ReachImpl TxnId) (l : List (Arrival κ
   M.numQueries (stepProg R ((checkerOf R M).run l).1 a) ((checkerOf R M).run l).2
 
 /--
-From each state, the step makes one query for each base edge and two queries for each inferred
-edge that it adds.
+From each state, the step makes one query for each base edge and two queries for each pair of
+`newEdges`. These are the pairs that the rule selects and that the checker did not add before.
 -/
 theorem numQueries_stepProg (R : EdgeRule κ ν) (M : ReachImpl TxnId) (c : LocalState κ ν)
     (g : M.State) (a : Arrival κ ν) :
@@ -98,8 +120,8 @@ theorem numQueries_stepProg (R : EdgeRule κ ν) (M : ReachImpl TxnId) (c : Loca
     baseEdges, List.length_append, length_sessionEdges, length_wrEdges]
   rfl
 
-/-- The number of queries of one step after the arrivals `l`, with the number of inferred edges
-that the step adds. -/
+/-- The number of queries of one step after the arrivals `l`, for each rule. The last term counts
+the pairs that the rule selects and that the checker did not add before. -/
 theorem stepQueries_eq (R : EdgeRule κ ν) (M : ReachImpl TxnId) (l : List (Arrival κ ν))
     (a : Arrival κ ν) :
     stepQueries R M l a =
@@ -120,8 +142,8 @@ theorem time_stepProg_le (c : ℕ) (hadd : ∀ s u v, (M.addEdge s u v).time ≤
 
 /-! ### The exact count of the incremental checker -/
 
-/-- An edge is a new edge of the rule `fullRule I` if and only if the new transaction gives it
-and the checker did not add it before. -/
+/-- For the rule `fullRule I`, an edge is in `newEdges` under exactly two conditions. The new
+transaction gives it as an inferred edge, and the checker did not add it before. -/
 theorem mem_newEdges_checker_iff {e : TxnId × TxnId} :
     e ∈ newEdges (fullRule I) ((checker I M).run l).1 a ↔
       inferredBy I (ofTrace (l ++ [a])).toAbs (newId l a) e.1 e.2 ∧
@@ -130,7 +152,7 @@ theorem mem_newEdges_checker_iff {e : TxnId × TxnId} :
   rw [mem_newEdges, mem_fullRule_edges, hhist, ofTrace_concat]
   exact Iff.rfl
 
-/-- After a `prefixResolved` input, the added inferred edges are the inferred edges of the
+/-- After a `prefixResolved` input, the pairs that `checker I` added are the inferred edges of the
 history. This is true for each implementation of the queries. -/
 theorem mem_checker_added_iff (hI : I ≤ .cc) (hw : Admissible.prefixResolved l)
     (e : TxnId × TxnId) :
@@ -148,9 +170,15 @@ theorem mem_checker_added_iff (hI : I ≤ .cc) (hw : Admissible.prefixResolved l
     rw [hstep, List.mem_append, mem_newEdges_checker_iff, inferred_concat_iff hI hw, ← ih]
     by_cases h : e ∈ ((checker I M).run l).1.added <;> simp [h]
 
+/-- The added pairs are the inferred edges (`mem_checker_added_iff`) for writer-first inputs. -/
+theorem mem_checker_added_iff_of_writerFirst (hI : I ≤ .cc) (hw : Admissible.writerFirst l)
+    (e : TxnId × TxnId) :
+    e ∈ ((checker I M).run l).1.added ↔ (ofTrace l).toAbs.inferred I.premise e.1 e.2 :=
+  mem_checker_added_iff hI hw.prefixResolved e
+
 /--
-**The exact number of queries.** Let `l ++ [a]` satisfy `prefixResolved`, let `t` be the new
-transaction, and let `I ≤ cc`. The step for the arrival `a` makes
+**The exact number of queries for the rule `fullRule`.** Let `l ++ [a]` satisfy `prefixResolved`,
+let `t` be the new transaction, and let `I ≤ cc`. The step for the arrival `a` makes
 
 * one query for the session edge, if the session of `t` has an earlier transaction;
 * one query for each write-read edge into `t`;

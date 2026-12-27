@@ -7,9 +7,8 @@ public import IsolationMonitoring.Monitoring.Trace
 /-!
 # Locality of the saturation relation
 
-Let a new transaction `t` arrive. Let each external read have a writer after each arrival
-(`Admissible.prefixResolved`). Then each new edge of the saturation relation of a weak level is
-one of these edges:
+Let a new transaction `t` arrive, and let the input satisfy `Admissible.prefixResolved`. Then each
+new edge of the saturation relation of a weak level is one of these edges:
 
 * a session edge into `t`;
 * a write-read edge into `t`;
@@ -19,8 +18,13 @@ The premise of a weak axiom uses only the reader and its predecessors by session
 write-read. The new transaction is not a predecessor of an old transaction. Thus an old reader
 gives no new edge.
 
-An edge can leave `t` only if `t` reads a value that it writes later itself. In a writer-first
-input (`Admissible.writerFirst`) this case does not occur. Then no edge leaves `t`.
+The proof uses two parts of the predicate `prefixResolved`: the history is differentiated, and each
+external read has a writer after each arrival. The second part alone is not sufficient. If the
+history is not differentiated, a new writer can become the writer of an old read.
+
+An edge can leave `t` only if `t` is the writer of one of its own external reads. The writer of a
+value is the transaction whose last write of the key has this value. In a writer-first input
+(`Admissible.writerFirst`) this case does not occur. Then no edge leaves `t`.
 
 ## Main definitions
 
@@ -35,13 +39,15 @@ input (`Admissible.writerFirst`) this case does not occur. Then no edge leaves `
 * `Incremental.saturation_concat_iff`: **locality.** The edges after the arrival are the old edges
   and the edges of the three kinds above.
 * `Incremental.saturation_concat_cases`: the same statement as a list of cases for one edge.
-* `Incremental.wr_self_of_saturation_new`: if an edge leaves `t`, then `t` reads a value that it
-  writes later itself.
+* `Incremental.inferred_concat_iff`: the new inferred edges are the edges that `t` gives.
+* `Incremental.wr_self_of_saturation_new`: if an edge leaves `t`, then `t` is the writer of one of
+  its own external reads.
 * `Incremental.not_saturation_new`: in a writer-first input, no edge leaves `t`.
 * `Incremental.not_saturation_new_of_not_wr_self`, `Incremental.not_saturation_new_of_sat`: no
   edge leaves `t` if `t` does not read from itself, or if the new history satisfies the level.
 
-The file `Monitoring/Incremental/Examples.lean` contains examples that need the conditions.
+The names with `_of_writerFirst` give the same statements for writer-first inputs. The file
+`Monitoring/Incremental/Examples.lean` contains examples that need the conditions.
 -/
 
 @[expose] public section
@@ -296,6 +302,19 @@ theorem saturation_concat_cases (hI : I ≤ .cc) (hw : Admissible.prefixResolved
   · exact Or.inr (Or.inr (Or.inl ⟨hv, hv ▸ h'⟩))
   · exact Or.inr (Or.inr (Or.inr ⟨h'.wr, h'⟩))
 
+/-- **Locality, as a list of cases** (`saturation_concat_cases`) for writer-first inputs. -/
+theorem saturation_concat_cases_of_writerFirst (hI : I ≤ .cc)
+    (hw : Admissible.writerFirst (l ++ [a]))
+    (h : (ofTrace (l ++ [a])).toAbs.saturation I u v) :
+    (ofTrace l).toAbs.saturation I u v ∨
+      (v = newId l a ∧ (ofTrace (l ++ [a])).so u v) ∨
+      (v = newId l a ∧ (ofTrace (l ++ [a])).toAbs.wr u v) ∨
+      ((ofTrace (l ++ [a])).toAbs.wr v (newId l a) ∧
+        ∃ j k, ((ofTrace (l ++ [a])).toAbs.reads (newId l a))[j]? = some (k, v) ∧ u ≠ v ∧
+          (ofTrace (l ++ [a])).toAbs.Writes u k ∧
+          I.premise (ofTrace (l ++ [a])).toAbs (fun _ _ => False) u (newId l a) j) :=
+  saturation_concat_cases hI hw.prefixResolved h
+
 /-- The inferred edges after one arrival: the old inferred edges and the edges that the new
 transaction gives. -/
 theorem inferred_concat_iff (hI : I ≤ .cc) (hw : Admissible.prefixResolved (l ++ [a])) :
@@ -313,10 +332,18 @@ theorem inferred_concat_iff (hI : I ≤ .cc) (hw : Admissible.prefixResolved (l 
     · exact inferred_mono (toAbs_mono (le_add _ _) hd) _ _ h
     · exact ⟨_, h⟩
 
+/-- The inferred edges after one arrival (`inferred_concat_iff`) for writer-first inputs. -/
+theorem inferred_concat_iff_of_writerFirst (hI : I ≤ .cc)
+    (hw : Admissible.writerFirst (l ++ [a])) :
+    (ofTrace (l ++ [a])).toAbs.inferred I.premise u v ↔
+      (ofTrace l).toAbs.inferred I.premise u v ∨
+        inferredBy I (ofTrace (l ++ [a])).toAbs (newId l a) u v :=
+  inferred_concat_iff hI hw.prefixResolved
+
 /-! ### The edges that leave the new transaction -/
 
-/-- If an edge leaves the new transaction, the new transaction reads a value that it writes
-later itself. -/
+/-- If an edge leaves the new transaction, the new transaction is the writer of one of its own
+external reads. -/
 theorem wr_self_of_saturation_new (hI : I ≤ .cc) (hw : Admissible.prefixResolved (l ++ [a]))
     (h : (ofTrace (l ++ [a])).toAbs.saturation I (newId l a) v) :
     (ofTrace (l ++ [a])).toAbs.wr (newId l a) (newId l a) := by

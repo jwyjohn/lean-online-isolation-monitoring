@@ -8,11 +8,14 @@ public import IsolationMonitoring.Monitoring.Incremental.Program
 /-!
 # The incremental checker for the weak levels
 
-The incremental checker keeps the history, the inferred edges that it added, a violation flag,
-and a data structure for incremental reachability. For each arrival it adds the session edge and
-the write-read edges of the new transaction (the base edges). Then, for each new inferred edge
-`(t₂, t₁)`, it asks if `t₁` reaches `t₂`, and it adds the edge. A positive answer sets the
+The incremental checker keeps the history, a violation flag, and a data structure for incremental
+reachability. For each arrival it adds the session edge and the write-read edges of the new
+transaction (the base edges). Then an edge rule selects pairs of transactions. For each new pair
+`(t₂, t₁)`, the checker asks if `t₁` reaches `t₂`, and it adds the edge. A positive answer sets the
 violation flag, and the flag stays.
+
+The definition `checkerOf` accepts each edge rule. The checker `checker I` uses the rule that
+selects the inferred edges that the new transaction gives.
 
 The step is a query program (`ReachProg`). An implementation of the queries (`ReachImpl`) makes
 the program an online checker.
@@ -22,17 +25,24 @@ the program an online checker.
 The step makes one `addEdge` query and no `reachable` query for each base edge. A base edge goes
 into the new transaction `t`. If no edge leaves `t`, a base edge closes no cycle.
 
-An edge can leave `t` only if `t` reads a value that it writes later itself. Then the write-read
-edge `(t, t)` is a cycle. The checker finds this case with a local test (`selfRead`), without a
-query. The test is necessary only for `Admissible.prefixResolved` inputs. For an
-`Admissible.writerFirst` input the test is always `false` (`selfRead_eq_false`).
+An edge can leave `t` only if `t` is the writer of one of its own external reads. The writer of a
+value is the transaction whose last write of the key has this value. Then the write-read edge
+`(t, t)` is a cycle. The checker finds this case with a local test (`selfRead`), without a query.
+For an `Admissible.writerFirst` input the test is always `false` (`selfRead_eq_false`). The checker
+has the test because `Admissible.prefixResolved` permits a transaction that reads from itself.
 
 ## Scope
 
-The definitions `checkerOf` and `checker` accept each level and each input. The correctness
-theorems have two conditions: the level is RC, RA, or CC, and the input satisfies
-`Admissible.prefixResolved`. The file `Monitoring/Incremental/Examples.lean` shows that a verdict
-can be wrong outside these conditions.
+The definitions `checkerOf` and `checker` accept each rule or level, each implementation, and each
+input. The correctness theorems have these hypotheses:
+
+* the implementation of the queries is correct (`M.Correct`);
+* the level is RC, RA, or CC (`I ≤ cc`);
+* the input satisfies `Admissible.prefixResolved`;
+* for `checkerOf`, the rule is adequate for the level (`R.Adequate I`).
+
+The file `Monitoring/Incremental/Examples.lean` gives examples of wrong verdicts for a level that is
+not weak and for a clean input that does not satisfy `prefixResolved`.
 
 The step computes the edge lists from the full history. For CC, this computation tests paths of
 `so ∪ wr`. It is not a part of the query program, and it has no cost in this model.
@@ -42,10 +52,13 @@ The step computes the edge lists from the full history. For CC, this computation
 * `Incremental.sessionEdges`, `Incremental.wrEdges`, `Incremental.baseEdges`: the edges into the
   new transaction.
 * `Incremental.selfRead`: the local test.
-* `Incremental.EdgeRule κ ν`: a rule that gives the inferred edges for an arrival, and a local
-  violation test.
+* `Incremental.EdgeRule κ ν`: a rule that selects pairs for an arrival, and a local violation
+  test.
 * `Incremental.EdgeRule.Adequate I R`: the rule `R` is correct for the level `I`.
-* `Incremental.LocalState κ ν`: the history, the added inferred edges, and the flag.
+* `Incremental.LocalState κ ν`: the history, the pairs of the rule that the checker added, and the
+  flag.
+* `Incremental.newEdges R c a`: the pairs that the rule selects and that the checker did not add
+  before.
 * `Incremental.stepProg R c a`: the query program of one step.
 * `Incremental.checkerOf R M`: the online checker of a rule and an implementation.
 * `Incremental.fullRule I`: the rule that gives each inferred edge of the new transaction.
@@ -53,14 +66,14 @@ The step computes the edge lists from the full history. For CC, this computation
 
 ## Main statements
 
-* `Incremental.checkerOf_monitors`: the checker of an adequate rule is correct on
-  `prefixResolved` inputs.
+* `Incremental.checkerOf_monitors`: for each `I ≤ cc`, each correct implementation `M`, and each
+  rule that is adequate for `I`, the checker monitors `I` on `prefixResolved` inputs.
 * `Incremental.checker_monitors`: for each `I ≤ cc` and each correct implementation `M`, the
   incremental checker monitors `I` on `prefixResolved` inputs.
-* `Incremental.checker_verdictAfter_eq_saturation`: after each prefix of a `prefixResolved` input,
-  the verdict is the verdict of the reference checker `Reference.saturation I`.
-* `Incremental.checkerOf_verdictAfter_eq`, `Incremental.checker_verdictAfter_eq`: the verdicts do
-  not depend on the implementation. This is true for each level and each input.
+* `Incremental.checker_verdictAfter_eq_saturation`: under the same hypotheses, the verdict after
+  each prefix is the verdict of the reference checker `Reference.saturation I`.
+* `Incremental.checkerOf_verdictAfter_eq`, `Incremental.checker_verdictAfter_eq`: two correct
+  implementations give the same verdicts. This is true for each level and each input.
 
 The names with `_of_writerFirst` give the same statements for writer-first inputs.
 -/
@@ -100,7 +113,9 @@ def wrEdges (H : History κ ν) (a : Arrival κ ν) : List (TxnId × TxnId) :=
 def baseEdges (H : History κ ν) (a : Arrival κ ν) : List (TxnId × TxnId) :=
   sessionEdges H a.sid ++ wrEdges H a
 
-/-- The local test: the new transaction reads a value that it writes later itself. -/
+/-- The local test: the new transaction is the writer of one of its own external reads. Then its
+last write of the key has the value of the read. An earlier write of this value does not make the
+test `true`. -/
 def selfRead (H : History κ ν) (a : Arrival κ ν) : Bool :=
   ((H.add a).toAbs.reads (H.nextId a.sid)).any fun x => decide (x.2 = H.nextId a.sid)
 
@@ -182,11 +197,12 @@ end Base
 /-! ### The checker of an edge rule -/
 
 /--
-An edge rule. It gives the inferred edges that the checker adds for the arrival `a` after the
-history `H`. It also gives a local test that finds a violation without a query.
+An edge rule. It selects pairs of transactions for the arrival `a` after the history `H`. The
+checker adds these pairs as edges, after the base edges. A rule can select each pair, also a base
+edge. The rule also gives a local test that finds a violation without a query.
 -/
 structure EdgeRule (κ ν : Type) where
-  /-- The inferred edges for one arrival. -/
+  /-- The pairs that the rule selects for one arrival. -/
   edges : History κ ν → Arrival κ ν → List (TxnId × TxnId)
   /-- The local violation test for one arrival. -/
   bad : History κ ν → Arrival κ ν → Bool
@@ -195,19 +211,19 @@ structure EdgeRule (κ ν : Type) where
 The rule `R` is adequate for the level `I`. The three conditions speak about the inputs that
 satisfy `prefixResolved`:
 
-* each edge of the rule is a saturation edge;
+* each selected pair is a saturation edge (it can be a base edge);
 * the local test finds only violations;
 * if the local test finds nothing, each inferred edge that the new transaction gives is a path of
-  `so ∪ wr` and of edges of the rule.
+  `so ∪ wr` and of selected pairs.
 -/
 structure EdgeRule.Adequate (I : Level) (R : EdgeRule κ ν) : Prop where
-  /-- Each edge of the rule is a saturation edge. -/
+  /-- Each selected pair is a saturation edge. -/
   edges_sound : ∀ l a, Admissible.prefixResolved (l ++ [a]) → ∀ e ∈ R.edges (ofTrace l) a,
     (ofTrace (l ++ [a])).toAbs.saturation I e.1 e.2
   /-- The local test finds only violations. -/
   bad_sound : ∀ l a, Admissible.prefixResolved (l ++ [a]) → R.bad (ofTrace l) a = true →
     ¬ ofTrace (l ++ [a]) ⊨ I
-  /-- The edges of the rule give each inferred edge of the new transaction as a path. -/
+  /-- The selected pairs give each inferred edge of the new transaction as a path. -/
   complete : ∀ l a, Admissible.prefixResolved (l ++ [a]) → R.bad (ofTrace l) a = false →
     ∀ t₂ t₁, inferredBy I (ofTrace (l ++ [a])).toAbs (newId l a) t₂ t₁ →
       TransGen ((ofTrace (l ++ [a])).toAbs.rel ⊔ FinRel.toRel (R.edges (ofTrace l) a)) t₂ t₁
@@ -216,13 +232,14 @@ structure EdgeRule.Adequate (I : Level) (R : EdgeRule κ ν) : Prop where
 structure LocalState (κ ν : Type) where
   /-- The history of the arrivals. -/
   hist : History κ ν
-  /-- The inferred edges that the checker added. -/
+  /-- The pairs of the rule that the checker added. -/
   added : List (TxnId × TxnId)
   /-- The flag. `false` means that the checker found a violation. -/
   ok : Bool
 
-/-- The inferred edges that the checker adds for the arrival `a`: the edges of the rule that it
-did not add before. Each edge occurs one time. -/
+/-- The pairs that the checker adds after the base edges of the arrival `a`. They are the pairs
+that the rule selects and that the checker did not add before as pairs of the rule. Each pair
+occurs one time. For `fullRule`, they are the new inferred edges (`mem_newEdges_checker_iff`). -/
 def newEdges (R : EdgeRule κ ν) (c : LocalState κ ν) (a : Arrival κ ν) : List (TxnId × TxnId) :=
   (R.edges c.hist a).dedup.filter fun e => e ∉ c.added
 
@@ -232,7 +249,7 @@ def startFlag (R : EdgeRule κ ν) (c : LocalState κ ν) (a : Arrival κ ν) : 
   c.ok && !selfRead c.hist a && !R.bad c.hist a
 
 /--
-The query program of one step. It adds the base edges. For each new inferred edge `(t₂, t₁)` it
+The query program of one step. It adds the base edges. For each pair `(t₂, t₁)` of `newEdges` it
 asks if `t₁` reaches `t₂`, and it adds the edge. The result is the new local state.
 -/
 def stepProg (R : EdgeRule κ ν) (c : LocalState κ ν) (a : Arrival κ ν) :
@@ -245,8 +262,9 @@ def stepProg (R : EdgeRule κ ν) (c : LocalState κ ν) (a : Arrival κ ν) :
 The online checker of an edge rule `R` and an implementation `M` of the queries. The state is
 the local state and the state of the reachability structure.
 
-The definition accepts each rule and each input. The verdicts are correct for a level `I ≤ cc` if
-the rule is adequate for `I` and the input satisfies `prefixResolved` (`checkerOf_monitors`).
+The definition accepts each rule, each implementation, and each input. The theorem
+`checkerOf_monitors` gives correct verdicts for a level `I` under four hypotheses: `I ≤ cc`,
+`M.Correct`, `R.Adequate I`, and an input that satisfies `prefixResolved`.
 -/
 def checkerOf (R : EdgeRule κ ν) (M : ReachImpl TxnId) : OnlineChecker κ ν where
   State := LocalState κ ν × M.State
@@ -305,7 +323,7 @@ theorem checkerOf_hist (R : EdgeRule κ ν) (M : ReachImpl TxnId) (l : List (Arr
 The invariant of the checker after the arrivals `l`. The flag is `true` if and only if the
 saturation relation is acyclic. If the flag is `true`, the reachability structure represents a
 relation with the same transitive closure as the saturation relation. The structure contains
-each inferred edge that the checker added.
+each pair of the rule that the checker added.
 -/
 structure Invariant (I : Level) (M : ReachImpl TxnId) (l : List (Arrival κ ν))
     (s : LocalState κ ν × M.State) : Prop where
@@ -316,7 +334,7 @@ structure Invariant (I : Level) (M : ReachImpl TxnId) (l : List (Arrival κ ν))
   /-- The structure has the transitive closure of the saturation relation. -/
   closure : s.1.ok = true →
     TransGen (M.rel s.2) = TransGen ((ofTrace l).toAbs.saturation I)
-  /-- The structure contains each added inferred edge. -/
+  /-- The structure contains each added pair. -/
   added : ∀ e ∈ s.1.added, M.rel s.2 e.1 e.2
 
 theorem saturation_ofTrace_nil :
@@ -371,8 +389,8 @@ theorem Invariant.acyclic_base (hs : Invariant I M l (c, g)) (hc : c.ok = true)
   obtain ⟨_, h'', -⟩ := TransGen.head'_iff.mp h'
   exact nextId_notMem _ _ (mem_of_saturation h'').1
 
-/-- If the old flag is `true` and the local test of the rule finds no violation, the relation with
-all new edges has the transitive closure of the new saturation relation. -/
+/-- Let the old flag be `true`, and let the local test of the rule find no violation. Then the
+relation with all new edges has the transitive closure of the new saturation relation. -/
 theorem Invariant.closure_step (hI : I ≤ .cc) (hR : R.Adequate I)
     (hw : Admissible.prefixResolved (l ++ [a])) (hs : Invariant I M l (c, g)) (hc : c.ok = true)
     (hbad : R.bad c.hist a = false) :
@@ -456,12 +474,14 @@ theorem invariant_run (hI : I ≤ .cc) (hM : M.Correct) (hR : R.Adequate I)
 
 /-! ### Correctness and independence -/
 
-/-- **Correctness.** The checker of an adequate rule is correct on `prefixResolved` inputs. -/
+/-- **Correctness.** Let `I ≤ cc`, let the implementation `M` be correct, and let the rule `R` be
+adequate for `I`. Then the checker monitors `I` on `prefixResolved` inputs. -/
 theorem checkerOf_monitors (hI : I ≤ .cc) (hM : M.Correct) (hR : R.Adequate I) :
     (checkerOf R M).Monitors I Admissible.prefixResolved :=
   fun _ hw => (invariant_run hI hM hR hw).ok_iff.trans (sat_iff_acyclic hI).symm
 
-/-- The checker of an adequate rule is correct on writer-first inputs. -/
+/-- **Correctness** (`checkerOf_monitors`) on writer-first inputs, under the same hypotheses:
+`I ≤ cc`, `M.Correct`, and `R.Adequate I`. -/
 theorem checkerOf_monitors_of_writerFirst (hI : I ≤ .cc) (hM : M.Correct) (hR : R.Adequate I) :
     (checkerOf R M).Monitors I Admissible.writerFirst :=
   (checkerOf_monitors hI hM hR).mono fun _ hw => hw.prefixResolved
@@ -542,10 +562,17 @@ The incremental checker of the level `I` with the implementation `M` of the quer
 arrival it adds the session edge, the write-read edges, and each new inferred edge of the new
 transaction.
 
-The definition accepts each level and each input. The verdicts are correct for `I ≤ cc` and for
-inputs that satisfy `prefixResolved` (`checker_monitors`). The theorem `checker_monitors_iff` shows
-that the condition `I ≤ cc` is necessary. The theorem `checker_not_monitors_clean` shows that the
-condition on the input is necessary.
+The definition accepts each level, each implementation, and each input. The theorem
+`checker_monitors` gives correct verdicts under three hypotheses: `I ≤ cc`, `M.Correct`, and an
+input that satisfies `prefixResolved`.
+
+Two theorems give limits, for natural numbers as keys and values. On writer-first inputs, the
+checker monitors `I` only if `I ≤ cc` (`checker_monitors_iff`). It does not monitor a weak level on
+the set of all clean inputs (`checker_not_monitors_clean`). The second theorem does not give the
+largest set of inputs with correct verdicts.
+
+The local test `selfRead` has no effect on writer-first inputs, because it is always `false` there
+(`selfRead_eq_false`).
 -/
 def checker (I : Level) (M : ReachImpl TxnId) : OnlineChecker κ ν := checkerOf (fullRule I) M
 
@@ -558,15 +585,16 @@ theorem checker_monitors (hI : I ≤ .cc) (hM : M.Correct) :
     (checker I M : OnlineChecker κ ν).Monitors I Admissible.prefixResolved :=
   checkerOf_monitors hI hM (fullRule_adequate I)
 
-/-- **Correctness of the incremental checker** on writer-first inputs. -/
+/-- **Correctness of the incremental checker** (`checker_monitors`) on writer-first inputs, for
+`I ≤ cc` and a correct implementation `M`. -/
 theorem checker_monitors_of_writerFirst (hI : I ≤ .cc) (hM : M.Correct) :
     (checker I M : OnlineChecker κ ν).Monitors I Admissible.writerFirst :=
   checkerOf_monitors_of_writerFirst hI hM (fullRule_adequate I)
 
 /--
-**The online verdict is the offline verdict.** After each prefix `p` of a `prefixResolved` input,
-the verdict of the incremental checker is the verdict of the reference checker on the history
-of `p`.
+**The online verdict is the offline verdict.** Let `I ≤ cc`, let `M` be correct, and let `p` be a
+prefix of a `prefixResolved` input. After `p`, the incremental checker gives the verdict of the
+reference checker on the history of `p`.
 -/
 theorem checker_verdictAfter_eq_saturation (hI : I ≤ .cc) (hM : M.Correct)
     {l p : List (Arrival κ ν)} (hw : Admissible.prefixResolved l) (hp : p <+: l) :
@@ -574,7 +602,8 @@ theorem checker_verdictAfter_eq_saturation (hI : I ≤ .cc) (hM : M.Correct)
   (checker_monitors hI hM).verdictAfter_eq_of_decides (Reference.saturation_decides hI)
     (hw.of_prefix hp) trivial
 
-/-- **The online verdict is the offline verdict** after each prefix of a writer-first input. -/
+/-- **The online verdict is the offline verdict** after each prefix of a writer-first input, for
+`I ≤ cc` and a correct implementation `M`. -/
 theorem checker_verdictAfter_eq_saturation_of_writerFirst (hI : I ≤ .cc) (hM : M.Correct)
     {l p : List (Arrival κ ν)} (hw : Admissible.writerFirst l) (hp : p <+: l) :
     (checker I M).verdictAfter p = Reference.saturation I (ofTrace p) :=

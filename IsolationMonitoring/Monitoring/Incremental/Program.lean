@@ -21,8 +21,9 @@ before it adds each edge. By `acyclic_sup_edge_iff`, the answers show if an edge
   the list `E`.
 * `Incremental.addChecked_iff`: from an acyclic relation, the result of `addChecked ok E` is
   `true` if and only if `ok` is `true` and the new relation is acyclic.
-* `Incremental.addChecked_iff_acyclic`: the second program decides if a relation with the same
-  transitive closure is acyclic.
+* `Incremental.addChecked_iff_acyclic`: for a correct implementation, the second program decides if
+  a relation `r` is acyclic. The theorem has two more hypotheses about the start value. One of them
+  contains the equality of the transitive closures.
 * `Incremental.numQueries_addEdges`, `Incremental.numQueries_addChecked`: the number of queries
   is `E.length` for the first program and `2 * E.length` for the second program. Each `addEdge`
   and each `reachable` is one query.
@@ -50,7 +51,7 @@ section General
 variable {α β γ : Type} {δ : Type*} {r₁ r₂ : δ → δ → Prop} {t : δ}
 
 /--
-If each edge of `r₂` goes into `t`, and no edge of `r₁` and no edge of `r₂` leaves `t`, then the
+Let each edge of `r₂` go into `t`. Let no edge of `r₁` and no edge of `r₂` leave `t`. Then the
 relation `r₁ ⊔ r₂` is acyclic if `r₁` is acyclic.
 -/
 theorem acyclic_sup_of_no_out (h₁ : Acyclic r₁) (hin : ∀ a b, r₂ a b → b = t)
@@ -170,8 +171,8 @@ theorem addChecked_false (E : List (α × α)) (s : M.State) :
   | cons e E ih => rw [run_addChecked_cons, Bool.false_and, ih]
 
 /--
-From an acyclic relation, the result of the second program is `true` if and only if the start
-value is `true` and the relation with the new edges is acyclic.
+Let the start relation be acyclic. Then the result of the second program is `true` if and only if
+the start value is `true` and the new relation is acyclic.
 -/
 theorem addChecked_iff (hM : M.Correct) (ok : Bool) (E : List (α × α)) (s : M.State)
     (hs : Acyclic (M.rel s)) :
@@ -200,9 +201,12 @@ theorem addChecked_iff (hM : M.Correct) (ok : Bool) (E : List (α × α)) (s : M
       exact ih ok _ hac
 
 /--
-The second program decides if a relation `r` is acyclic, under two conditions. If `r` is acyclic,
-the start value is `true`. If the start value is `true`, the start relation is acyclic, and with
-the new edges it has the transitive closure of `r`.
+For a correct implementation, the second program decides if a relation `r` is acyclic, under two
+hypotheses:
+
+* if `r` is acyclic, the start value is `true`;
+* if the start value is `true`, the start relation is acyclic, and with the new edges it has the
+  transitive closure of `r`.
 -/
 theorem addChecked_iff_acyclic (hM : M.Correct) (ok : Bool) (E : List (α × α)) (s : M.State)
     (r : α → α → Prop) (hn : Acyclic r → ok = true)

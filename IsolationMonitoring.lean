@@ -42,5 +42,9 @@ public import IsolationMonitoring.Monitoring.Incremental.Program
 public import IsolationMonitoring.Monitoring.Incremental.Checker
 public import IsolationMonitoring.Monitoring.Incremental.Count
 public import IsolationMonitoring.Monitoring.Incremental.LastWriter
+public import IsolationMonitoring.Monitoring.Incremental.Arrivals
+public import IsolationMonitoring.Monitoring.Incremental.Total
+public import IsolationMonitoring.Monitoring.Incremental.Families
+public import IsolationMonitoring.Monitoring.Incremental.Reverse
 public import IsolationMonitoring.Monitoring.Incremental.Examples
 public import IsolationMonitoring.Targets
