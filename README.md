@@ -116,16 +116,29 @@ All names are in the namespace `IsolationMonitoring`.
 
 ## Open claims
 
-An open claim is a definition of type `Prop` in `IsolationMonitoring/Targets.lean`. It has no
-proof in the framework.
+An open claim is a definition of type `Prop` in `IsolationMonitoring/Targets.lean` that has no
+proof. When a task proves a claim, the definition stays in the file.
 
-| Claim | Lean name |
-|---|---|
-| Space lower bound for online RC, RA, CC checkers on self-contained streams | `Targets.spaceLowerBound_weak` |
-| Space lower bound for online PC, SI, SER checkers on self-contained streams | `Targets.spaceLowerBound_strong` |
+The two claims in the file are now proved. The module
+`IsolationMonitoring/Monitoring/TwoKeys/LowerBound.lean` contains the proofs.
+
+| Claim | Lean name | Proof |
+|---|---|---|
+| Space lower bound for online RC, RA, CC checkers on self-contained streams | `Targets.spaceLowerBound_weak` | `TwoKeys.spaceLowerBound_weak_holds` |
+| Space lower bound for online PC, SI, SER checkers on self-contained streams | `Targets.spaceLowerBound_strong` | `TwoKeys.spaceLowerBound_strong_holds` |
 
 The theorems `Targets.SpaceLowerBound.le_bits` and `Targets.SpaceLowerBound.not_finite` show
 what a proof of a claim gives.
+
+For each `N`, the proofs use a family of `2 ^ N` inputs, `TwoKeys.family N`. Each input has at most
+`2 * (N + 1)` operations, at most two keys, at most two sessions, and at most two operations in
+each transaction. Each writer arrives before its readers.
+
+- `TwoKeys.le_bits_family` gives the bound in bits. A correct online checker needs `N` bits for its
+  states on the family. By `TwoKeys.usesBits_family`, `N` bits are also sufficient.
+- `TwoKeys.not_finite_clean` shows that no correct online checker has a finite number of states.
+- `TwoKeys.not_usesBits_ops_le` shows that a bit bound needs a bound on the values. A bound on the
+  number of operations is not sufficient.
 
 ## How to add a proof task
 
