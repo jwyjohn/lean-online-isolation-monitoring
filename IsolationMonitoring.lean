@@ -33,4 +33,14 @@ public import IsolationMonitoring.Machine.Query
 public import IsolationMonitoring.Machine.Space
 public import IsolationMonitoring.Complexity.Params
 public import IsolationMonitoring.Complexity.Bound
+public import IsolationMonitoring.Monitoring.WriterFirst
+public import IsolationMonitoring.Monitoring.Trace
+public import IsolationMonitoring.Monitoring.Bits
+public import IsolationMonitoring.Monitoring.Incremental.Growth
+public import IsolationMonitoring.Monitoring.Incremental.Locality
+public import IsolationMonitoring.Monitoring.Incremental.Program
+public import IsolationMonitoring.Monitoring.Incremental.Checker
+public import IsolationMonitoring.Monitoring.Incremental.Count
+public import IsolationMonitoring.Monitoring.Incremental.LastWriter
+public import IsolationMonitoring.Monitoring.Incremental.Examples
 public import IsolationMonitoring.Targets
