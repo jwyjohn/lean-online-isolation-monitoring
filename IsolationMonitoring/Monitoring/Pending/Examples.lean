@@ -30,7 +30,8 @@ Two values are not sufficient:
   extensions.
 * `lateRead_not_exists_bool_writer`: the same is true if the only extensions are the arrivals of
   `lateWriter`.
-* `lateRead_pending`: each correct checker gives the verdict `pending` on `lateRead`.
+* `lateRead_pending`: let a checker be correct for the final inputs `Clean` and the inputs `B`. If
+  `lateRead` is in `B`, then the checker gives `pending` on it.
 
 The simple rule is not complete:
 
@@ -42,11 +43,16 @@ The simple rule is not complete:
 
 `Open` and `pending` are different notions:
 
-* `lateRead_resolved_open`, `lateRead_resolved_satisfied`: an open input on which each correct
-  checker gives `satisfied`.
+* `lateRead_resolved_open`, `lateRead_resolved_satisfied`: an open input. Let a checker be correct
+  for the final inputs `Clean` and the inputs `B`. If this input is in `B`, then the checker gives
+  `satisfied` on it.
 * `hiddenRc_doomed`, `hiddenRc_pending`: a doomed input on which a correct checker gives `pending`.
 
 Conditions that are necessary:
+
+* `exactChecker_not_monitors_of_final`: the set `A` of final inputs is a part of the specification.
+  If an arrival order replaces `Clean` as the set `A`, then the exact checker is not correct on each
+  input.
 
 * `completion_needs_differentiated`: the completion is not the best case if the extension is not
   differentiated.
@@ -64,12 +70,12 @@ Prefixes with no unresolved read:
 
 The closed core of an input is the largest set of arrived transactions that is closed under
 session predecessors and under writers. A set that is closed under session predecessors is a
-prefix `H₀` of the history, and a set that is closed under writers has no unresolved read. A
-violation in such a prefix is a violation in the history (`History.not_sat_of_le`). Thus a rule
-that examines the closed core reports no input that the simple rule does not report. The input
-`openSession` shows that the simple rule reports more inputs. The exact rule
-(`doomed_clean_iff`) reports all doomed inputs. For this reason the module does not define the
-closed core.
+prefix `H₀` of the history. A set that is closed under writers has no unresolved read. A violation
+in such a prefix is a violation in the history if the history is differentiated
+(`History.not_sat_of_le`). Thus a rule that examines the closed core reports no input that the
+simple rule does not report. The input `openSession` shows that the simple rule reports more inputs.
+The exact rule (`doomed_clean_iff`) reports all doomed inputs. For this reason the module does not
+define the closed core.
 -/
 
 @[expose] public section
@@ -129,7 +135,8 @@ theorem lateRead_not_exists_bool_writer (I : Level) :
   exact lateRead_violated.2 I ((hV 0 lateRead_violated.1).mp
     ((hV 1 lateRead_satisfied.1).mpr (lateRead_satisfied.2 I)))
 
-/-- **The third value is necessary.** Each correct checker gives `pending` on `lateRead`. -/
+/-- **The third value is necessary.** Let a checker be correct for the final inputs `Clean` and the
+inputs `B`, and let `B` contain `lateRead`. Then the checker gives `pending` on `lateRead`. -/
 theorem lateRead_pending {I : Level} {B : List (Arrival ℕ ℕ) → Prop} {C : Checker ℕ ℕ}
     (h : C.Monitors I Clean B) (hB : B lateRead) : C.verdictAfter lateRead = .pending :=
   h.verdict_pending hB (fun hc => lateRead_unresolved (clean_readsResolved hc))
@@ -217,7 +224,8 @@ theorem lateRead_resolved_open (I : Level) :
   rw [List.append_nil]
   exact ⟨lateRead_satisfied.1, lateRead_satisfied.2 I⟩
 
-/-- Each correct checker gives `satisfied` on this open input. -/
+/-- Let a checker be correct for the final inputs `Clean` and the inputs `B`, and let `B` contain
+this open input. Then the checker gives `satisfied` on it. -/
 theorem lateRead_resolved_satisfied {I : Level} {B : List (Arrival ℕ ℕ) → Prop}
     {C : Checker ℕ ℕ} (h : C.Monitors I Clean B) (hB : B (lateRead ++ [⟨1, lateWriter⟩])) :
     C.verdictAfter (lateRead ++ [⟨1, lateWriter⟩]) = .satisfied :=
@@ -225,6 +233,23 @@ theorem lateRead_resolved_satisfied {I : Level} {B : List (Arrival ℕ ℕ) → 
     (lateRead_satisfied.2 I)
 
 /-! ### Conditions that are necessary -/
+
+/--
+**The final inputs are a part of the specification.** Let each input in `P` satisfy
+`Admissible.prefixResolved`. For example, `P` is `Admissible.prefixResolved` or
+`Admissible.writerFirst`. If `P` replaces `Clean` as the set `A`, then the exact checker is not
+correct on each input.
+
+The checker gives `satisfied` for `lateRead` and its writer in session 1. The writer arrives after
+the reader. Thus this input is not in `P`.
+-/
+theorem exactChecker_not_monitors_of_final (I : Level) {P : List (Arrival ℕ ℕ) → Prop}
+    (hP : ∀ l, P l → Admissible.prefixResolved l) :
+    ¬ (exactChecker I).Monitors I P fun _ => True := by
+  intro h
+  have hs := lateRead_resolved_satisfied (exactChecker_exact I).1 trivial
+  have hp := hP _ (h.sat_of_satisfied _ trivial hs).1
+  exact lateRead_unresolved (hp.of_prefix (List.prefix_append _ _)).readsResolved
 
 /--
 **The completion rule needs a differentiated extension.** A differentiated and internally

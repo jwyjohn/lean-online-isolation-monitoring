@@ -103,8 +103,10 @@ def smallInputs : List (List (Arrival ℕ ℕ)) :=
   let arrivals : List (Arrival ℕ ℕ) := [0, 1].flatMap fun s => txns.map fun T => ⟨s, T⟩
   [] :: (arrivals.map fun a => [a]) ++ arrivals.flatMap fun a => arrivals.map fun b => [a, b]
 
-/-- The empty extension, and the extensions by one or two writers of the values 1 and 2 of key 0, in
-the sessions from 0 to 3. The list does not depend on the function `missing`. -/
+/-- The extensions of the comparison. The first is the empty extension. Then the list has each
+extension by one writer of the value 1 or 2 of key 0. The last extensions have one writer of each
+value, in the two orders. The writers are in the sessions from 0 to 3. The list does not depend on
+the function `missing`. -/
 def writerExtensions : List (List (Arrival ℕ ℕ)) :=
   let writers (v : ℕ) : List (Arrival ℕ ℕ) :=
     (List.range 4).map fun s => ⟨s, ⟨[.write 0 v]⟩⟩
@@ -123,6 +125,22 @@ def searchVerdicts (l : List (Arrival ℕ ℕ)) : List Bool :=
 #guard smallInputs.all fun l => (exactVerdicts l).map (· != .violated) = searchVerdicts l
 -- The comparison is not empty: the exact checker and the simple checker differ on some input.
 #guard smallInputs.any fun l => exactVerdicts l ≠ simpleVerdicts l
+
+/-! ### Violating extensions and arrival orders -/
+
+-- The reader is the writer. The extension satisfies `prefixResolved` but is not writer-first.
+#guard
+  let l : List (Arrival ℕ ℕ) := [⟨0, ⟨[.read 0 7, .write 0 7]⟩⟩] ++ staleArrivals 1 2
+  decide (Admissible.prefixResolved l) && !decide (Admissible.writerFirst l) &&
+    exactVerdicts l = List.replicate 6 .violated
+-- The writer arrives first. The input satisfies all six levels, and the extension violates them.
+#guard
+  let l : List (Arrival ℕ ℕ) := [⟨0, lateWriter⟩] ++ lateRead
+  decide (Admissible.writerFirst (l ++ staleArrivals 2 3)) &&
+    exactVerdicts l = List.replicate 6 .satisfied &&
+      exactVerdicts (l ++ staleArrivals 2 3) = List.replicate 6 .violated
+-- The exact checker gives `satisfied` for a clean input that is not in an arrival order.
+#guard !decide (Admissible.prefixResolved (lateRead ++ [⟨1, lateWriter⟩]))
 
 /-! ### A lateness bound -/
 

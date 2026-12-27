@@ -40,6 +40,11 @@ A property of the checker `boundedChecker`:
   the specification permits `pending` while a read has no writer (`expiredRead_defer`).
 * `boundedChecker_not_exact`: for the bound 1 and RC, the checker `boundedChecker` is not exact.
   Two missing writers of one key cannot have the same position in the input.
+* `boundedChecker_monitors_prefixResolved`, `boundedChecker_monitors_writerFirst`: the checker is
+  correct for the inputs of each arrival order. Only the set `B` is smaller. The set `A` stays
+  `CleanWithin L`.
+* `boundedChecker_toOnline_monitors`: the online checker with two values is correct for the inputs
+  in `CleanWithin L`. It has the same two corollaries.
 
 The extreme bounds:
 
@@ -158,9 +163,9 @@ instance (L : ℕ) (l : List (Arrival ℕ ℕ)) : Decidable (CleanWithin L l) :=
 /-! ### Expired reads -/
 
 /--
-**A lateness bound makes a verdict final.** If some read of `l` has no writer in `l`, and `L` or
-more arrivals came after the reader, then no extension of `l` is clean with the lateness bound
-`L`.
+**A lateness bound makes a verdict final.** Let some external read of `l` have no writer in `l`. Let
+`L` or more arrivals come after the reader. Then no extension of `l` is clean with the lateness
+bound `L`.
 -/
 theorem Expired.not_extendable (h : Expired L l) : ¬ Extendable (CleanWithin L) l := by
   rintro ⟨w, hc, hb⟩
@@ -266,9 +271,9 @@ theorem cleanWithin_zero_iff : CleanWithin 0 l ↔ Admissible.prefixResolved l :
     exact (List.pairwise_append.mp hpw).2.2 c hc b hb k v hcv hv
 
 /--
-**Writer-first inputs by positions.** An input is writer-first if and only if it is clean and the
-position `j` of each writer is less than the position `i` of each of its readers. This is the
-strict form of the lateness bound 0.
+**Writer-first inputs by positions.** An input is writer-first if and only if two conditions hold.
+The input is clean. The position `j` of each writer is less than the position `i` of each of its
+readers. The second condition is the strict form of the lateness bound 0.
 -/
 theorem writerFirst_iff_lt : Admissible.writerFirst l ↔ Clean l ∧
     ∀ (i j : ℕ) (a b : Arrival ℕ ℕ) (k v : ℕ), l[i]? = some a → l[j]? = some b →
@@ -286,6 +291,47 @@ theorem writerFirst_iff_lt : Admissible.writerFirst l ↔ Clean l ∧
     intro a ha kv hkv hv
     obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp ha
     exact Nat.lt_irrefl i (hlt i i a a kv.1 kv.2 hi hi hkv hv)
+
+/-! ### The bounded checker on a smaller set of inputs -/
+
+/-- An input that satisfies `Admissible.prefixResolved` is clean and has each lateness bound. -/
+theorem cleanWithin_of_prefixResolved (L : ℕ) (h : Admissible.prefixResolved l) :
+    CleanWithin L l :=
+  ⟨h.clean, (cleanWithin_zero_iff.mpr h).2.mono (Nat.zero_le L)⟩
+
+/-- The bounded checker is correct for the inputs that satisfy `Admissible.prefixResolved`. Only the
+set `B` is smaller. The set `A` stays `CleanWithin L`: each extension in `CleanWithin L` counts for
+`Doomed`. -/
+theorem boundedChecker_monitors_prefixResolved (L : ℕ) (I : Level) :
+    (boundedChecker L I).Monitors I (CleanWithin L) Admissible.prefixResolved :=
+  (boundedChecker_monitors L I).mono fun _ _ => trivial
+
+/-- The bounded checker is correct for the writer-first inputs. Only the set `B` is smaller. The set
+`A` stays `CleanWithin L`: each extension in `CleanWithin L` counts for `Doomed`. -/
+theorem boundedChecker_monitors_writerFirst (L : ℕ) (I : Level) :
+    (boundedChecker L I).Monitors I (CleanWithin L) Admissible.writerFirst :=
+  (boundedChecker_monitors_prefixResolved L I).mono fun _ h => h.prefixResolved
+
+/-- The bounded checker with two values is a correct online checker for the inputs in
+`CleanWithin L`. The specification `OnlineChecker.Monitors` has one set of inputs and does not use
+extensions. -/
+theorem boundedChecker_toOnline_monitors (L : ℕ) (I : Level) :
+    (boundedChecker L I).toOnline.Monitors I (CleanWithin L) :=
+  (boundedChecker_monitors L I).toOnline_monitors (fun _ h => clean_readsResolved h.1)
+    fun _ _ => trivial
+
+/-- The bounded checker with two values is a correct online checker for the inputs that satisfy
+`Admissible.prefixResolved`. The proof uses the checker with three values and the final inputs
+`CleanWithin L`. -/
+theorem boundedChecker_toOnline_monitors_prefixResolved (L : ℕ) (I : Level) :
+    (boundedChecker L I).toOnline.Monitors I Admissible.prefixResolved :=
+  (boundedChecker_toOnline_monitors L I).mono fun _ => cleanWithin_of_prefixResolved L
+
+/-- The bounded checker with two values is a correct online checker for the writer-first inputs. The
+proof uses the checker with three values and the final inputs `CleanWithin L`. -/
+theorem boundedChecker_toOnline_monitors_writerFirst (L : ℕ) (I : Level) :
+    (boundedChecker L I).toOnline.Monitors I Admissible.writerFirst :=
+  (boundedChecker_toOnline_monitors_prefixResolved L I).mono fun _ h => h.prefixResolved
 
 /-! ### An example -/
 

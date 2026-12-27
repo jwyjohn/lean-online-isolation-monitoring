@@ -18,9 +18,9 @@ the transaction that writes the missing value in the extension.
 
 ## Main definitions
 
-* `missing H`: the missing values of `H`. A pair `(k, v)` is missing if some transaction of `H` has
-  an external read of the value `v` of key `k`, and `v` is not the last write of `k` in any
-  transaction of `H`. The list has no duplicate.
+* `missing H`: the missing values of `H`. A pair `(k, v)` is missing if two conditions hold. Some
+  transaction of `H` has an external read of the value `v` of key `k`. The value `v` is not the last
+  write of `k` in any transaction of `H`. The list has no duplicate.
 * `writerOf kv`: the transaction that writes one value and has no other operation.
 * `fillers H`: the new transactions as arrivals, each in one new session.
 * `completion H`: the history `H` with the new transactions.
@@ -32,9 +32,9 @@ the transaction that writes the missing value in the extension.
   well-formed.
 * `completion_sat_of_extension`: if a differentiated extension that resolves all reads of `H`
   satisfies `I`, then the completion of `H` satisfies `I`. This holds for all six levels.
-* `exists_sat_extension_iff`: a history has a differentiated and well-formed extension that
-  satisfies `I` if and only if it is differentiated and internally consistent and its completion
-  satisfies `I`.
+* `exists_sat_extension_iff`: two statements about a history are equivalent. The history has a
+  differentiated and well-formed extension that satisfies `I`. The history is differentiated and
+  internally consistent, and its completion satisfies `I`.
 -/
 
 @[expose] public section
@@ -335,9 +335,9 @@ theorem completion_sat_of_extension (h : H ≤ H') (hd : H'.Differentiated)
     · rw [← hout a hac, heq]
 
 /--
-**The exact rule for histories.** The history `H` has a differentiated and well-formed extension
-that satisfies `I` if and only if `H` is differentiated and internally consistent and the
-completion of `H` satisfies `I`. This holds for all six levels.
+**The exact rule for histories.** Two statements are equivalent. The history `H` has a
+differentiated and well-formed extension that satisfies `I`. The history `H` is differentiated and
+internally consistent, and the completion of `H` satisfies `I`. This holds for all six levels.
 -/
 theorem exists_sat_extension_iff :
     (∃ H' : History κ ν, H ≤ H' ∧ H'.Differentiated ∧ H'.WellFormed ∧ H' ⊨ I) ↔

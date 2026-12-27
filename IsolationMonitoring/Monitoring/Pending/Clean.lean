@@ -33,12 +33,35 @@ the doomed inputs, and it gives two checkers with three verdict values.
   `Pending/Examples.lean`).
 * `exists_violating_extension`: each input with a clean extension has a clean extension that
   violates all six levels.
+* `exists_violating_extension_prefixResolved`: each input that satisfies
+  `Admissible.prefixResolved` has an extension with the same property that violates all six levels.
 * `exists_violating_extension_writerFirst`: each writer-first input has a writer-first extension
   that violates all six levels.
+* `Checker.Monitors.exists_violated_prefixResolved`, `Checker.Monitors.exists_violated_writerFirst`:
+  the same results for the verdicts. Let a correct checker have sets `A` and `B` that contain all
+  inputs of the arrival order. Then each such input has an extension in the same order for which
+  the verdict is `violated`.
 * `open_clean_iff_not_doomed`: an input is open if and only if it is not doomed.
 * `simpleChecker_monitors`: the simple checker is correct on each input.
-* `exactChecker_exact`: the exact checker is correct and reports each doomed input immediately.
-* `open_of_pending`: if an exact checker gives `pending`, then the input is open.
+* `exactChecker_exact`: the exact checker is correct on each input, and it reports each doomed
+  input immediately.
+* `open_of_pending`: let a checker be exact for the final inputs `Clean` and the inputs `B`. If it
+  gives `pending` for an input in `B`, then the input is open.
+
+## A smaller set of inputs
+
+The specification `Checker.Monitors C I A B` has two sets of inputs. The set `B` contains the
+inputs for which the checker makes a promise. The set `A` gives the extensions that count for
+`Doomed`. The corollaries with `prefixResolved` or `writerFirst` in the name make only `B` smaller.
+The set `A` stays `Clean`.
+
+* `simpleChecker_monitors_prefixResolved`, `simpleChecker_monitors_writerFirst`: the simple checker.
+* `exactChecker_exact_prefixResolved`, `exactChecker_exact_writerFirst`: the exact checker.
+* `simpleChecker_toOnline_monitors`, `exactChecker_toOnline_monitors`: the online checkers with two
+  values are correct for the clean inputs. They have the same two corollaries.
+
+A different set `A` changes the specification. The theorem `exactChecker_not_monitors_of_final`
+(file `Pending/Examples.lean`) shows this.
 -/
 
 @[expose] public section
@@ -94,9 +117,9 @@ theorem not_doomed_clean_iff : ¬ Doomed I Clean l ↔
     exact ⟨_, clean_complete hd hc, (ofTrace_complete l).symm ▸ hs⟩
 
 /--
-**The exact rule.** No clean extension of `l` satisfies `I` if and only if the history of `l` is
-not differentiated, or is not internally consistent, or its completion violates `I`. This holds
-for all six levels.
+**The exact rule.** The input `l` is doomed if and only if at least one of three conditions holds.
+The history of `l` is not differentiated. The history is not internally consistent. The completion
+of the history violates `I`. This rule holds for all six levels.
 -/
 theorem doomed_clean_iff : Doomed I Clean l ↔
     ¬ ((ofTrace l).Differentiated ∧ (ofTrace l).IntConsistent ∧
@@ -128,6 +151,28 @@ reader.
 -/
 def staleArrivals (a b : ℕ) : List (Arrival ℕ ℕ) :=
   [⟨0, writerOf (0, a)⟩, ⟨0, writerOf (0, b)⟩, ⟨0, ⟨[.read 0 b, .read 0 a]⟩⟩]
+
+/--
+Let `l` satisfy `Admissible.prefixResolved`. If the history of `l` with the three arrivals
+`staleArrivals a b` is differentiated, then the longer input satisfies `Admissible.prefixResolved`.
+-/
+theorem prefixResolved_append_staleArrivals {a b : ℕ} (h : Admissible.prefixResolved l)
+    (hd : (ofTrace (l ++ staleArrivals a b)).Differentiated) :
+    Admissible.prefixResolved (l ++ staleArrivals a b) := by
+  have e : l ++ staleArrivals a b = l ++ [⟨0, writerOf (0, a)⟩] ++ [⟨0, writerOf (0, b)⟩] ++
+      [⟨0, ⟨[.read 0 b, .read 0 a]⟩⟩] := by simp [staleArrivals]
+  rw [e] at hd ⊢
+  have hd₂ := hd.of_le (ofTrace_le_of_prefix (List.prefix_append _ _))
+  have hd₁ := hd₂.of_le (ofTrace_le_of_prefix (List.prefix_append _ _))
+  refine Admissible.prefixResolved_concat_iff.mpr ⟨Admissible.prefixResolved_concat_iff.mpr
+    ⟨Admissible.prefixResolved_concat_iff.mpr ⟨h, hd₁, rfl, by simp [extReads_writerOf]⟩,
+      hd₂, rfl, by simp [extReads_writerOf]⟩, hd, rfl, fun kv hkv => ?_⟩
+  have hkv' : kv = (0, b) ∨ kv = (0, a) := by
+    simpa [Txn.extReads, Txn.extReadsAux] using hkv
+  rw [writer?_ofTrace_isSome_iff]
+  rcases hkv' with rfl | rfl
+  · exact ⟨⟨0, writerOf (0, b)⟩, by simp, lastWrite_writerOf.mpr rfl⟩
+  · exact ⟨⟨0, writerOf (0, a)⟩, by simp, lastWrite_writerOf.mpr rfl⟩
 
 /--
 Each differentiated and internally consistent input has an extension by three arrivals that is
@@ -175,20 +220,13 @@ theorem exists_staleArrivals (hd : (ofTrace l).Differentiated) (hc : (ofTrace l)
       (lastWrite_writerOf.mpr rfl)
       (Txn.writes_of_lastWrite (lastWrite_writerOf.mpr rfl)) I
     exact (List.prefix_append [_, _] [_]).sublist.trans (List.sublist_append_right l _)
-  · have e : l ++ staleArrivals a b = l ++ [⟨0, writerOf (0, a)⟩] ++ [⟨0, writerOf (0, b)⟩] ++
-        [⟨0, ⟨[.read 0 b, .read 0 a]⟩⟩] := by simp [staleArrivals]
-    rw [e] at hdm ⊢
-    have hd₂ := hdm.of_le (ofTrace_le_of_prefix (List.prefix_append _ _))
-    have hd₁ := hd₂.of_le (ofTrace_le_of_prefix (List.prefix_append _ _))
-    refine Admissible.writerFirst_concat_iff.mpr ⟨Admissible.writerFirst_concat_iff.mpr
-      ⟨Admissible.writerFirst_concat_iff.mpr ⟨h, hd₁, rfl, by simp [extReads_writerOf]⟩,
-        hd₂, rfl, by simp [extReads_writerOf]⟩, hdm, rfl, fun kv hkv => ?_⟩
-    have hkv' : kv = (0, b) ∨ kv = (0, a) := by
-      simpa [Txn.extReads, Txn.extReadsAux] using hkv
-    rw [writer?_ofTrace_isSome_iff]
-    rcases hkv' with rfl | rfl
-    · exact ⟨⟨0, writerOf (0, b)⟩, by simp, lastWrite_writerOf.mpr rfl⟩
-    · exact ⟨⟨0, writerOf (0, a)⟩, by simp, lastWrite_writerOf.mpr rfl⟩
+  · -- No new arrival reads its own last write.
+    refine Admissible.writerFirst_iff_prefixResolved_and.mpr
+      ⟨prefixResolved_append_staleArrivals h.prefixResolved hdm, ?_⟩
+    rw [List.forall_mem_append]
+    refine ⟨(Admissible.writerFirst_iff_prefixResolved_and.mp h).2, fun x hx => ?_⟩
+    simp only [staleArrivals, List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl | rfl <;> simp [extReads_writerOf, hr]
 
 /--
 **A final verdict `satisfied` does not exist.** Each input with a clean extension has a clean
@@ -206,6 +244,16 @@ theorem exists_violating_extension (h : Extendable Clean l) :
     exact not_sat_append (hv I) hclean.1.differentiated
 
 /--
+**A final verdict `satisfied` does not exist for the `prefixResolved` inputs.** Each input that
+satisfies `Admissible.prefixResolved` has an extension that also satisfies it and violates all six
+levels. The input is possibly not writer-first.
+-/
+theorem exists_violating_extension_prefixResolved (h : Admissible.prefixResolved l) :
+    ∃ w, Admissible.prefixResolved (l ++ w) ∧ ∀ I : Level, ¬ ofTrace (l ++ w) ⊨ I := by
+  obtain ⟨a, b, hd, -, hv, -⟩ := exists_staleArrivals h.differentiated h.intConsistent
+  exact ⟨_, prefixResolved_append_staleArrivals h hd, hv⟩
+
+/--
 **A final verdict `satisfied` does not exist for writer-first inputs.** Each writer-first input has
 a writer-first extension that violates all six levels.
 -/
@@ -213,6 +261,32 @@ theorem exists_violating_extension_writerFirst (h : Admissible.writerFirst l) :
     ∃ w, Admissible.writerFirst (l ++ w) ∧ ∀ I : Level, ¬ ofTrace (l ++ w) ⊨ I := by
   obtain ⟨a, b, -, -, hv, hw⟩ := exists_staleArrivals h.differentiated h.intConsistent
   exact ⟨_, hw h, hv⟩
+
+/--
+Let a checker be correct for the final inputs `A` and the inputs `B`. Let `A` and `B` contain each
+input that satisfies `Admissible.prefixResolved`. Then each such input has an extension that also
+satisfies `Admissible.prefixResolved` and for which the verdict is `violated`.
+-/
+theorem Checker.Monitors.exists_violated_prefixResolved {C : Checker ℕ ℕ}
+    {A B : List (Arrival ℕ ℕ) → Prop} (hC : C.Monitors I A B)
+    (hA : ∀ m, Admissible.prefixResolved m → A m) (hB : ∀ m, Admissible.prefixResolved m → B m)
+    (h : Admissible.prefixResolved l) :
+    ∃ w, Admissible.prefixResolved (l ++ w) ∧ C.verdictAfter (l ++ w) = .violated := by
+  obtain ⟨w, hw, hv⟩ := exists_violating_extension_prefixResolved h
+  exact ⟨w, hw, (hC.violated_iff_of_admissible hw.readsResolved (hA _ hw) (hB _ hw)).mpr (hv I)⟩
+
+/--
+Let a checker be correct for the final inputs `A` and the inputs `B`. Let `A` and `B` contain each
+writer-first input. Then each writer-first input has a writer-first extension for which the verdict
+is `violated`.
+-/
+theorem Checker.Monitors.exists_violated_writerFirst {C : Checker ℕ ℕ}
+    {A B : List (Arrival ℕ ℕ) → Prop} (hC : C.Monitors I A B)
+    (hA : ∀ m, Admissible.writerFirst m → A m) (hB : ∀ m, Admissible.writerFirst m → B m)
+    (h : Admissible.writerFirst l) :
+    ∃ w, Admissible.writerFirst (l ++ w) ∧ C.verdictAfter (l ++ w) = .violated := by
+  obtain ⟨w, hw, hv⟩ := exists_violating_extension_writerFirst h
+  exact ⟨w, hw, (hC.violated_iff_of_admissible hw.readsResolved (hA _ hw) (hB _ hw)).mpr (hv I)⟩
 
 /-- For clean final inputs, an input is open if and only if it is not doomed. -/
 theorem open_clean_iff_not_doomed : Open I Clean l ↔ ¬ Doomed I Clean l := by
@@ -226,8 +300,9 @@ theorem open_clean_iff : Open I Clean l ↔
     (ofTrace l).Differentiated ∧ (ofTrace l).IntConsistent ∧ completion (ofTrace l) ⊨ I :=
   open_clean_iff_not_doomed.trans not_doomed_clean_iff
 
-/-- If an exact checker gives `pending`, then the input is open. The checker must be exact: see
-`hiddenRc_pending` in `Pending/Examples.lean`. -/
+/-- Let a checker be exact for the final inputs `Clean` and the inputs `B`. If it gives `pending`
+for an input in `B`, then the input is open. The checker must be exact: see `hiddenRc_pending` in
+`Pending/Examples.lean`. -/
 theorem open_of_pending {C : Checker ℕ ℕ} {B : List (Arrival ℕ ℕ) → Prop}
     (h : C.Exact I Clean B) (hB : B l) (hv : C.verdictAfter l = .pending) : Open I Clean l :=
   open_clean_iff_not_doomed.mpr fun hd => by simp [h.2 l hB hd] at hv
@@ -262,5 +337,69 @@ theorem exactChecker_exact (I : Level) : (exactChecker I).Exact I Clean fun _ =>
   refine ⟨clean_iff.mpr ⟨hl.1, hl.2.1, hr⟩, ?_⟩
   rw [← completion_eq_self hr]
   exact hl.2.2
+
+/-! ### The two checkers on a smaller set of inputs -/
+
+/-- The simple checker is correct for the inputs that satisfy `Admissible.prefixResolved`. Only the
+set `B` is smaller. The set `A` stays `Clean`: each clean extension counts for `Doomed`. -/
+theorem simpleChecker_monitors_prefixResolved (I : Level) :
+    (simpleChecker I).Monitors I Clean Admissible.prefixResolved :=
+  (simpleChecker_monitors I).mono fun _ _ => trivial
+
+/-- The simple checker is correct for the writer-first inputs. Only the set `B` is smaller. The set
+`A` stays `Clean`: each clean extension counts for `Doomed`. -/
+theorem simpleChecker_monitors_writerFirst (I : Level) :
+    (simpleChecker I).Monitors I Clean Admissible.writerFirst :=
+  (simpleChecker_monitors_prefixResolved I).mono fun _ h => h.prefixResolved
+
+/-- The exact checker is exact for the inputs that satisfy `Admissible.prefixResolved`. Only the set
+`B` is smaller. The set `A` stays `Clean`: each clean extension counts for `Doomed`. -/
+theorem exactChecker_exact_prefixResolved (I : Level) :
+    (exactChecker I).Exact I Clean Admissible.prefixResolved :=
+  (exactChecker_exact I).mono fun _ _ => trivial
+
+/-- The exact checker is exact for the writer-first inputs. Only the set `B` is smaller. The set `A`
+stays `Clean`: each clean extension counts for `Doomed`. -/
+theorem exactChecker_exact_writerFirst (I : Level) :
+    (exactChecker I).Exact I Clean Admissible.writerFirst :=
+  (exactChecker_exact_prefixResolved I).mono fun _ h => h.prefixResolved
+
+/-- The simple checker with two values is a correct online checker for the clean inputs. The
+specification `OnlineChecker.Monitors` has one set of inputs and does not use extensions. -/
+theorem simpleChecker_toOnline_monitors (I : Level) :
+    (simpleChecker I).toOnline.Monitors I Clean :=
+  (simpleChecker_monitors I).toOnline_monitors (fun _ => clean_readsResolved) fun _ _ => trivial
+
+/-- The simple checker with two values is a correct online checker for the inputs that satisfy
+`Admissible.prefixResolved`. The proof uses the checker with three values and the final inputs
+`Clean`. -/
+theorem simpleChecker_toOnline_monitors_prefixResolved (I : Level) :
+    (simpleChecker I).toOnline.Monitors I Admissible.prefixResolved :=
+  (simpleChecker_toOnline_monitors I).mono fun _ h => h.clean
+
+/-- The simple checker with two values is a correct online checker for the writer-first inputs. The
+proof uses the checker with three values and the final inputs `Clean`. -/
+theorem simpleChecker_toOnline_monitors_writerFirst (I : Level) :
+    (simpleChecker I).toOnline.Monitors I Admissible.writerFirst :=
+  (simpleChecker_toOnline_monitors I).mono fun _ h => h.clean
+
+/-- The exact checker with two values is a correct online checker for the clean inputs. The
+specification `OnlineChecker.Monitors` has one set of inputs and does not use extensions. -/
+theorem exactChecker_toOnline_monitors (I : Level) :
+    (exactChecker I).toOnline.Monitors I Clean :=
+  (exactChecker_exact I).1.toOnline_monitors (fun _ => clean_readsResolved) fun _ _ => trivial
+
+/-- The exact checker with two values is a correct online checker for the inputs that satisfy
+`Admissible.prefixResolved`. The proof uses the checker with three values and the final inputs
+`Clean`. -/
+theorem exactChecker_toOnline_monitors_prefixResolved (I : Level) :
+    (exactChecker I).toOnline.Monitors I Admissible.prefixResolved :=
+  (exactChecker_toOnline_monitors I).mono fun _ h => h.clean
+
+/-- The exact checker with two values is a correct online checker for the writer-first inputs. The
+proof uses the checker with three values and the final inputs `Clean`. -/
+theorem exactChecker_toOnline_monitors_writerFirst (I : Level) :
+    (exactChecker I).toOnline.Monitors I Admissible.writerFirst :=
+  (exactChecker_toOnline_monitors I).mono fun _ h => h.clean
 
 end IsolationMonitoring.Pending

@@ -37,14 +37,16 @@ The meaning uses the extensions of the input. Let `A` be the set of final inputs
   history satisfies `I`. It is not a final statement. Let the final inputs be the clean inputs.
   Then a final `satisfied` is not correct for any input that has a clean extension
   (`exists_violating_extension` in `Pending/Clean.lean`).
-* `pending` is correct only if some external read has no writer. Thus a checker cannot use
-  `pending` to hide its verdict on a clean input.
+* `pending` is correct only if some external read has no writer. Thus a correct checker cannot use
+  `pending` to hide its verdict on a clean input in `B`.
+* The three items above are promises for the inputs in `B`. The specification says nothing about a
+  verdict on an input that is not in `B`.
 * The specification does not say when a checker reports a doomed input that has an unresolved
-  read. If `C` is correct, then `C.defer` is also correct (`Checker.Monitors.defer`). The property
-  `Exact` says that the report is immediate.
+  read. If `C` is correct, then `C.defer` is correct for the same level and the same sets
+  (`Checker.Monitors.defer`). The property `Exact` says that the report is immediate.
 * `Open` and `pending` are different notions. `Open` is a property of an input and speaks about
-  its extensions. `pending` is the answer of a checker. An open input can have no unresolved read.
-  Then no correct checker gives `pending` (`lateRead_resolved_open`,
+  its extensions. `pending` is the answer of a checker. An open input in `B` can have no unresolved
+  read. Then no correct checker gives `pending` for it (`lateRead_resolved_open`,
   `lateRead_resolved_satisfied`). A correct checker can give `pending` for a doomed input
   (`hiddenRc_doomed`, `hiddenRc_pending`). The examples are in `Pending/Examples.lean`.
 * If `l` has no extension in `A`, then `l` is doomed. For example, an input whose history is not
@@ -65,8 +67,9 @@ The meaning uses the extensions of the input. Let `A` be the set of final inputs
   `B`. Then it gives `violated` for each extension in `B`.
 * `Checker.Monitors.verdict_pending`: let an input in `B` be not in `A` and not doomed. Then each
   correct checker gives `pending`.
-* `Checker.Exact.verdictAfter_eq`: let two checkers be exact for the same sets `A` and `B`. Then
-  they give the same verdict for each input in `B` that is not in `A` or has no unresolved read.
+* `Checker.Exact.verdictAfter_eq`: let two checkers be exact for the same level `I` and the same
+  sets `A` and `B`. Then they give the same verdict for each input in `B` that is not in `A` or has
+  no unresolved read.
 -/
 
 @[expose] public section
@@ -81,15 +84,22 @@ variable {κ ν : Type}
 def Extendable (A : List (Arrival κ ν) → Prop) (l : List (Arrival κ ν)) : Prop :=
   ∃ w, A (l ++ w)
 
-/-- The verdict values. -/
+/--
+The verdict values. The description of each value is the promise of a correct checker for an input
+in the set `B` (`Checker.Monitors`). The set `A` contains the final inputs.
+-/
 inductive Verdict where
-  /-- Each admissible extension violates the level. This value is final. -/
+  /-- Each extension of the input in `A` violates the level. This value is final. -/
   | violated
-  /-- The input is admissible, and its history satisfies the level at present. -/
+  /-- The input is in `A`, and its history satisfies the level at present. -/
   | satisfied
   /--
-  Some external read has no writer. The checker does not give a decision. This value does not say
-  that the input is `Open`: a correct checker that is not exact can give it for a doomed input.
+  Some external read has no writer. The checker does not give a decision.
+
+  This value is not the same as the property `Open`. A correct checker can give `pending` for an
+  open input. A correct checker that is not exact can also give `pending` for a doomed input, and
+  a doomed input is not open. In the other direction, an open input can have no unresolved read.
+  Then a correct checker does not give `pending` for it.
   -/
   | pending
 deriving DecidableEq, Repr
@@ -155,9 +165,10 @@ def Doomed (I : Level) (A : List (Arrival κ ν) → Prop) (l : List (Arrival κ
 The input `l` is open: some extension of `l` in `A` satisfies `I`, and some extension of `l` in
 `A` violates `I`.
 
-This property is not the same as the verdict `pending`. An open input can have no unresolved read.
-Then a correct checker does not give `pending`. In the other direction, a correct checker that is
-not exact can give `pending` for an input that is doomed, and thus not open.
+This property is not the same as the verdict `pending`. Let `B` be the inputs for which a checker
+makes a promise. An open input in `B` can have no unresolved read. Then a correct checker does not
+give `pending` for it. In the other direction, a correct checker that is not exact can give
+`pending` for an input that is doomed, and thus not open.
 -/
 def Open (I : Level) (A : List (Arrival κ ν) → Prop) (l : List (Arrival κ ν)) : Prop :=
   (∃ w, A (l ++ w) ∧ ofTrace (l ++ w) ⊨ I) ∧ ∃ w, A (l ++ w) ∧ ¬ ofTrace (l ++ w) ⊨ I
@@ -198,12 +209,14 @@ theorem not_sat_append (hv : ¬ ofTrace l ⊨ I) (hd : (ofTrace (l ++ w)).Differ
     ¬ ofTrace (l ++ w) ⊨ I :=
   not_sat_of_le (ofTrace_le_of_prefix (List.prefix_append l w)) hd hv
 
-/-- If the history of `l` violates `I`, then `l` is doomed. -/
+/-- Let each input in `A` have a differentiated history. If the history of `l` violates `I`, then
+`l` is doomed. -/
 theorem doomed_of_not_sat (hA : ∀ l, A l → Admissible.differentiated l)
     (hv : ¬ ofTrace l ⊨ I) : Doomed I A l :=
   fun _ hw => not_sat_append hv (hA _ hw)
 
-/-- An input in `A` is doomed if and only if its history violates the level. -/
+/-- Let each input in `A` have a differentiated history. Then an input in `A` is doomed if and only
+if its history violates the level. -/
 theorem doomed_iff_of_admissible (hA : ∀ l, A l → Admissible.differentiated l) (hl : A l) :
     Doomed I A l ↔ ¬ ofTrace l ⊨ I := by
   refine ⟨fun h => ?_, doomed_of_not_sat hA⟩
@@ -244,9 +257,13 @@ def Exact (C : Checker κ ν) (I : Level) (A B : List (Arrival κ ν) → Prop) 
 
 variable {C C' : Checker κ ν}
 
+/-- A checker that is correct for the inputs `B` is correct for each smaller set `B'`. The set `A`
+of final inputs does not change. -/
 theorem Monitors.mono (h : C.Monitors I A B) (hB : ∀ l, B' l → B l) : C.Monitors I A B' :=
   ⟨fun l hl => h.1 l (hB l hl), fun l hl => h.2 l (hB l hl), fun l hl => h.3 l (hB l hl)⟩
 
+/-- A checker that is exact for the inputs `B` is exact for each smaller set `B'`. The set `A` of
+final inputs does not change. -/
 theorem Exact.mono (h : C.Exact I A B) (hB : ∀ l, B' l → B l) : C.Exact I A B' :=
   ⟨h.1.mono hB, fun l hl => h.2 l (hB l hl)⟩
 
@@ -312,8 +329,8 @@ theorem defer_verdictAfter (C : Checker κ ν) (l : List (Arrival κ ν)) :
       if (ofTrace l).ReadsResolved then C.verdictAfter l else .pending :=
   ofFun_verdictAfter _ l
 
-/-- If `C` is correct, then the checker that waits for all missing writers is correct. Thus the
-specification does not limit the time before a report. -/
+/-- If `C` is correct, then the checker that waits for all missing writers is correct for the same
+level and the same sets. Thus the specification does not limit the time before a report. -/
 theorem Monitors.defer (h : C.Monitors I A B) : C.defer.Monitors I A B := by
   constructor <;> intro l hB hv <;> rw [defer_verdictAfter] at hv <;>
     by_cases hr : (ofTrace l).ReadsResolved <;> simp [hr] at hv
@@ -332,8 +349,8 @@ def verdictOf (p : List (Arrival κ ν) → Prop) [DecidablePred p] (l : List (A
   if p l then if (ofTrace l).ReadsResolved then .satisfied else .pending else .violated
 
 /--
-The checker of the test `p` is correct if `p` rejects only doomed inputs, and if each accepted
-input with no unresolved read is in `A` and satisfies the level.
+The checker of the test `p` is correct for each set `B` if two conditions hold. The test `p` rejects
+only doomed inputs. Each accepted input with no unresolved read is in `A` and satisfies the level.
 -/
 theorem monitors_ofFun_verdictOf {p : List (Arrival κ ν) → Prop} [DecidablePred p]
     (hreject : ∀ l, ¬ p l → Doomed I A l)
@@ -346,7 +363,11 @@ theorem monitors_ofFun_verdictOf {p : List (Arrival κ ν) → Prop} [DecidableP
   · exact haccept l hp hr
   · exact hr
 
-/-- The checker of the test `p` is exact if, in addition, `p` rejects each doomed input. -/
+/--
+The checker of the test `p` is exact for each set `B` if two conditions hold. The test `p` rejects
+an input if and only if the input is doomed. Each accepted input with no unresolved read is in `A`
+and satisfies the level.
+-/
 theorem exact_ofFun_verdictOf {p : List (Arrival κ ν) → Prop} [DecidablePred p]
     (hreject : ∀ l, ¬ p l ↔ Doomed I A l)
     (haccept : ∀ l, p l → (ofTrace l).ReadsResolved → A l ∧ ofTrace l ⊨ I) :
@@ -355,8 +376,9 @@ theorem exact_ofFun_verdictOf {p : List (Arrival κ ν) → Prop} [DecidablePred
     simp [verdictOf, (hreject l).mpr hd]⟩
 
 /--
-Let two checkers be exact for the same sets `A` and `B`. Let `l` be an input in `B`. If `l` is in
-`A`, let it have no unresolved read. Then the two checkers give the same verdict for `l`.
+Let two checkers be exact for the same level `I` and the same sets `A` and `B`. Let `l` be an input
+in `B`. If `l` is in `A`, let it have no unresolved read. Then the two checkers give the same
+verdict for `l`.
 -/
 theorem Exact.verdictAfter_eq (h : C.Exact I A B) (h' : C'.Exact I A B)
     (hr : A l → (ofTrace l).ReadsResolved) (hB : B l) :
