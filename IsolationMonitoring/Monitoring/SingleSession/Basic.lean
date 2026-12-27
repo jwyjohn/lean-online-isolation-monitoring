@@ -32,8 +32,9 @@ each commit order is the arrival order. This file shows two results.
 * `sat_iff_sat`: with one session, all levels from RA to SER are equivalent. This statement
   does not need a clean input.
 * `sat_iff_sat_of_clean`: the same statement for clean inputs.
-* `sat_iff_execAll`: let the history be differentiated and well-formed. With one session, a level
-  from RA to SER is satisfied if and only if the serial execution in arrival order is possible.
+* `sat_iff_execAll`: let the history be differentiated and well-formed. With one session, the
+  history satisfies a level from RA to SER if and only if the serial execution in arrival order is
+  possible.
 * `sat_ra_iff_execAll_of_clean`: the same statement for RA and clean inputs.
 -/
 
@@ -236,8 +237,8 @@ theorem sat_iff_sat (hs : SingleSession l) (hI : .ra ≤ I) (hJ : .ra ≤ J) :
 /-! ### The serial execution in arrival order -/
 
 /--
-Let the history be differentiated and well-formed. With one session, a level from RA to SER is
-satisfied if and only if the serial execution in arrival order is possible.
+Let the history be differentiated and well-formed. With one session, the history satisfies a level
+from RA to SER if and only if the serial execution in arrival order is possible.
 -/
 theorem sat_iff_execAll (hs : SingleSession l) (hd : (ofTrace l).Differentiated)
     (hwf : (ofTrace l).WellFormed) (hI : .ra ≤ I) :

@@ -7,45 +7,61 @@ public import Mathlib.Algebra.Order.BigOperators.Group.List
 /-!
 # Lower bounds for the levels from Read Atomic to Serializability
 
-With one session, a checker for a level from RA to SER must keep the last value of each key. A
-later transaction can read a value of a key. The level is satisfied if and only if this value is
-the last value. This file gives lower bounds for the memory of each correct checker. The memory
-must grow with the number of values and with the number of keys.
+Let a prefix be differentiated, with all transactions in session 0. Let each transaction be
+internally consistent and have no external read. Let the prefix have a writer for the value `v` of
+key `k`. Then one more transaction reads `v` from `k`. The history satisfies a level from RA to SER
+if and only if `v` is the last value of `k` after the prefix (`sat_readOne_iff`).
+
+Now take two such prefixes and one key. Let `v` be the last value of the key after one prefix only,
+and let the other prefix also have a writer for `v`. Then the two prefixes are distinguishable
+(`distinguishable_of_store`). This file gives families of these prefixes. Each family gives a lower
+bound for the number of states of a correct checker.
+
+The bounds count states. They do not say that a state contains the store. The theorem
+`exists_checker_same_state` gives a correct checker with one state for two different stores.
 
 ## Main definitions
 
 * `writeFun ks g`: one transaction of session 0 that writes the value `g k` to each key `k` of
   the list `ks`.
 * `readOne k v`: one transaction of session 0 that reads the value `v` of key `k`.
-* `WriteOnly l`: each arrival of `l` is in session 0 and has no external read.
-* `SmallInput V n l`: the input `l` has one session, one key, values below `V`, at most `n`
-  transactions, and at most `n` operations. This set of inputs is finite.
+* `WriteOnly l`: each arrival of `l` is in session 0, is internally consistent, and has no
+  external read.
+* `OneOrTwoWrites V l`: the input `l` is `writes [x]` or `writes [x, y]`. The values are different
+  and are below `V`.
+* `SmallInput V n l`: the input `l` is writer-first, and it uses session 0 and key 0 only. It has
+  values below `V`, at most `n` transactions, and at most `n` operations.
 * `keyFamily N m`: the first transaction writes 0 to the keys below `N`. The second transaction
-  writes 1 to the keys whose bit in `m` is `true`.
-* `storeFamily K V f`: `V` transactions. Each transaction writes all keys below `K`. The last
-  value of key `k` is `f k`.
+  writes 1 to the keys below `N` whose bit in `m` is `true`.
+* `storeFamily K V f`: `V` transactions. Each transaction writes all keys below `K`. If `k < K`
+  and `f k < V`, the last value of key `k` is `f k`.
 
 ## Main statements
 
-The number of values, with one key:
+The number of values, with one key. The checker is correct on the inputs `OneSessionOneKey`:
 
-* `value_bound`: let a correct checker keep its states on the inputs with at most two operations
-  and with values below `V` in `b` bits. Then `V ≤ 2 ^ (2 * b)`.
-* `not_usesBits`: if the values have no bound, no number of bits is sufficient, also for inputs
-  with at most two operations.
+* `value_bound_writes`: let the checker keep its states on the inputs `OneOrTwoWrites V` in `b`
+  bits. Then `V ≤ 2 ^ (2 * b)`.
+* `storeChecker_usesBits_writes`: the store checker keeps its states on these inputs in
+  `⌈log₂ V⌉` bits. Thus the hypotheses of `value_bound_writes` can be true.
+* `value_bound`: the same bound for a code on the larger set `SmallInput V 2`.
+* `not_usesBits`: if the values have no bound, no number of bits is sufficient. This is also true
+  for the inputs with at most two transactions and at most two operations.
 
 The number of keys:
 
 * `spaceLowerBound_anyKeys_of_ra_le`: each level from RA to SER has the space lower bound on
-  writer-first inputs with one session and no bound on the number of keys.
+  writer-first inputs with one session and no bound on the keys.
 * `spaceLowerBound_anyKeys`: the same statement for all levels.
 
-The two numbers together:
+The two numbers together. The checker is correct on the inputs `OneSessionAnyKeys`:
 
-* `pow_le_two_pow`: let a correct checker keep its states on the inputs `storeFamily K V f` in `b`
-  bits. Then `V ^ K ≤ 2 ^ b`.
-* `store_memory`: on inputs with keys below `K` and values below `V`, the store checker uses
-  `K * ⌈log₂ (V + 1)⌉ + 1` bits, and each correct checker needs `K * ⌊log₂ V⌋` bits.
+* `pow_le_two_pow`: the store family for the functions from the keys below `K` to the values below
+  `V` has `V ^ K` inputs. Let the checker keep its states on these inputs in `b` bits. Then
+  `V ^ K ≤ 2 ^ b`.
+* `store_memory`: the bits for the states on inputs with keys below `K` and values below `V`. The
+  store checker uses `K * ⌈log₂ (V + 1)⌉ + 1` bits. Each correct checker needs `K * ⌊log₂ V⌋`
+  bits.
 -/
 
 @[expose] public section
@@ -56,7 +72,7 @@ open History OnlineChecker
 
 variable {I : Level} {C : OnlineChecker ℕ ℕ} {K V N b k v : ℕ} {l l₁ l₂ : List (Arrival ℕ ℕ)}
 
-/-! ### Transactions that only write, and a transaction with one read -/
+/-! ### Transactions with no external read, and a transaction with one read -/
 
 /-- One transaction of session 0. It writes the value `g k` to each key `k` of the list `ks`. -/
 def writeFun (ks : List ℕ) (g : ℕ → ℕ) : Arrival ℕ ℕ := ⟨0, ⟨ks.map fun k => .write k (g k)⟩⟩
@@ -94,7 +110,10 @@ theorem writeFun_readsNothing (ks : List ℕ) (g : ℕ → ℕ) :
 def WriteOnly (l : List (Arrival ℕ ℕ)) : Prop :=
   ∀ a ∈ l, a.sid = 0 ∧ a.txn.IntConsistent ∧ a.txn.extReads = []
 
-/-- If the value `v` of key `k` has a writer, the read of this value is admissible. -/
+/--
+Let the input `l` be differentiated, and let it satisfy `WriteOnly`. If `l` has a writer for the
+value `v` of key `k`, then `l` and one more read of this value are writer-first.
+-/
 theorem writerFirst_readOne (hl : WriteOnly l) (hd : (ofTrace l).Differentiated)
     (hw : ∃ a ∈ l, a.txn.lastWrite k = some v) :
     Admissible.writerFirst (l ++ [readOne k v]) := by
@@ -104,8 +123,11 @@ theorem writerFirst_readOne (hl : WriteOnly l) (hd : (ofTrace l).Differentiated)
   obtain rfl : kv = (k, v) := List.mem_singleton.mp hkv
   exact writer?_ofTrace_isSome_iff.mpr hw
 
-/-- A level from RA to SER permits the read of a value if and only if it is the last value of the
-key. -/
+/--
+Let the input `l` be differentiated, and let it satisfy `WriteOnly`. Let `l` have a writer for the
+value `v` of key `k`, and let one more transaction read `v` from `k`. The history satisfies a level
+from RA to SER if and only if `v` is the last value of `k` after `l`.
+-/
 theorem sat_readOne_iff (hI : .ra ≤ I) (hl : WriteOnly l) (hd : (ofTrace l).Differentiated)
     (hw : ∃ a ∈ l, a.txn.lastWrite k = some v) :
     ofTrace (l ++ [readOne k v]) ⊨ I ↔ applyAll Store.empty (l.map Arrival.txn) k = some v := by
@@ -128,9 +150,12 @@ theorem sat_readOne_iff (hI : .ra ≤ I) (hl : WriteOnly l) (hd : (ofTrace l).Di
   exact h
 
 /--
-Let `v` be the last value of key `k` after `l₁`. Let `l₂` also write `v` to `k`, and let the last
-value after `l₂` be different. Then a read of `v` distinguishes the two inputs for each level from
-RA to SER.
+Let the inputs `l₁` and `l₂` be differentiated, let them satisfy `WriteOnly`, and let their keys be
+below `K`. For a key `k < K`, let `v` be the last value after `l₁` and not after `l₂`. Let `l₂` have
+a writer for the value `v` of `k`.
+
+Then a read of `v` from `k` distinguishes the two inputs for each level from RA to SER. The two
+extended inputs are writer-first, and they use session 0 and keys below `K` only.
 -/
 theorem distinguishable_of_store (hI : .ra ≤ I) (h₁ : WriteOnly l₁) (h₂ : WriteOnly l₂)
     (hd₁ : (ofTrace l₁).Differentiated) (hd₂ : (ofTrace l₂).Differentiated)
@@ -160,7 +185,15 @@ theorem distinguishable_of_store (hI : .ra ≤ I) (h₁ : WriteOnly l₁) (h₂ 
 /-! ### The number of values, with one key -/
 
 /--
-The inputs with one session, one key, values below `V`, at most `n` transactions, and at most `n`
+The inputs with one or two transactions of session 0. Each transaction writes one value below `V`
+to key 0. If there are two transactions, the values are different.
+-/
+def OneOrTwoWrites (V : ℕ) (l : List (Arrival ℕ ℕ)) : Prop :=
+  (∃ x < V, l = writes [x]) ∨ ∃ x < V, ∃ y < V, x ≠ y ∧ l = writes [x, y]
+
+/--
+The writer-first inputs with these limits. Each arrival is in session 0, and each operation uses
+key 0. The values are below `V`. The input has at most `n` transactions and at most `n`
 operations.
 -/
 def SmallInput (V n : ℕ) (l : List (Arrival ℕ ℕ)) : Prop :=
@@ -191,7 +224,8 @@ theorem writeOnly_writes (xs : List ℕ) : WriteOnly (writes xs) := by
   obtain ⟨v, -, rfl⟩ := List.mem_map.mp ha
   exact ⟨rfl, rfl, rfl⟩
 
-/-- The order of two writers of one key is important for each level from RA to SER. -/
+/-- Let two transactions write two different values to key 0. The two orders of these transactions
+are distinguishable for each level from RA to SER. -/
 theorem distinguishable_swap (hI : .ra ≤ I) {x y : ℕ} (hne : x ≠ y) :
     Distinguishable I OneSessionOneKey (writes [x, y]) (writes [y, x]) := by
   have hxy : [x, y].Nodup := by simp [hne]
@@ -214,20 +248,26 @@ theorem smallInput_writes {xs : List ℕ} (hxs : xs.Nodup) (hV : ∀ x ∈ xs, x
   rw [List.mem_singleton.mp ho]
   exact ⟨Nat.zero_lt_one, hV x hx⟩
 
-/--
-**The memory grows with the number of values.** Let a checker be correct for a level from RA to SER
-on inputs with one session and one key. Let it keep its states on the inputs with at most two
-operations and with values below `V` in `b` bits. Then `V ≤ 2 ^ (2 * b)`.
+/-- The inputs with one or two writes are small inputs. -/
+theorem OneOrTwoWrites.smallInput (h : OneOrTwoWrites V l) : SmallInput V 2 l := by
+  rcases h with ⟨x, hx, rfl⟩ | ⟨x, hx, y, hy, hne, rfl⟩
+  · exact smallInput_writes (by simp) (by simpa using hx) (by simp)
+  · exact smallInput_writes (by simpa using hne) (by simp [hx, hy]) le_rfl
 
-The store checker keeps these states in `⌈log₂ (V + 1)⌉ + 1` bits (`storeChecker_usesBits`).
+/--
+**The number of states grows with the number of values.** Let a checker be correct for a level from
+RA to SER on the inputs `OneSessionOneKey`. Let it keep its states on the inputs `OneOrTwoWrites V`
+in `b` bits. Then `V ≤ 2 ^ (2 * b)`.
+
+The code is for the inputs with one or two writes only. The correctness must also hold for these
+inputs with one more transaction that reads.
 -/
-theorem value_bound (hI : .ra ≤ I) (hC : C.Monitors I OneSessionOneKey)
-    (hb : C.UsesBits (SmallInput V 2) b) : V ≤ 2 ^ (2 * b) := by
+theorem value_bound_writes (hI : .ra ≤ I) (hC : C.Monitors I OneSessionOneKey)
+    (hb : C.UsesBits (OneOrTwoWrites V) b) : V ≤ 2 ^ (2 * b) := by
   obtain ⟨enc, henc⟩ := hb
-  have hone : ∀ x : Fin V, SmallInput V 2 (writes [x.val]) := fun x =>
-    smallInput_writes (by simp) (by simp) (by simp)
-  have htwo : ∀ x y : Fin V, x ≠ y → SmallInput V 2 (writes [x.val, y.val]) := fun x y hne =>
-    smallInput_writes (by simpa using Fin.val_ne_of_ne hne) (by simp) le_rfl
+  have hone : ∀ x : Fin V, OneOrTwoWrites V (writes [x.val]) := fun x => Or.inl ⟨x, x.isLt, rfl⟩
+  have htwo : ∀ x y : Fin V, x ≠ y → OneOrTwoWrites V (writes [x.val, y.val]) := fun x y hne =>
+    Or.inr ⟨x, x.isLt, y, y.isLt, Fin.val_ne_of_ne hne, rfl⟩
   let code (x : Fin V) := (enc (C.run (writes [x.val])), enc (C.run (writes [x.val, x.val])))
   have hinj : Function.Injective code := by
     intro x y he
@@ -246,9 +286,44 @@ theorem value_bound (hI : .ra ≤ I) (hC : C.Monitors I OneSessionOneKey)
   simpa [Nat.two_mul, Nat.pow_add] using Fintype.card_le_of_injective code hinj
 
 /--
-**If the values have no bound, no number of bits is sufficient.** This is true for each correct
-checker of a level from RA to SER, also for inputs with one session, one key, at most two
-transactions, and at most two operations.
+The store checker keeps its states on the inputs `OneOrTwoWrites V` in `⌈log₂ V⌉` bits. The state
+after two writes is the state after the second write. Thus the hypotheses of `value_bound_writes`
+can be true.
+-/
+theorem storeChecker_usesBits_writes (V : ℕ) :
+    (storeChecker ℕ ℕ).UsesBits (OneOrTwoWrites V) (Nat.clog 2 V) := by
+  have hrun : ∀ x y, (storeChecker ℕ ℕ).run (writes [x, y]) =
+      (storeChecker ℕ ℕ).run (writes [y]) := fun x y => by
+    simp [OnlineChecker.run, storeChecker, storeStep, writes, Txn.exec, runOps, stateOf]
+  have hrep : ∀ l, OneOrTwoWrites V l →
+      ∃ x : Fin V, (storeChecker ℕ ℕ).run l = (storeChecker ℕ ℕ).run (writes [x.val]) := by
+    rintro _ (⟨x, hx, rfl⟩ | ⟨x, -, y, hy, -, rfl⟩)
+    · exact ⟨⟨x, hx⟩, rfl⟩
+    · exact ⟨⟨y, hy⟩, hrun x y⟩
+  obtain ⟨enc, henc⟩ := (storeChecker ℕ ℕ).usesBits_of_card_le (fun x : Fin V => writes [x.val])
+    (b := Nat.clog 2 V) (by simpa using Nat.le_pow_clog (by decide) V)
+  refine ⟨enc, fun l₁ l₂ h₁ h₂ h => ?_⟩
+  obtain ⟨x, hx⟩ := hrep l₁ h₁
+  obtain ⟨y, hy⟩ := hrep l₂ h₂
+  rw [hx, hy] at h ⊢
+  exact henc _ _ ⟨x, rfl⟩ ⟨y, rfl⟩ h
+
+/--
+The bound of `value_bound_writes` for a code on the larger set `SmallInput V 2`. This set also
+contains the empty input and inputs with reads.
+
+The store checker keeps its states on this set in `⌈log₂ (V + 1)⌉ + 1` bits
+(`storeChecker_usesBits`).
+-/
+theorem value_bound (hI : .ra ≤ I) (hC : C.Monitors I OneSessionOneKey)
+    (hb : C.UsesBits (SmallInput V 2) b) : V ≤ 2 ^ (2 * b) :=
+  value_bound_writes hI hC (hb.mono fun _ h => h.smallInput)
+
+/--
+**If the values have no bound, no number of bits is sufficient.** Let a checker be correct for a
+level from RA to SER on the inputs `OneSessionOneKey`. Then no number of bits is sufficient for its
+states on these inputs. This is also true for the inputs with at most two transactions and at most
+two operations.
 -/
 theorem not_usesBits (hI : .ra ≤ I) (hC : C.Monitors I OneSessionOneKey) (b : ℕ) :
     ¬ C.UsesBits (fun l => OneSessionOneKey l ∧ l.length ≤ 2 ∧ (Params.ofTrace l).ops ≤ 2) b :=
@@ -290,7 +365,8 @@ theorem ops_keyFamily_le (N m : ℕ) : (Params.ofTrace (keyFamily N m)).ops ≤ 
     simp [keyFamily, writeFun, Txn.size]
   omega
 
-/-- The last value of the key `k` is the bit `k` of the index. -/
+/-- Let `k < N`. After an input of the key family, the last value of key `k` is 1 if the bit `k` of
+the index is `true`. If the bit is `false`, the last value is 0. -/
 theorem applyAll_keyFamily (m : ℕ) (hk : k < N) :
     applyAll Store.empty ((keyFamily N m).map Arrival.txn) k =
       some (if m.testBit k then 1 else 0) := by
@@ -298,7 +374,8 @@ theorem applyAll_keyFamily (m : ℕ) (hk : k < N) :
     Txn.apply, lastWrite_writeFun, List.mem_filter, List.mem_range, hk, true_and]
   split <;> rfl
 
-/-- Two different inputs of the key family are distinguishable for each level from RA to SER. -/
+/-- Two inputs of the key family with different indices below `2 ^ N` are distinguishable for each
+level from RA to SER. -/
 theorem distinguishable_keyFamily (hI : .ra ≤ I) {m m' : ℕ} (hm : m < 2 ^ N) (hm' : m' < 2 ^ N)
     (hne : m ≠ m') : Distinguishable I OneSessionAnyKeys (keyFamily N m) (keyFamily N m') := by
   -- If the bit `k` is `false` only in the first index, a read of 0 from key `k` is sufficient.
@@ -320,10 +397,9 @@ theorem distinguishable_keyFamily (hI : .ra ≤ I) {m m' : ℕ} (hm : m < 2 ^ N)
   | true => exact distinguishable_symm (key hk (by simpa [h] using hbit) h)
 
 /--
-**The memory for RA to SER grows with the number of keys.** On writer-first inputs with one
-session and no bound on the number of keys, each level from RA to SER has the space lower bound.
-For each `N`, `2 ^ N` inputs with two transactions and at most `2 * N` operations are
-distinguishable in pairs.
+**Each level from RA to SER has the space lower bound if the keys have no bound.** The inputs are
+writer-first and have one session. For each `N`, the proof uses the `2 ^ N` inputs `keyFamily N m`.
+Each of these inputs has two transactions, keys below `N`, and at most `2 * N` operations.
 -/
 theorem spaceLowerBound_anyKeys_of_ra_le (hI : .ra ≤ I) :
     Targets.SpaceLowerBound I OneSessionAnyKeys := by
@@ -332,7 +408,7 @@ theorem spaceLowerBound_anyKeys_of_ra_le (hI : .ra ≤ I) :
   · exact distinguishable_keyFamily hI m.isLt m'.isLt fun h => hne (Fin.ext h)
 
 /-- **Each level has the space lower bound** on writer-first inputs with one session and no bound
-on the number of keys. -/
+on the keys. -/
 theorem spaceLowerBound_anyKeys (I : Level) : Targets.SpaceLowerBound I OneSessionAnyKeys := by
   by_cases hI : .ra ≤ I
   · exact spaceLowerBound_anyKeys_of_ra_le hI
@@ -342,9 +418,11 @@ theorem spaceLowerBound_anyKeys (I : Level) : Targets.SpaceLowerBound I OneSessi
 /-! ### The number of keys and the number of values -/
 
 /--
-The input of the store family for the function `f`. It has `V` transactions. Each transaction
-writes each key below `K`. Each key gets each value below `V` one time, and the last value of key
-`k` is `f k`.
+The input of the store family for the function `f`. It has `V` transactions. The transaction with
+the position `j` writes the value `(f k + 1 + j) % V` to each key `k < K`. Thus each key below `K`
+gets each value below `V` one time.
+
+If `k < K` and `f k < V`, the last value of key `k` is `f k` (`applyAll_storeFamily`).
 -/
 def storeFamily (K V : ℕ) (f : ℕ → ℕ) : List (Arrival ℕ ℕ) :=
   (List.range V).map fun j => writeFun (List.range K) fun k => (f k + 1 + j) % V
@@ -373,7 +451,8 @@ theorem differentiated_storeFamily : (ofTrace (storeFamily K V f)).Differentiate
     rwa [Nat.mod_eq_of_lt (List.mem_range.mp hi), Nat.mod_eq_of_lt (List.mem_range.mp hj)] at e'
   · cases h
 
-/-- The last value of key `k` is `f k`. -/
+/-- Let `k < K` and `f k < V`. After the input of the store family for `f`, the last value of key
+`k` is `f k`. -/
 theorem applyAll_storeFamily (hk : k < K) (hf : f k < V) :
     applyAll Store.empty ((storeFamily K V f).map Arrival.txn) k = some (f k) := by
   obtain ⟨n, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_zero_of_lt hf)
@@ -382,7 +461,8 @@ theorem applyAll_storeFamily (hk : k < K) (hf : f k < V) :
   rw [lastWrite_writeFun, ite_eq_left (List.mem_range.mpr hk), Option.some_or,
     show f k + 1 + n = f k + (n + 1) by omega, Nat.add_mod_right, Nat.mod_eq_of_lt hf]
 
-/-- Each value below `V` has a writer for each key. -/
+/-- Let `k < K` and `f k < V`. Then the input of the store family for `f` has a writer for each
+value `v < V` of key `k`. -/
 theorem exists_writer_storeFamily (hk : k < K) (hf : f k < V) (hv : v < V) :
     ∃ a ∈ storeFamily K V f, a.txn.lastWrite k = some v := by
   refine ⟨_, List.mem_map_of_mem (List.mem_range.mpr
@@ -390,13 +470,15 @@ theorem exists_writer_storeFamily (hk : k < K) (hf : f k < V) (hv : v < V) :
   rw [lastWrite_writeFun, ite_eq_left (List.mem_range.mpr hk), Nat.add_mod_mod,
     show f k + 1 + (v + (V - 1 - f k)) = v + V by omega, Nat.add_mod_right, Nat.mod_eq_of_lt hv]
 
-/-- A function on the keys below `K`, as a function on all keys. -/
+/-- A function on the keys below `K`, as a function on all keys. The value for the other keys
+is 0. -/
 def extendFun (f : Fin K → Fin V) (k : ℕ) : ℕ := if h : k < K then (f ⟨k, h⟩).val else 0
 
 theorem extendFun_apply (f : Fin K → Fin V) (k : Fin K) : extendFun f k = f k := by
   simp [extendFun]
 
-/-- Two different functions give distinguishable inputs for each level from RA to SER. -/
+/-- Two different functions from the keys below `K` to the values below `V` give distinguishable
+inputs of the store family. This is true for each level from RA to SER. -/
 theorem distinguishable_storeFamily (hI : .ra ≤ I) {f g : Fin K → Fin V} (hne : f ≠ g) :
     Distinguishable I OneSessionAnyKeys (storeFamily K V (extendFun f))
       (storeFamily K V (extendFun g)) := by
@@ -414,9 +496,13 @@ theorem distinguishable_storeFamily (hI : .ra ≤ I) {f g : Fin K → Fin V} (hn
     exact fun h => hk (Fin.ext (Option.some.inj h)).symm
 
 /--
-**Each correct checker keeps the full store.** Let a checker be correct for a level from RA to SER
-on writer-first inputs with one session. Let it keep its states on the `V ^ K` inputs of the store
-family in `b` bits. Then `V ^ K ≤ 2 ^ b`.
+**A lower bound of `V ^ K` states on one family.** The family has one input `storeFamily K V f` for
+each function `f` from the keys below `K` to the values below `V`. Let a checker be correct for a
+level from RA to SER on the inputs `OneSessionAnyKeys`. Let it keep its states on the family in
+`b` bits. Then `V ^ K ≤ 2 ^ b`.
+
+The theorem counts states. It does not say that a state contains the store. The theorem
+`exists_checker_same_state` gives a correct checker with one state for two different stores.
 -/
 theorem pow_le_two_pow (hI : .ra ≤ I) (hC : C.Monitors I OneSessionAnyKeys)
     (hb : C.UsesBits (fun l => ∃ f : Fin K → Fin V, l = storeFamily K V (extendFun f)) b) :
@@ -427,10 +513,15 @@ theorem pow_le_two_pow (hI : .ra ≤ I) (hC : C.Monitors I OneSessionAnyKeys)
   simpa using h
 
 /--
-**The memory for RA to SER on one session.** Let the inputs have keys below `K` and values below
-`V`. For each level from RA to SER, the store checker is correct and uses
-`K * ⌈log₂ (V + 1)⌉ + 1` bits. Each correct checker needs `K * ⌊log₂ V⌋` bits. The store checker
-shows that the condition of the second part can be true.
+**The number of bits for RA to SER on one session.** In the two parts, the checker is correct for a
+level from RA to SER on all inputs `OneSessionAnyKeys`. The bits are for its states on the inputs
+`BoundedInput K V`: the keys are below `K` and the values are below `V`.
+
+* The store checker is correct and uses `K * ⌈log₂ (V + 1)⌉ + 1` bits.
+* Each correct checker needs `K * ⌊log₂ V⌋` bits. The bound comes from the number of states on the
+  store family (`pow_le_two_pow`).
+
+The first part shows that the conditions of the second part can be true.
 -/
 theorem store_memory (hI : .ra ≤ I) (K V : ℕ) :
     ((storeChecker ℕ ℕ).Monitors I OneSessionAnyKeys ∧

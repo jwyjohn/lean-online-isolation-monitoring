@@ -6,14 +6,16 @@ public import IsolationMonitoring.Monitoring.SingleSession.Basic
 /-!
 # Read Committed with one session and one key
 
-Let each transaction of the input write one value to one key. A checker for Read Committed must
-keep the order of these transactions, also if the input has one session and one key. The reason
-is a later transaction that reads two different old values `v` and `w` of the key. Then RC needs
-the writer of `v` before the writer of `w`. The session order decides if this is true. Thus the
-checker must know the order of the two writers for each pair of different values.
+Let an input have one session and one key. Let each of its transactions have one operation, which
+writes one value, and let these values be different. Then one more transaction reads two different
+values `v` and `w` of the input, in this order. RC permits these reads if and only if the writer of
+`v` is before the writer of `w` (`sat_rc_iff`).
 
-This file speaks about the order of transactions. The order of two writes in one transaction has
-no effect on a level: only the last write of a key is visible to other transactions.
+Thus these reads test the order of two transactions. This file gives a family of `2 ^ N` inputs
+with the same values in different orders. The inputs are distinguishable in pairs for RC.
+
+Each transaction that writes has one write in this file. The file has no statement about the order
+of two writes in one transaction.
 
 ## Main definitions
 
@@ -30,9 +32,10 @@ no effect on a level: only the last write of a key is visible to other transacti
 ## Main statements
 
 * `sat_rc_iff`: let `v` and `w` be two different members of the list `xs`, and let `xs` have no
-  duplicate. After `writes xs`, the transaction `readPair v w` satisfies RC if and only if `v` is
+  duplicate. The history of `writes xs` and then `readPair v w` satisfies RC if and only if `v` is
   before `w` in `xs`.
-* `distinguishable_family`: two different inputs of the family are distinguishable for RC.
+* `distinguishable_family`: two inputs of the family with different indices below `2 ^ N` are
+  distinguishable for RC.
 * `spaceLowerBound_rc`: **the space lower bound holds for RC on inputs with one session and one
   key.**
 -/
@@ -187,7 +190,8 @@ theorem mem_cases {t : TxnId} (ht : t ∈ ofTrace (writes xs ++ [readPair v w]))
   · exact Or.inl ⟨i, hi, rfl⟩
   · exact Or.inr rfl
 
-/-- The writer of a value is the transaction at the position of the value. -/
+/-- Let `xs` have no duplicate, and let `v`, `w`, and `u` be members of `xs`. The writer of `u` is
+the transaction at the position of `u` in `xs`. -/
 theorem writer?_eq (hxs : xs.Nodup) (hv : v ∈ xs) (hw : w ∈ xs) {u : ℕ} (hu : u ∈ xs) :
     (ofTrace (writes xs ++ [readPair v w])).writer? 0 u = some ⟨0, xs.idxOf u⟩ := by
   have hi : xs.idxOf u < xs.length := List.idxOf_lt_length_of_mem hu
@@ -220,7 +224,7 @@ theorem so_iff {i j : ℕ} (hj : j ≤ xs.length) :
 /-! ### Read Committed gives the order of two writers -/
 
 /--
-**Read Committed needs the order of the writers.** Let `xs` have no duplicate, and let `v` and
+**Read Committed tests the order of two writers.** Let `xs` have no duplicate, and let `v` and
 `w` be two different members of `xs`. After one transaction for each value of `xs`, a transaction
 reads `v` and then `w`. The history satisfies RC if and only if `v` is before `w` in `xs`.
 -/
@@ -304,7 +308,8 @@ theorem nodup_pairValues : (pairValues b N).Nodup := by
     rw [pairValues, List.length_append, ih]
     split <;> simp <;> omega
 
-/-- The value `2 * i` is before the value `2 * i + 1` if and only if the bit `i` is `false`. -/
+/-- Let `i < N`. The value `2 * i` is before the value `2 * i + 1` if and only if the bit `i` is
+`false`. -/
 theorem ltOf_pairValues {i : ℕ} (hi : i < N) :
     ltOf (pairValues b N) (2 * i) (2 * i + 1) ↔ b i = false := by
   have hmem₁ : 2 * i ∈ pairValues b N := mem_pairValues.mpr (by omega)
@@ -334,13 +339,14 @@ theorem oneSessionOneKey_family (N m : ℕ) : OneSessionOneKey (family N m) :=
 theorem ops_family (N m : ℕ) : (Params.ofTrace (family N m)).ops = 2 * N :=
   (ops_writes _).trans length_pairValues
 
-/-- After an input of the family, the pair `i` gives the bit `i`. -/
+/-- Let `i < N`. After an input of the family, a transaction reads `2 * i` and then `2 * i + 1`. The
+history satisfies RC if and only if the bit `i` of the index is `false`. -/
 theorem sat_rc_family_iff {m i : ℕ} (hi : i < N) :
     ofTrace (family N m ++ [readPair (2 * i) (2 * i + 1)]) ⊨ .rc ↔ m.testBit i = false :=
   (sat_rc_iff nodup_pairValues (mem_pairValues.mpr (by omega)) (mem_pairValues.mpr (by omega))
     (by omega)).trans (ltOf_pairValues hi)
 
-/-- Two different inputs of the family are distinguishable for RC. -/
+/-- Two inputs of the family with different indices below `2 ^ N` are distinguishable for RC. -/
 theorem distinguishable_family {m m' : ℕ} (hm : m < 2 ^ N) (hm' : m' < 2 ^ N) (hne : m ≠ m') :
     Distinguishable .rc OneSessionOneKey (family N m) (family N m') := by
   obtain ⟨i, hiN, hi, -⟩ := exists_first_testBit_ne hm hm' hne

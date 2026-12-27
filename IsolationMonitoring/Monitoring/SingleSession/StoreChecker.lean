@@ -11,17 +11,18 @@ public import Mathlib.Data.Set.Card
 # The store checker
 
 The store checker is an online checker for clean inputs with one session. It runs each
-transaction on a key-value store. Its state is the store and one flag. The store contains the
-last written value of each key. The flag becomes `false` at the first transaction that the store
-cannot run.
+transaction on a key-value store. Its state is the store and one flag. While the flag is `true`,
+the store contains the last written value of each key. The flag becomes `false` at the first
+transaction that the store cannot run. Then the checker replaces the store by the empty store, and
+the state does not change again.
 
 Let the input have one session and a differentiated and well-formed history. Then the checker is
 correct for each level from Read Atomic to Serializability. If an external read has no writer,
 the checker can be wrong: the level ignores this read, and the store cannot run it.
 
-The number of states depends on the number of keys and on the number of values. If these two
-numbers have a bound, the number of states has a bound for all lengths of the input. If the
-number of values has no bound, the number of states has no bound.
+Let the keys be below `K` and the values be below `V`, for all inputs. Then the number of states has
+a bound for all lengths of the input. If the values have no bound, the number of states has no
+bound, also with one key.
 
 ## Main definitions
 
@@ -70,8 +71,8 @@ def storeStep (s : Store κ ν × Bool) (a : Arrival κ ν) : Store κ ν × Boo
 
 /--
 The store checker. The state is a store and a flag. For each arrival, the checker runs the
-transaction on the store. If a read does not return the value of the store, the flag becomes
-`false` and the checker does not keep the store. The verdict is the flag.
+transaction on the store. If the store cannot run the transaction, the flag becomes `false` and the
+checker does not keep the store. The verdict is the flag.
 -/
 def storeChecker (κ ν : Type) [DecidableEq κ] [DecidableEq ν] : OnlineChecker κ ν where
   State := Store κ ν × Bool

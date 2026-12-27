@@ -42,4 +42,5 @@ public import IsolationMonitoring.Monitoring.SingleSession.ReadCommitted
 public import IsolationMonitoring.Monitoring.SingleSession.StoreChecker
 public import IsolationMonitoring.Monitoring.SingleSession.StoreLowerBound
 public import IsolationMonitoring.Monitoring.SingleSession.FewKeys
+public import IsolationMonitoring.Monitoring.SingleSession.SharedState
 public import IsolationMonitoring.Monitoring.SingleSession.Dichotomy

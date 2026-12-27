@@ -3,30 +3,43 @@ module
 public import IsolationMonitoring.Monitoring.SingleSession.StoreChecker
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+public import Mathlib.Algebra.Order.BigOperators.Group.List
 public import Mathlib.Tactic.Linarith
 public import Mathlib.Tactic.Ring
 
 /-!
-# Inputs with one session and a fixed number of keys
+# Inputs with one session and a fixed range of keys
 
-Let the inputs have one session and at most `K` keys. This file shows that the levels from Read
-Atomic to Serializability do not have the space lower bound on these inputs. A family of inputs
-with at most `m` operations that are distinguishable in pairs has at most
-`2 * (2 * m + 2) ^ K + 1` members. For a fixed `K`, this number is a polynomial in `m`. The space
-lower bound needs an exponential number.
+This file uses clean inputs with one session and keys below `K`. It shows that the levels from Read
+Atomic to Serializability do not have the space lower bound on these inputs.
+
+Let each input of a family have at most `m` operations. Let the inputs be distinguishable in
+pairs, such that each extended input is clean and has one session and keys below `K`. Then the
+family has at most `2 * (2 * m + 2) ^ K + 1` members (`card_le_of_distinguishable`). For a fixed
+`K`, this number is a polynomial in `m`. The space lower bound needs an exponential number.
+
+The condition "keys below `K`" is a fixed range of keys. The range is the same for all inputs. It
+is not a bound on the number of different keys of one input. The file gives no count for inputs
+that use different sets of at most `K` keys.
 
 The file has no bound on the values. Thus the statement is about the number of inputs that are
 distinguishable in pairs. It is not a bound in bits for one checker on all inputs.
 
 ## The proof
 
-Let two inputs be distinguishable. Then a read distinguishes them. The read returns the last value
-of a key after one input, and the other input also writes this value to this key
-(`exists_value_of_distinguishable`). Now replace each value by a hash with `2 * m + 1` possible
-results. A hash is bad for an input if the last value of a key and a different value of this key
-have the same result. One hash is good for one half or more of the inputs (`exists_hash`). For
-these inputs, the hashes of the last values are different in pairs. Thus the number of these inputs
-is at most `(2 * m + 2) ^ K`.
+At most one input of the family has no possible serial execution: the store checker has the same
+state after all these inputs. The proof counts this input separately.
+
+Now let the serial execution of two different inputs of the family be possible. Then a key below
+`K` has a last value after one input that it does not have after the other input. The other input
+also writes this value to this key (`exists_value_of_distinguishable`).
+
+The proof replaces each value by a hash with `2 * m + 1` possible results. For each operation of an
+input, compare the value of the operation with the last value of its key. A hash is bad for the
+input if two such values are different but have the same result. By `exists_hash`, a hash exists
+that is bad for at most one half of the inputs with a possible serial execution. For the other
+inputs with a possible serial execution, the hashes of the last values are different in pairs. Thus
+the number of these other inputs is at most `(2 * m + 2) ^ K`.
 
 ## Main definitions
 
@@ -35,11 +48,12 @@ is at most `(2 * m + 2) ^ K`.
 
 ## Main statements
 
-* `exists_hash`: a hash with `q` results that gives the same result for at most the fraction `1 / q`
-  of a finite set of pairs.
+* `exists_hash`: let a finite set of pairs have two different values in each pair. For each
+  `q > 0`, a hash with `q` results gives the same result for at most the fraction `1 / q` of the
+  pairs.
 * `card_le_of_distinguishable`: the bound for a family of inputs.
-* `not_spaceLowerBound`: for each `K`, a level from RA to SER does not have the space lower bound on
-  clean inputs with one session and keys below `K`.
+* `not_spaceLowerBound`: let the inputs be clean, with one session and keys below `K`. For each `K`,
+  a level from RA to SER does not have the space lower bound on these inputs.
 -/
 
 @[expose] public section
@@ -48,7 +62,10 @@ namespace IsolationMonitoring.SingleSession
 
 open History OnlineChecker
 
-/-! ### General lemmas -/
+/-! ### General lemmas
+
+These definitions and lemmas do not depend on the number of sessions or on a family of inputs.
+-/
 
 /--
 Let each member `e` of the finite set `E` have two different values `a e` and `b e`. For each
@@ -123,7 +140,8 @@ theorem exists_hash {ε : Type*} (E : Finset ε) (a b : ε → ℕ) (hab : ∀ e
   obtain ⟨heE, heq⟩ := Finset.mem_filter.mp he
   exact Finset.mem_filter.mpr ⟨heE, hall e heE, heq⟩
 
-/-- For fixed `c` and `K`, an exponential number is larger than a polynomial of degree `K`. -/
+/-- For each `c` and `K`, a number `N` exists such that `2 ^ N` is larger than this polynomial
+in `N`. -/
 theorem exists_pow_lt_two_pow (c K : ℕ) : ∃ N : ℕ, 2 * (2 * (c * (N + 1)) + 2) ^ K + 1 < 2 ^ N := by
   -- A number `s` exists such that `2 ^ s` is larger than a linear function of `s`.
   obtain ⟨s, hs⟩ : ∃ s, (2 * c + 2 + s) * K + 3 ≤ 2 ^ s := by
@@ -154,14 +172,21 @@ theorem exists_pow_lt_two_pow (c K : ℕ) : ∃ N : ℕ, 2 * (2 * (c * (N + 1)) 
       < 2 ^ ((2 * c + 2 + s) * K + 2) := by rw [Nat.pow_add]; omega
     _ ≤ 2 ^ M := Nat.pow_le_pow_right (by decide) (by omega)
 
-/-! ### A read that distinguishes two inputs -/
-
-/-- Each key of the input is less than `K`. -/
+/--
+Each key of the input is less than `K`. This is a fixed range of keys. It is not a bound on the
+number of different keys of the input.
+-/
 def KeysBelow (K : ℕ) (l : List (Arrival ℕ ℕ)) : Prop := ∀ a ∈ l, ∀ o ∈ a.txn.ops, o.key < K
 
 /-- The operations of the input, in arrival order. -/
 def inputOps (l : List (Arrival ℕ ℕ)) : List (Op ℕ ℕ) := l.flatMap fun a => a.txn.ops
 
+/-- For each input, a number `K` exists such that the keys are below `K`. -/
+theorem exists_keysBelow (l : List (Arrival ℕ ℕ)) : ∃ K, KeysBelow K l :=
+  ⟨((inputOps l).map Op.key).sum + 1, fun a ha _ ho => Nat.lt_succ_of_le (List.le_sum_of_mem
+    (List.mem_map_of_mem (f := Op.key) (List.mem_flatMap.mpr ⟨a, ha, ho⟩)))⟩
+
+/-- The number of operations of the input. -/
 theorem length_inputOps (l : List (Arrival ℕ ℕ)) :
     (inputOps l).length = (Params.ofTrace l).ops := by
   refine Eq.trans ?_ (numOps_ofTrace l).symm
@@ -170,10 +195,16 @@ theorem length_inputOps (l : List (Arrival ℕ ℕ)) :
 variable {I : Level} {K : ℕ} {l₁ l₂ w : List (Arrival ℕ ℕ)} {σ₁ σ₂ : Store ℕ ℕ}
 
 /--
-Let `σ₁` be the store after the input `l₁`. Let the serial execution of `w` be possible from `σ₁`
-and not possible from `σ₂`. Then a key of `w` has a value in `σ₁` that it does not have in `σ₂`,
-and the input `l₂` writes this value to this key: a read of `w` returns the value, and the value
-needs a writer in `l₂`. In the uses of this theorem, `σ₂` is the store after `l₂`.
+A key with different values in two stores. The theorem has these conditions.
+
+* The history of `l₁ ++ w` is differentiated.
+* In the history of `l₂ ++ w`, each external read has a writer.
+* Each key of `w` is less than `K`.
+* The serial execution of `l₁` is possible, and it gives the store `σ₁`.
+* The serial execution of `w` is possible from `σ₁` and not possible from `σ₂`.
+
+Then a key below `K` has a value in `σ₁` that it does not have in `σ₂`. The input `l₂` writes this
+value to this key. The theorem has no condition on the relation between `σ₂` and `l₂`.
 -/
 theorem exists_value_of_execAll (hd : (ofTrace (l₁ ++ w)).Differentiated)
     (hr : (ofTrace (l₂ ++ w)).ReadsResolved) (hk : KeysBelow K w)
@@ -215,10 +246,15 @@ theorem exists_value_of_execAll (hd : (ofTrace (l₁ ++ w)).Differentiated)
     have hy : y ∈ l₁ := by rw [hq]; simp
     exact (List.pairwise_append.mp (differentiated_ofTrace_iff.mp hd)).2.2 y hy x hx k v hyv hxv
 
+/-! ### Two distinguishable inputs -/
+
 /--
-Let two inputs be distinguishable for a level from RA to SER, and let a serial execution of each
-input be possible. Then a key has different last values after the two inputs, and one of the two
-inputs writes the last value of the other input to this key.
+Let two inputs be distinguishable for a level from RA to SER. Let each extended input be clean, with
+one session and keys below `K`. Let the serial execution of each input be possible, with the stores
+`σ₁` and `σ₂`.
+
+Then a key below `K` has a value in one of the two stores that it does not have in the other store.
+The input of the other store writes this value to this key.
 -/
 theorem exists_value_of_distinguishable (hI : .ra ≤ I)
     (hd : Distinguishable I (fun l => Targets.Clean l ∧ SingleSession l ∧ KeysBelow K l) l₁ l₂)
@@ -241,9 +277,10 @@ theorem exists_value_of_distinguishable (hI : .ra ≤ I)
 /-! ### The count -/
 
 /--
-**A level from RA to SER has few distinguishable inputs.** Let a family of clean inputs have one
-session, keys below `K`, and at most `m` operations in each input. If the inputs are
-distinguishable in pairs, the family has at most `2 * (2 * m + 2) ^ K + 1` members.
+**A level from RA to SER has few distinguishable inputs.** Let each input of a family have at most
+`m` operations. Let the inputs be distinguishable in pairs, such that each extended input is clean
+and has one session and keys below `K`. Then the family has at most `2 * (2 * m + 2) ^ K + 1`
+members.
 -/
 theorem card_le_of_distinguishable (hI : .ra ≤ I) {n m : ℕ} (u : Fin n → List (Arrival ℕ ℕ))
     (hops : ∀ i, (Params.ofTrace (u i)).ops ≤ m)
@@ -331,8 +368,9 @@ theorem card_le_of_distinguishable (hI : .ra ≤ I) {n m : ℕ} (u : Fin n → L
   omega
 
 /--
-**With a fixed number of keys, a level from RA to SER does not have the space lower bound.** The
-inputs are clean and have one session and keys below `K`. The values have no bound.
+**With a fixed range of keys, a level from RA to SER does not have the space lower bound.** The
+inputs are clean and have one session and keys below `K`. The number `K` is the same for all
+inputs. The values have no bound.
 -/
 theorem not_spaceLowerBound (hI : .ra ≤ I) (K : ℕ) : ¬ Targets.SpaceLowerBound I
     fun l => Targets.Clean l ∧ SingleSession l ∧ KeysBelow K l := by

@@ -115,4 +115,19 @@ def oneReader : List (List (Arrival ℕ ℕ)) :=
     let l := storeFamily 2 3 f ++ [readOne k v]
     decide (Admissible.writerFirst l) && (raToSerVerdicts l).all fun b => b == (v == f k)
 
+/-! ### The checker with one state for two stores -/
+
+/-- Writer-first inputs that start with a write of 0 or 1 to key 0. The list contains reads of the
+first value, of a later value, and of an old value. -/
+def firstWrites : List (List (Arrival ℕ ℕ)) :=
+  [[[.write 0 1]], [[.write 0 1], [.read 0 1]], [[.write 0 1], [.write 0 0], [.read 0 1]],
+    [[.write 0 1], [.write 0 0], [.read 0 0]], [[.write 0 1], [.write 0 2], [.read 0 2]],
+    [[.write 0 1], [.write 0 2], [.read 0 1]], [[.write 0 0], [.write 0 1], [.read 0 0]],
+    [[.write 0 0], [.write 0 1], [.read 0 1]]].map session
+
+#guard firstWrites.all fun l => decide (Admissible.writerFirst l)
+#guard firstWrites.all fun l => [Level.ra, .cc, .pc, .si, .ser].all fun I =>
+  (sharedStateChecker I).verdictAfter l == Reference.search I (History.ofTrace l)
+#guard (firstWrites.filter storeVerdict).length = 5
+
 end IsolationMonitoring.SingleSession
