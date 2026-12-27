@@ -1,0 +1,61 @@
+# CLAUDE.md
+
+This file gives the rules for work in this repository.
+
+## Purpose
+
+`IsolationMonitoring` is a Lean 4 framework for black-box isolation checking of databases.
+It contains the data model, the isolation levels, the checker specifications, and the tools for
+time and space complexity. Later tasks use the framework to state and prove specific claims.
+
+## Language rules
+
+- The repository contains Lean 4 only. Do not add a file of a different programming language.
+  The build configuration is `lakefile.lean`.
+- Write all files in English, in ASD-STE100 style: short sentences, active voice, one word for
+  one meaning.
+- Put the documentation in Lean docstrings. Only `README.md` and `CLAUDE.md` are Markdown files.
+
+## Commands
+
+- `lake exe cache get` gets the Mathlib build cache. Do this one time after `lake update`.
+- `lake build` builds the framework library.
+- `lake test` builds the test library. A test fails if its module does not compile.
+  `IsolationMonitoringTest/Audit.lean` examines the axioms of each declaration.
+  `IsolationMonitoringTest/Guards.lean` runs the executable definitions with `#guard`.
+
+## Toolchain and dependencies
+
+- Lean `v4.37.1` (file `lean-toolchain`), Mathlib `v4.37.1`, CSLib `v4.37.1`.
+- Read the sources in `.lake/packages` before you use an API. Do not rely on memory for names.
+
+## Conventions
+
+- Each file uses the Lean module system: `module`, then `public import`, then
+  `@[expose] public section`.
+- All declarations are in the namespace `IsolationMonitoring`.
+- Each file starts with a module docstring that lists the main definitions and statements.
+- Do not use `sorry`. Do not add an `axiom`. The permitted axioms are `propext`,
+  `Classical.choice`, and `Quot.sound`. Thus do not use `native_decide`.
+- An open claim is a named definition of type `Prop` in `IsolationMonitoring/Targets.lean`.
+  A later task proves it.
+- Executable definitions use structural recursion. Thus `decide` can evaluate them.
+- Add each new module to `IsolationMonitoring.lean`.
+- A test module that uses `#guard` needs `meta import IsolationMonitoring`. A definition of a
+  command needs `meta section` and `public meta import` of the Lean modules that it uses.
+- Proofs by evaluation use `decide` or `decide +kernel`.
+- `Acyclic r` is `Std.Irrefl (TransGen r)`. Dot notation does not find the lemmas of this
+  project. Write `Acyclic.mono h hs`, not `hs.mono h`.
+- Do not make a git commit unless the user asks for it.
+
+## Layout
+
+- `Foundations/`: relations, acyclicity, linear extension, finite relations, chains, list orders.
+- `Model/`: operations, transactions, histories, abstract histories, streams.
+- `Isolation/`: axioms, levels, hierarchy, saturation, restriction, finite search.
+- `Database/`: stores, serial execution, database systems.
+- `Checker/`: offline and online checkers, conversions, reference checkers.
+- `Machine/`: cost models, online algorithms with costs, queries, space.
+- `Complexity/`: size parameters and bounds.
+- `Examples/`: anomaly histories, strictness of the hierarchy.
+- `Targets.lean`: open claims.

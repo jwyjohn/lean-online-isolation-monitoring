@@ -1,0 +1,5 @@
+# Lake build output and fetched dependencies
+/.lake/
+
+# macOS
+.DS_Store

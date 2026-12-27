@@ -1,0 +1,208 @@
+module
+
+public import IsolationMonitoring.Model.History
+public import IsolationMonitoring.Model.AbsHistory
+
+/-!
+# From concrete histories to abstract histories
+
+A black-box checker does not see which transaction wrote the value of a read. It finds the
+writer from the value. This file gives this resolution and the abstract history of a concrete
+history.
+
+## Main definitions
+
+* `History.writer? H k v`: the transaction whose last write of key `k` has the value `v`.
+* `History.toAbs H`: the abstract history of `H`. A read with no writer in `H` is not in the
+  abstract history. Thus the abstract history of a prefix is a sub-history
+  (`History.toAbs_mono`), and a verdict about a prefix stays valid when the history grows.
+* `History.Differentiated H`: two different transactions do not write the same value to the
+  same key. This is the usual assumption of black-box checking.
+* `History.ReadsResolved H`: each external read has a writer in `H`.
+* `History.IntConsistent H`: each transaction is internally consistent.
+* `History.WellFormed H`: `IntConsistent` and `ReadsResolved`.
+
+## Main statements
+
+* `History.writer?_eq_some_iff`: in a differentiated history, the writer of a value is the
+  transaction in the history that has this value as its last write.
+* `History.toAbs_mono`: if `H₁ ≤ H₂` and `H₂` is differentiated, then `H₁.toAbs ≤ H₂.toAbs`.
+-/
+
+@[expose] public section
+
+namespace IsolationMonitoring
+
+theorem List.filterMap_sublist_of_imp {α β : Type*} {f g : α → Option β}
+    (h : ∀ a b, f a = some b → g a = some b) (l : List α) :
+    (l.filterMap f).Sublist (l.filterMap g) := by
+  induction l with
+  | nil => exact List.Sublist.refl _
+  | cons a l ih =>
+    cases hf : f a with
+    | none =>
+      rw [List.filterMap_cons_none hf]
+      cases hg : g a with
+      | none => rw [List.filterMap_cons_none hg]; exact ih
+      | some b => rw [List.filterMap_cons_some hg]; exact ih.cons _
+    | some b =>
+      rw [List.filterMap_cons_some hf, List.filterMap_cons_some (h a b hf)]
+      exact ih.cons_cons _
+
+namespace History
+
+variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {H H₁ H₂ : History κ ν}
+  {t a b : TxnId} {k : κ} {v : ν}
+
+/-- The transaction whose last write of key `k` has the value `v`. -/
+def writer? (H : History κ ν) (k : κ) (v : ν) : Option TxnId :=
+  H.ids.find? fun t => (H.txn t).lastWrite k = some v
+
+/-- Replace the value of a read by its writer. -/
+def resolve (H : History κ ν) (kv : κ × ν) : Option (κ × TxnId) :=
+  (H.writer? kv.1 kv.2).map (Prod.mk kv.1)
+
+/-- The abstract history of a concrete history. -/
+def toAbs (H : History κ ν) : AbsHistory TxnId κ where
+  so := H.so
+  writeKeys t := (H.txn t).writeKeys
+  reads t := (H.txn t).extReads.filterMap H.resolve
+
+/-- Two different transactions do not write the same value to the same key. -/
+def Differentiated (H : History κ ν) : Prop :=
+  ∀ a ∈ H.ids, ∀ b ∈ H.ids, a ≠ b →
+    ∀ k ∈ (H.txn a).writeKeys, (H.txn a).lastWrite k ≠ (H.txn b).lastWrite k
+
+/-- Each external read has a writer in the history. -/
+def ReadsResolved (H : History κ ν) : Prop :=
+  ∀ t ∈ H.ids, ∀ kv ∈ (H.txn t).extReads, (H.writer? kv.1 kv.2).isSome
+
+/-- Each transaction is internally consistent. -/
+def IntConsistent (H : History κ ν) : Prop := ∀ t ∈ H.ids, (H.txn t).IntConsistent
+
+/-- Each transaction is internally consistent and each external read has a writer. -/
+def WellFormed (H : History κ ν) : Prop := H.IntConsistent ∧ H.ReadsResolved
+
+instance (H : History κ ν) : Decidable H.Differentiated :=
+  inferInstanceAs (Decidable (∀ a ∈ H.ids, ∀ b ∈ H.ids, a ≠ b → ∀ k ∈ _, _ ≠ _))
+
+instance (H : History κ ν) : Decidable H.ReadsResolved :=
+  inferInstanceAs (Decidable (∀ t ∈ H.ids, ∀ kv ∈ _, _))
+
+instance (H : History κ ν) : Decidable H.IntConsistent :=
+  inferInstanceAs (Decidable (∀ t ∈ H.ids, _))
+
+instance (H : History κ ν) : Decidable H.WellFormed :=
+  inferInstanceAs (Decidable (_ ∧ _))
+
+omit [DecidableEq ν] in
+theorem Differentiated.eq (hd : H.Differentiated) (ha : a ∈ H) (hb : b ∈ H)
+    (hav : (H.txn a).lastWrite k = some v) (hbv : (H.txn b).lastWrite k = some v) : a = b := by
+  by_contra hne
+  exact hd a (mem_ids.mpr ha) b (mem_ids.mpr hb) hne k (Txn.writes_of_lastWrite hav)
+    (hav.trans hbv.symm)
+
+theorem mem_of_writer? (h : H.writer? k v = some t) : t ∈ H :=
+  mem_ids.mp (List.mem_of_find?_eq_some h)
+
+theorem lastWrite_of_writer? (h : H.writer? k v = some t) : (H.txn t).lastWrite k = some v := by
+  simpa using List.find?_some h
+
+/-- In a differentiated history, the resolution finds the only transaction that fits. -/
+theorem writer?_eq_some_iff (hd : H.Differentiated) :
+    H.writer? k v = some t ↔ t ∈ H ∧ (H.txn t).lastWrite k = some v := by
+  refine ⟨fun h => ⟨mem_of_writer? h, lastWrite_of_writer? h⟩, fun ⟨ht, hv⟩ => ?_⟩
+  cases hw : H.writer? k v with
+  | none =>
+    have := List.find?_eq_none.mp hw t (mem_ids.mpr ht)
+    simp [hv] at this
+  | some t' =>
+    rw [hd.eq (mem_of_writer? hw) ht (lastWrite_of_writer? hw) hv]
+
+/-! ### The abstract history has its support in the identifiers of the history -/
+
+@[simp] theorem toAbs_so : H.toAbs.so = H.so := rfl
+
+@[simp] theorem toAbs_writeKeys (t : TxnId) : H.toAbs.writeKeys t = (H.txn t).writeKeys := rfl
+
+theorem toAbs_reads (t : TxnId) :
+    H.toAbs.reads t = (H.txn t).extReads.filterMap H.resolve := rfl
+
+theorem toAbs_writes_iff : H.toAbs.Writes t k ↔ (H.txn t).Writes k := Iff.rfl
+
+theorem toAbs_reads_of_notMem (h : t ∉ H) : H.toAbs.reads t = [] := by
+  simp [toAbs_reads, txn_of_notMem h]
+
+theorem toAbs_writeKeys_of_notMem (h : t ∉ H) : H.toAbs.writeKeys t = [] := by
+  simp [txn_of_notMem h]
+
+theorem mem_toAbs_reads {w : TxnId} :
+    (k, w) ∈ H.toAbs.reads t ↔ ∃ v, (k, v) ∈ (H.txn t).extReads ∧ H.writer? k v = some w := by
+  simp only [toAbs_reads, List.mem_filterMap, resolve, Option.map_eq_some_iff, Prod.mk.injEq,
+    Prod.exists]
+  constructor
+  · rintro ⟨k', v, hmem, w', hw, rfl, rfl⟩
+    exact ⟨v, hmem, hw⟩
+  · rintro ⟨v, hmem, hw⟩
+    exact ⟨k, v, hmem, w, hw, rfl, rfl⟩
+
+/-- The writer of a read in the abstract history is in the history. -/
+theorem writer_mem_of_mem_reads {w : TxnId} (h : (k, w) ∈ H.toAbs.reads t) : w ∈ H := by
+  obtain ⟨v, -, hw⟩ := mem_toAbs_reads.mp h
+  exact mem_of_writer? hw
+
+/-- A transaction with a read in the abstract history is in the history. -/
+theorem mem_of_mem_reads {x : κ × TxnId} (h : x ∈ H.toAbs.reads t) : t ∈ H := by
+  by_contra hn
+  rw [toAbs_reads_of_notMem hn] at h
+  exact absurd h List.not_mem_nil
+
+/-- A transaction that writes a key is in the history. -/
+theorem mem_of_toAbs_writes (h : H.toAbs.Writes t k) : t ∈ H := by
+  by_contra hn
+  have h' : k ∈ H.toAbs.writeKeys t := h
+  rw [toAbs_writeKeys_of_notMem hn] at h'
+  exact absurd h' List.not_mem_nil
+
+/-! ### Monotonicity -/
+
+/--
+The abstract history of a prefix is a sub-history. The larger history must be differentiated:
+then a later transaction cannot change the writer of an earlier read.
+-/
+theorem toAbs_mono (h : H₁ ≤ H₂) (hd : H₂.Differentiated) : H₁.toAbs ≤ H₂.toAbs := by
+  refine ⟨fun a b hab => so_of_le h hab, fun t => ?_, fun t => ?_⟩
+  · by_cases ht : t ∈ H₁
+    · simp [txn_of_le h ht]
+    · simp [txn_of_notMem ht]
+  · by_cases ht : t ∈ H₁
+    · rw [toAbs_reads, toAbs_reads, txn_of_le h ht]
+      refine List.filterMap_sublist_of_imp (fun kv x hx => ?_) _
+      simp only [resolve, Option.map_eq_some_iff] at hx ⊢
+      obtain ⟨w, hw, rfl⟩ := hx
+      refine ⟨w, (writer?_eq_some_iff hd).mpr ⟨mem_of_le h (mem_of_writer? hw), ?_⟩, rfl⟩
+      rw [txn_of_le h (mem_of_writer? hw)]
+      exact lastWrite_of_writer? hw
+    · rw [toAbs_reads_of_notMem ht]
+      exact List.nil_sublist _
+
+omit [DecidableEq ν] in
+/-- A prefix of a differentiated history is differentiated. -/
+theorem Differentiated.of_le (h : H₁ ≤ H₂) (hd : H₂.Differentiated) : H₁.Differentiated := by
+  intro a ha b hb hne k hk
+  rw [mem_ids] at ha hb
+  rw [← txn_of_le h ha, ← txn_of_le h hb]
+  refine hd a (mem_ids.mpr (mem_of_le h ha)) b (mem_ids.mpr (mem_of_le h hb)) hne k ?_
+  rw [txn_of_le h ha]
+  exact hk
+
+/-- A prefix of an internally consistent history is internally consistent. -/
+theorem IntConsistent.of_le (h : H₁ ≤ H₂) (hc : H₂.IntConsistent) : H₁.IntConsistent := by
+  intro t ht
+  rw [mem_ids] at ht
+  rw [← txn_of_le h ht]
+  exact hc t (mem_ids.mpr (mem_of_le h ht))
+
+end History
+
+end IsolationMonitoring

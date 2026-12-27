@@ -1,0 +1,122 @@
+module
+
+public import IsolationMonitoring.Model.Abstraction
+
+/-!
+# Streams
+
+An online checker gets the history in parts. This file gives the input model.
+
+## Main definitions
+
+* `Arrival κ ν`: one committed transaction of one session.
+* `History.add H a`: the history after the arrival `a`.
+* `History.ofTrace l`: the history after the arrivals `l`, from the empty history.
+* `Batch κ ν`: a list of arrivals that the checker gets together.
+* `Stream κ ν`: a list of batches. It is a finite prefix of an unlimited stream.
+* `Stream.SelfContained S`: after each batch, each external read has a writer. Thus a batch does
+  not contain a read whose writer comes in a later batch.
+
+## Main statements
+
+* `History.ofTrace_le_of_prefix`: the history of a prefix of a trace is a prefix of the history.
+* `History.session_ofTrace`: the session `s` of the history of a trace contains the arrivals of
+  session `s` in arrival order.
+-/
+
+@[expose] public section
+
+namespace IsolationMonitoring
+
+/-- One committed transaction of one session. -/
+structure Arrival (κ ν : Type) where
+  /-- The session of the transaction. -/
+  sid : ℕ
+  /-- The transaction. -/
+  txn : Txn κ ν
+deriving DecidableEq, Repr
+
+namespace History
+
+variable {κ ν : Type} {H : History κ ν}
+
+/-- The history after one arrival. -/
+def add (H : History κ ν) (a : Arrival κ ν) : History κ ν := H.push a.sid a.txn
+
+/-- The history after a list of arrivals, from the empty history. -/
+def ofTrace (l : List (Arrival κ ν)) : History κ ν := l.foldl add ∅
+
+@[simp] theorem ofTrace_nil : ofTrace ([] : List (Arrival κ ν)) = ∅ := rfl
+
+theorem ofTrace_append (l₁ l₂ : List (Arrival κ ν)) :
+    ofTrace (l₁ ++ l₂) = l₂.foldl add (ofTrace l₁) := List.foldl_append
+
+@[simp] theorem ofTrace_concat (l : List (Arrival κ ν)) (a : Arrival κ ν) :
+    ofTrace (l ++ [a]) = (ofTrace l).add a := by
+  simp [ofTrace_append]
+
+theorem le_add (H : History κ ν) (a : Arrival κ ν) : H ≤ H.add a := le_push H _ _
+
+theorem le_foldl_add (H : History κ ν) (l : List (Arrival κ ν)) : H ≤ l.foldl add H := by
+  induction l generalizing H with
+  | nil => exact le_refl H
+  | cons a l ih => exact le_trans (le_add H a) (ih _)
+
+/-- The history of a prefix of a trace is a prefix of the history of the trace. -/
+theorem ofTrace_le_of_prefix {l₁ l₂ : List (Arrival κ ν)} (h : l₁ <+: l₂) :
+    ofTrace l₁ ≤ ofTrace l₂ := by
+  obtain ⟨r, rfl⟩ := h
+  rw [ofTrace_append]
+  exact le_foldl_add _ _
+
+/-- The session `s` of the history of a trace: the arrivals of session `s` in arrival order. -/
+theorem session_ofTrace (l : List (Arrival κ ν)) (s : ℕ) :
+    (ofTrace l).session s = (l.filter fun a => a.sid = s).map Arrival.txn := by
+  induction l using List.reverseRecOn with
+  | nil => simp
+  | append_singleton l a ih =>
+    rw [ofTrace_concat, add, session_push, List.filter_append, List.map_append]
+    by_cases h : s = a.sid
+    · subst h
+      simp [ih]
+    · have h' : ¬ a.sid = s := fun e => h e.symm
+      simp [h, h', ih]
+
+end History
+
+/-- A list of arrivals that the checker gets together. -/
+abbrev Batch (κ ν : Type) := List (Arrival κ ν)
+
+/-- A list of batches: a finite prefix of an unlimited stream. -/
+abbrev Stream (κ ν : Type) := List (Batch κ ν)
+
+namespace Stream
+
+variable {κ ν : Type}
+
+/-- The arrivals of a stream, in arrival order. -/
+def trace (S : Stream κ ν) : List (Arrival κ ν) := S.flatten
+
+/-- The history of a stream. -/
+def history (S : Stream κ ν) : History κ ν := History.ofTrace S.trace
+
+/-- After each batch, each external read has a writer. -/
+def SelfContained [DecidableEq κ] [DecidableEq ν] (S : Stream κ ν) : Prop :=
+  ∀ S' : Stream κ ν, S' <+: S → S'.history.ReadsResolved
+
+theorem history_le_of_prefix {S₁ S₂ : Stream κ ν} (h : S₁ <+: S₂) : S₁.history ≤ S₂.history := by
+  obtain ⟨r, rfl⟩ := h
+  refine History.ofTrace_le_of_prefix ?_
+  simp [trace]
+
+theorem SelfContained.of_prefix [DecidableEq κ] [DecidableEq ν] {S₁ S₂ : Stream κ ν}
+    (h : S₁ <+: S₂) (hs : S₂.SelfContained) : S₁.SelfContained :=
+  fun S' hS' => hs S' (hS'.trans h)
+
+theorem SelfContained.readsResolved [DecidableEq κ] [DecidableEq ν] {S : Stream κ ν}
+    (hs : S.SelfContained) : S.history.ReadsResolved :=
+  hs S (List.prefix_refl S)
+
+end Stream
+
+end IsolationMonitoring

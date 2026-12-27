@@ -1,0 +1,139 @@
+module
+
+public import IsolationMonitoring.Model.Op
+public import Mathlib.Logic.Function.Basic
+
+/-!
+# Transactions
+
+A transaction is a list of operations. The list order is the program order. Version 1 of the
+framework contains committed transactions only.
+
+## Main definitions
+
+* `Txn κ ν`: a transaction.
+* `Txn.writeKeys`, `Txn.Writes`: the keys that the transaction writes.
+* `Txn.lastWrite t k`: the value of the last write of key `k`. Other transactions can read only
+  this value.
+* `Txn.extReads t`: the external reads, in program order. A read is external if the transaction
+  did not write the key before the read. An external read gets its value from a different
+  transaction.
+* `Txn.IntConsistent t`: internal consistency. A read of a key after a write of that key in the
+  same transaction returns the value of the latest such write.
+
+## Implementation
+
+The three functions `bufAux`, `extReadsAux`, and `intConsAux` go through the operations with a
+write buffer `w : κ → Option ν`. The buffer contains the latest value that the transaction wrote
+to each key. The database model (`Database/Store.lean`) uses the same recursion. Thus the
+connection between the two is a direct induction.
+-/
+
+@[expose] public section
+
+namespace IsolationMonitoring
+
+/-- A transaction: a list of operations in program order. -/
+structure Txn (κ ν : Type) where
+  /-- The operations in program order. -/
+  ops : List (Op κ ν)
+deriving DecidableEq, Repr
+
+/-- The key of a write. -/
+def Op.writeKey? {κ ν : Type} : Op κ ν → Option κ
+  | .write k _ => some k
+  | .read .. => none
+
+namespace Txn
+
+variable {κ ν : Type}
+
+/-- The transaction with no operation. -/
+def nil : Txn κ ν := ⟨[]⟩
+
+instance : Inhabited (Txn κ ν) := ⟨nil⟩
+
+/-- The number of operations. -/
+def size (t : Txn κ ν) : ℕ := t.ops.length
+
+/-- The keys of the writes, in program order. A key can occur more than one time. -/
+def writeKeys (t : Txn κ ν) : List κ := t.ops.filterMap Op.writeKey?
+
+/-- `t.Writes k`: the transaction has a write of key `k`. -/
+abbrev Writes (t : Txn κ ν) (k : κ) : Prop := k ∈ t.writeKeys
+
+@[simp] theorem writeKeys_nil : (nil : Txn κ ν).writeKeys = [] := rfl
+
+variable [DecidableEq κ]
+
+/-- The write buffer after the operations `ops`, if the buffer was `w` before. -/
+def bufAux (w : κ → Option ν) : List (Op κ ν) → κ → Option ν
+  | [] => w
+  | .read .. :: os => bufAux w os
+  | .write k v :: os => bufAux (Function.update w k (some v)) os
+
+/-- The value of the last write of key `k`, if the transaction writes `k`. -/
+def lastWrite (t : Txn κ ν) (k : κ) : Option ν := bufAux (fun _ => none) t.ops k
+
+/-- The external reads of `ops`, if the write buffer was `w` before. -/
+def extReadsAux (w : κ → Option ν) : List (Op κ ν) → List (κ × ν)
+  | [] => []
+  | .read k v :: os =>
+    if (w k).isSome then extReadsAux w os else (k, v) :: extReadsAux w os
+  | .write k v :: os => extReadsAux (Function.update w k (some v)) os
+
+/--
+The external reads in program order: the reads of a key before the first write of that key in
+the transaction.
+-/
+def extReads (t : Txn κ ν) : List (κ × ν) := extReadsAux (fun _ => none) t.ops
+
+/-- The check of internal consistency of `ops`, if the write buffer was `w` before. -/
+def intConsAux [DecidableEq ν] (w : κ → Option ν) : List (Op κ ν) → Bool
+  | [] => true
+  | .read k v :: os =>
+    (match w k with
+      | some v' => decide (v = v')
+      | none => true) && intConsAux w os
+  | .write k v :: os => intConsAux (Function.update w k (some v)) os
+
+/--
+Internal consistency: a read of a key after a write of that key in the same transaction returns
+the value of the latest such write.
+-/
+def IntConsistent [DecidableEq ν] (t : Txn κ ν) : Prop :=
+  intConsAux (fun _ => none) t.ops = true
+
+instance [DecidableEq ν] (t : Txn κ ν) : Decidable t.IntConsistent :=
+  inferInstanceAs (Decidable (_ = true))
+
+@[simp] theorem lastWrite_nil (k : κ) : (nil : Txn κ ν).lastWrite k = none := rfl
+@[simp] theorem extReads_nil : (nil : Txn κ ν).extReads = [] := rfl
+@[simp] theorem intConsistent_nil [DecidableEq ν] : (nil : Txn κ ν).IntConsistent := rfl
+
+theorem bufAux_isSome (w : κ → Option ν) (ops : List (Op κ ν)) (k : κ) :
+    (bufAux w ops k).isSome ↔ (w k).isSome ∨ k ∈ ops.filterMap Op.writeKey? := by
+  induction ops generalizing w with
+  | nil => simp [bufAux]
+  | cons o os ih =>
+    cases o with
+    | read k' v => simp [bufAux, ih, Op.writeKey?]
+    | write k' v =>
+      simp only [bufAux, ih, List.filterMap_cons, Op.writeKey?, List.mem_cons,
+        Function.update_apply]
+      by_cases h : k = k' <;> simp [h]
+
+/-- A transaction has a last write of key `k` if and only if it writes `k`. -/
+theorem lastWrite_isSome {t : Txn κ ν} {k : κ} : (t.lastWrite k).isSome ↔ t.Writes k := by
+  simp [lastWrite, bufAux_isSome, Writes, writeKeys]
+
+theorem lastWrite_eq_none {t : Txn κ ν} {k : κ} : t.lastWrite k = none ↔ ¬ t.Writes k := by
+  rw [← lastWrite_isSome, Option.not_isSome_iff_eq_none]
+
+theorem writes_of_lastWrite {t : Txn κ ν} {k : κ} {v : ν} (h : t.lastWrite k = some v) :
+    t.Writes k :=
+  lastWrite_isSome.mp (by simp [h])
+
+end Txn
+
+end IsolationMonitoring
