@@ -5,6 +5,7 @@ public import IsolationMonitoring.Foundations.LinearExtension
 public import IsolationMonitoring.Foundations.FinRel
 public import IsolationMonitoring.Foundations.Chain
 public import IsolationMonitoring.Foundations.ListOrder
+public import IsolationMonitoring.Foundations.RestrictedClosure
 public import IsolationMonitoring.Model.Op
 public import IsolationMonitoring.Model.Txn
 public import IsolationMonitoring.Model.History
@@ -33,4 +34,13 @@ public import IsolationMonitoring.Machine.Query
 public import IsolationMonitoring.Machine.Space
 public import IsolationMonitoring.Complexity.Params
 public import IsolationMonitoring.Complexity.Bound
+public import IsolationMonitoring.Monitoring.WriterFirst
+public import IsolationMonitoring.Monitoring.Staleness.Basic
+public import IsolationMonitoring.Monitoring.Staleness.Checker
+public import IsolationMonitoring.Monitoring.Staleness.Arrival
+public import IsolationMonitoring.Monitoring.Staleness.Invariant
+public import IsolationMonitoring.Monitoring.Staleness.Step
+public import IsolationMonitoring.Monitoring.Staleness.Correct
+public import IsolationMonitoring.Monitoring.Staleness.Size
+public import IsolationMonitoring.Monitoring.Staleness.Serial
 public import IsolationMonitoring.Targets
