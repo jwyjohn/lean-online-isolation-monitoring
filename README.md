@@ -143,3 +143,7 @@ what a proof of a claim gives.
   A concrete machine is not part of version 1.
 - These subjects are not part of version 1: the AWDIT algorithm, the online algorithm with
   vector clocks, Tree Clocks, CSST, the polygraph characterization of SER, garbage collection.
+
+## License
+
+The license is the MIT License. See the file `LICENSE`.

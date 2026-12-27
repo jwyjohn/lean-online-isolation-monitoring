@@ -15,6 +15,7 @@ time and space complexity. Later tasks use the framework to state and prove spec
 - Write all files in English, in ASD-STE100 style: short sentences, active voice, one word for
   one meaning.
 - Put the documentation in Lean docstrings. Only `README.md` and `CLAUDE.md` are Markdown files.
+- The license is the MIT License. The file `LICENSE` contains the text.
 
 ## Commands
 

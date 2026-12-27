@@ -13,6 +13,7 @@ Mathlib and CSLib are at the same release tag as the Lean toolchain
 
 package «isolation-monitoring» where
   version := v!"0.1.0"
+  license := "MIT"
   leanOptions := #[
     ⟨`pp.unicode.fun, true⟩,
     ⟨`autoImplicit, false⟩,
