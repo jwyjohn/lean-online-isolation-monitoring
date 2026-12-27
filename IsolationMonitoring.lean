@@ -34,3 +34,13 @@ public import IsolationMonitoring.Machine.Space
 public import IsolationMonitoring.Complexity.Params
 public import IsolationMonitoring.Complexity.Bound
 public import IsolationMonitoring.Targets
+public import IsolationMonitoring.Monitoring.WriterFirst
+public import IsolationMonitoring.Monitoring.Trace
+public import IsolationMonitoring.Monitoring.Bits
+public import IsolationMonitoring.Monitoring.Pending.Trace
+public import IsolationMonitoring.Monitoring.Pending.Verdict
+public import IsolationMonitoring.Monitoring.Pending.Embedding
+public import IsolationMonitoring.Monitoring.Pending.Completion
+public import IsolationMonitoring.Monitoring.Pending.Clean
+public import IsolationMonitoring.Monitoring.Pending.Examples
+public import IsolationMonitoring.Monitoring.Pending.Lateness
