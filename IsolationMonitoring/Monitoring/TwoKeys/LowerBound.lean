@@ -29,8 +29,9 @@ The family:
 
 * `TwoKeys.distinguishable_of_first_ne`: two inputs `writers b N` and `writers b' N` are
   distinguishable if the bits have a first difference at a position from 1 to `N`.
-* `TwoKeys.distinguishable_of_one_bit`, `TwoKeys.distinguishable_update`: a change of one bit gives
-  a distinguishable input. Thus each writer `W_1, .., W_N` is necessary.
+* `TwoKeys.distinguishable_of_one_bit`, `TwoKeys.distinguishable_update`: a change of one bit at a
+  position from 1 to `N` gives a distinguishable input. Thus each writer `W_1, .., W_N` is
+  necessary.
 * `TwoKeys.distinguishable_family`: the members of the family are distinguishable in pairs.
 * `TwoKeys.exists_family`: the family and its properties in one statement.
 
@@ -44,11 +45,14 @@ The space lower bound:
 
 The results for a correct online checker:
 
-* `TwoKeys.le_bits_family`: the checker needs `N` bits for its states on the family.
+* `TwoKeys.le_bits_family`: let a checker be correct on a set that contains the small inputs. Then
+  it needs `N` bits for its states on the family.
 * `TwoKeys.usesBits_family`: each checker keeps its states on the family in `N` bits. Thus the
   bound `N` is exact.
-* `TwoKeys.not_finite_small`, `TwoKeys.not_finite_clean`: the checker has infinitely many states.
-* `TwoKeys.run_writers_ne`: a change of one bit gives a different state.
+* `TwoKeys.not_finite_small`, `TwoKeys.not_finite_clean`: a checker that is correct on the small
+  inputs or on the clean inputs has infinitely many states.
+* `TwoKeys.run_writers_ne`: let a checker be correct on the clean inputs. Then a change of one bit
+  at a position from 1 to `N` gives a different state.
 -/
 
 @[expose] public section
@@ -157,8 +161,8 @@ theorem spaceLowerBound_writerFirst (I : Level) :
     Targets.SpaceLowerBound I Admissible.writerFirst :=
   (spaceLowerBound_small I).mono fun _ h => h.1
 
-/-- The space lower bound holds for each level on the inputs with resolved reads in each
-prefix. -/
+/-- The space lower bound holds for each level on the inputs that satisfy
+`Admissible.prefixResolved`. -/
 theorem spaceLowerBound_prefixResolved (I : Level) :
     Targets.SpaceLowerBound I Admissible.prefixResolved :=
   (spaceLowerBound_writerFirst I).mono fun _ h => h.prefixResolved

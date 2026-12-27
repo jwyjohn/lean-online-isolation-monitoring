@@ -27,15 +27,16 @@ Bit bounds that hold:
 
 Lower bounds:
 
-* `OnlineChecker.Monitors.card_le_two_pow_of_distinguishable`: a finite family of inputs that are
-  distinguishable in pairs has at most `2 ^ b` members.
+* `OnlineChecker.Monitors.card_le_two_pow_of_distinguishable`: let a checker be correct on the set
+  `A`, and let it keep its states on the set `P` in `b` bits. A finite family in `P` has at most
+  `2 ^ b` members if its members are distinguishable in pairs for `A`.
 
 Finite sets of inputs:
 
 * `finite_setOf_list_of_forall_mem`: the lists with a bounded length and with elements from a
   finite set are a finite set.
-* `OnlineChecker.exists_finite_monitors`: for a finite set of inputs that contains each prefix of
-  its members, a correct checker with a finite number of states exists.
+* `OnlineChecker.exists_finite_monitors`: let a finite set of inputs contain each prefix of its
+  members. Then a checker with a finite number of states is correct on this set.
 
 Bits of natural numbers:
 
@@ -112,8 +113,9 @@ theorem exists_usesBits_of_finite (C : OnlineChecker κ ν) (hP : {l | P l}.Fini
 variable [DecidableEq κ] [DecidableEq ν] {I : Level} {A : List (Arrival κ ν) → Prop}
 
 /--
-Let a finite family of inputs in `P` be distinguishable in pairs. If a correct checker keeps its
-states on `P` in `b` bits, then the family has at most `2 ^ b` members.
+Let a checker be correct for the level `I` on the set `A`. Let the members of a finite family of
+inputs be in the set `P`. Let them be distinguishable in pairs for `I` and `A`. If the checker
+keeps its states on `P` in `b` bits, then the family has at most `2 ^ b` members.
 -/
 theorem Monitors.card_le_two_pow_of_distinguishable {ι : Type*} [Fintype ι] (h : C.Monitors I A)
     (u : ι → List (Arrival κ ν)) (hP : ∀ i, P (u i))
@@ -127,9 +129,9 @@ theorem Monitors.card_le_two_pow_of_distinguishable {ι : Type*} [Fintype ι] (h
   simpa using Fintype.card_le_of_injective _ hinj
 
 /--
-Let the set of inputs `P` be finite, and let `P` contain each prefix of its members. Then a
-checker with a finite number of states is correct on `P`. The checker keeps the input while the
-input is in `P`.
+Let the set of inputs `P` be finite, and let `P` contain each prefix of its members. Then, for each
+level, a checker with a finite number of states is correct on `P`. The checker keeps the input
+while the input is in `P`.
 -/
 theorem exists_finite_monitors (I : Level) (hpre : ∀ l₁ l₂, l₁ <+: l₂ → P l₂ → P l₁)
     (hP : {l | P l}.Finite) : ∃ C : OnlineChecker κ ν, Finite C.State ∧ C.Monitors I P := by

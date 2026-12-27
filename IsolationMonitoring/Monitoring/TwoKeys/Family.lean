@@ -17,8 +17,8 @@ Session 0 has the writers `W_0, .., W_N`. The writer `W_i` writes the value `i` 
 writer `W_0` also writes the value `0` to key 1. For `i ≥ 1`, the writer `W_i` also writes the
 value `i` to key 1 if and only if the bit `b i` is `true`.
 
-The continuation is one reader in session 1. It reads the value `p + 1` of key 0. Then it reads
-the last value of key 1 before `W_{p+1}`. There are two cases:
+For each `p < N`, one reader in session 1 is a continuation. It reads the value `p + 1` of key 0.
+Then it reads the last value of key 1 before `W_{p+1}`. There are two cases:
 
 * `W_{p+1}` writes key 1. The reader reads from `W_{p+1}`, and then it reads an old value. This
   violates each level.
@@ -27,8 +27,8 @@ the last value of key 1 before `W_{p+1}`. There are two cases:
 
 ## Main definitions
 
-* `TwoKeys.Small`: the writer-first inputs with at most the keys 0 and 1, at most the sessions 0
-  and 1, and at most two operations in each transaction.
+* `TwoKeys.Small`: the writer-first inputs in which each key and each session is 0 or 1. Each
+  transaction has at most two operations.
 * `TwoKeys.Bounded N`: the inputs with at most `N + 2` transactions and with values at most `N`.
 * `TwoKeys.writer b i`: the transaction `W_i` for the bits `b`.
 * `TwoKeys.writers b N`: the arrivals `W_0, .., W_N`.
@@ -37,11 +37,11 @@ the last value of key 1 before `W_{p+1}`. There are two cases:
 
 ## Main statements
 
-* `TwoKeys.small_writers_reader`, `TwoKeys.bounded_writers_reader`: the input with the reader is
-  small and bounded.
+* `TwoKeys.small_writers_reader`, `TwoKeys.bounded_writers_reader`: for `p < N`, the input with the
+  reader is small and bounded.
 * `TwoKeys.ops_writers_le`: the input `writers b N` has at most `2 * (N + 1)` operations.
-* `TwoKeys.sat_writers_reader_iff`: with the reader, the history satisfies a level if and only if
-  the bit of `W_{p+1}` is `false`.
+* `TwoKeys.sat_writers_reader_iff`: for `p < N`, the history with the reader satisfies a level if
+  and only if the bit of `W_{p+1}` is `false`.
 -/
 
 @[expose] public section
@@ -51,8 +51,8 @@ namespace IsolationMonitoring.TwoKeys
 open History
 
 /--
-The small inputs. Each writer arrives before its readers. Each session is 0 or 1, and each key is
-0 or 1. Each transaction has at most two operations. The empty input is small.
+The small inputs. A small input satisfies `Admissible.writerFirst`. Each session is 0 or 1, and
+each key is 0 or 1. Each transaction has at most two operations. The empty input is small.
 -/
 def Small (l : List (Arrival ℕ ℕ)) : Prop :=
   Admissible.writerFirst l ∧
@@ -178,7 +178,8 @@ theorem writers_congr (h : ∀ k, 1 ≤ k → k ≤ N → b k = b' k) : writers 
   · simp [writer]
   · rw [writer_congr (h i hpos (Nat.lt_succ_iff.mp (List.mem_range.mp hi)))]
 
-/-- The writer `W_i` arrives before the writer `W_j` if `i < j`. -/
+/-- In the input `writers b N`, the writer `W_i` arrives before the writer `W_j` if `i < j` and
+`j ≤ N`. -/
 theorem pair_sublist_writers (hij : i < j) (hj : j ≤ N) :
     [(⟨0, writer b i⟩ : Arrival ℕ ℕ), ⟨0, writer b j⟩].Sublist (writers b N) := by
   obtain ⟨n, rfl⟩ : ∃ n, j = n + 1 := ⟨j - 1, by omega⟩
@@ -228,7 +229,7 @@ theorem applyAll_writers_one (b : ℕ → Bool) (n : ℕ) :
 theorem writerFirst_writers (b : ℕ → Bool) (N : ℕ) : Admissible.writerFirst (writers b N) :=
   Admissible.writerFirst_of_extReads_eq_nil (writers_differentiated b N) (writers_noReads b N)
 
-/-- The writers and the reader are a writer-first input. -/
+/-- For `p < N`, the writers and the reader are a writer-first input. -/
 theorem writerFirst_writers_reader (h : p < N) :
     Admissible.writerFirst (writers b N ++ [reader (p + 1) (lastY b p)]) := by
   refine Admissible.writerFirst_concat_iff.mpr ⟨writerFirst_writers b N, ?_, rfl, ?_⟩
@@ -243,7 +244,7 @@ theorem writerFirst_writers_reader (h : p < N) :
     · exact ⟨_, mem_writers.mpr ⟨lastY b p, by omega, rfl⟩,
         writer_lastWrite_one_of (lastY_writes b p)⟩
 
-/-- The writers and the reader are a small input. -/
+/-- For `p < N`, the writers and the reader are a small input. -/
 theorem small_writers_reader (h : p < N) :
     Small (writers b N ++ [reader (p + 1) (lastY b p)]) := by
   refine ⟨writerFirst_writers_reader h, fun a ha => ?_⟩
@@ -253,7 +254,8 @@ theorem small_writers_reader (h : p < N) :
   · rw [List.mem_singleton.mp ha]
     exact ⟨Nat.one_lt_two, Nat.le_refl 2, by simp [reader]⟩
 
-/-- The writers and the reader are at most `N + 2` transactions with values at most `N`. -/
+/-- For `p < N`, the writers and the reader are at most `N + 2` transactions with values at most
+`N`. -/
 theorem bounded_writers_reader (h : p < N) :
     Bounded N (writers b N ++ [reader (p + 1) (lastY b p)]) := by
   refine ⟨by simp [length_writers], fun a ha o ho => ?_⟩
@@ -305,7 +307,8 @@ theorem ops_writers_le (b : ℕ → Bool) (N : ℕ) :
 
 /-! ### The verdicts -/
 
-/-- If `W_{p+1}` writes key 1, the history with the reader violates each level. -/
+/-- Let `p < N`. If the bit of `W_{p+1}` is `true`, then `W_{p+1}` writes key 1, and the history
+with the reader violates each level. -/
 theorem not_sat_of_bit (I : Level) (h : p < N) (hb : b (p + 1) = true) :
     ¬ ofTrace (writers b N ++ [reader (p + 1) (lastY b p)]) ⊨ I := by
   have hle := lastY_le b p
@@ -318,8 +321,9 @@ theorem not_sat_of_bit (I : Level) (h : p < N) (hb : b (p + 1) = true) :
     (Txn.writes_of_lastWrite (writer_lastWrite_one_of (Or.inr hb))) I
 
 /--
-If `W_{p+1}` does not write key 1, the history with the reader satisfies each level. The serial
-order is `W_0, .., W_{p+1}`, the reader, `W_{p+2}, .., W_N`.
+Let `p < N`. If the bit of `W_{p+1}` is `false`, then `W_{p+1}` does not write key 1, and the
+history with the reader satisfies each level. The serial order is `W_0, .., W_{p+1}`, the reader,
+`W_{p+2}, .., W_N`.
 -/
 theorem sat_of_not_bit (I : Level) (h : p < N) (hb : b (p + 1) = false) :
     ofTrace (writers b N ++ [reader (p + 1) (lastY b p)]) ⊨ I := by
@@ -342,8 +346,8 @@ theorem sat_of_not_bit (I : Level) (h : p < N) (hb : b (p + 1) = false) :
     simp [lastY_succ, hb]
 
 /--
-**The verdict of the reader.** For each level, the history with the reader satisfies the level if
-and only if the bit of `W_{p+1}` is `false`.
+**The verdict of the reader.** Let `p < N`. For each level, the history with the reader satisfies
+the level if and only if the bit of `W_{p+1}` is `false`.
 -/
 theorem sat_writers_reader_iff (I : Level) (h : p < N) :
     ofTrace (writers b N ++ [reader (p + 1) (lastY b p)]) ⊨ I ↔ b (p + 1) = false := by

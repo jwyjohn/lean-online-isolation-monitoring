@@ -119,8 +119,8 @@ All names are in the namespace `IsolationMonitoring`.
 An open claim is a definition of type `Prop` in `IsolationMonitoring/Targets.lean` that has no
 proof. When a task proves a claim, the definition stays in the file.
 
-The two claims in the file are now proved. The module
-`IsolationMonitoring/Monitoring/TwoKeys/LowerBound.lean` contains the proofs.
+The module `IsolationMonitoring/Monitoring/TwoKeys/LowerBound.lean` proves the two claims in the
+file.
 
 | Claim | Lean name | Proof |
 |---|---|---|
@@ -134,11 +134,18 @@ For each `N`, the proofs use a family of `2 ^ N` inputs, `TwoKeys.family N`. Eac
 `2 * (N + 1)` operations, at most two keys, at most two sessions, and at most two operations in
 each transaction. Each writer arrives before its readers.
 
-- `TwoKeys.le_bits_family` gives the bound in bits. A correct online checker needs `N` bits for its
-  states on the family. By `TwoKeys.usesBits_family`, `N` bits are also sufficient.
-- `TwoKeys.not_finite_clean` shows that no correct online checker has a finite number of states.
-- `TwoKeys.not_usesBits_ops_le` shows that a bit bound needs a bound on the values. A bound on the
-  number of operations is not sufficient.
+The definition `TwoKeys.Small` gives the small inputs. They are the writer-first inputs in which
+each key and each session is 0 or 1. Each transaction has at most two operations.
+
+- `TwoKeys.le_bits_family` gives the bound in bits. Let an online checker be correct on a set that
+  contains the small inputs. Then the checker needs `N` bits for its states on the family.
+- `TwoKeys.usesBits_family` shows that `N` bits are sufficient for the states of each online checker
+  on the family.
+- `TwoKeys.not_finite_clean` shows that no online checker with a finite number of states is correct
+  on the clean inputs (`Targets.Clean`).
+- `TwoKeys.not_usesBits_ops_le` is about all inputs with at most `m` operations, for `m ≥ 2`. Let an
+  online checker be correct on a set that contains the small inputs. Then no number of bits is
+  sufficient for its states on all inputs with at most `m` operations.
 
 ## How to add a proof task
 

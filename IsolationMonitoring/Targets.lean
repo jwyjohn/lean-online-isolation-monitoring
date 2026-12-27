@@ -30,9 +30,9 @@ most two operations in each transaction.
 
 * `Targets.Clean`: the inputs with a differentiated, self-contained, and internally consistent
   history.
-* `Targets.SpaceLowerBound I A`: a constant `c` exists such that, for each `N`, `2 ^ N` inputs
-  with at most `c * (N + 1)` operations are distinguishable in pairs for the level `I` and the
-  admissible inputs `A`.
+* `Targets.SpaceLowerBound I A`: the space lower bound for the level `I` on the admissible inputs
+  `A`. For each `N`, `2 ^ N` inputs are distinguishable in pairs for `I` and `A`. Each of these
+  inputs has at most `c * (N + 1)` operations. The constant `c` is the same for each `N`.
 * `Targets.spaceLowerBound_weak`: **proved claim.** The space lower bound holds for the levels
   RC, RA, and CC on clean inputs. The proof is `TwoKeys.spaceLowerBound_weak_holds`.
 * `Targets.spaceLowerBound_strong`: **proved claim.** The space lower bound holds for the levels
@@ -43,9 +43,10 @@ most two operations in each transaction.
 * `Targets.SpaceLowerBound.mono`: a lower bound for a set of inputs is a lower bound for each
   larger set of inputs.
 * `Targets.SpaceLowerBound.le_bits`: for each `N`, the claim gives a family of `2 ^ N` inputs. Each
-  correct online checker needs `N` bits for its states on the family.
-* `Targets.SpaceLowerBound.not_finite`: the claim shows that no correct online checker has a
-  finite number of states.
+  online checker that is correct on the admissible inputs needs `N` bits for its states on the
+  family.
+* `Targets.SpaceLowerBound.not_finite`: the claim shows that no online checker with a finite number
+  of states is correct on the admissible inputs.
 -/
 
 @[expose] public section
@@ -62,9 +63,9 @@ def Clean (l : List (Arrival ℕ ℕ)) : Prop :=
   Admissible.selfContained l ∧ (ofTrace l).IntConsistent
 
 /--
-The space lower bound for the level `I` on the admissible inputs `A`: a constant `c` exists such
-that, for each `N`, `2 ^ N` inputs with at most `c * (N + 1)` operations are distinguishable in
-pairs.
+The space lower bound for the level `I` on the admissible inputs `A`. For each `N`, `2 ^ N` inputs
+are distinguishable in pairs for `I` and `A`. Each of these inputs has at most `c * (N + 1)`
+operations. The constant `c` is the same for each `N`.
 -/
 def SpaceLowerBound (I : Level) (A : List (Arrival ℕ ℕ) → Prop) : Prop :=
   ∃ c : ℕ, ∀ N : ℕ, ∃ u : Fin (2 ^ N) → List (Arrival ℕ ℕ),
@@ -107,8 +108,8 @@ theorem SpaceLowerBound.differentiated (h : SpaceLowerBound I Clean) :
 
 /--
 The claim gives a lower bound in bits. For each `N`, a family of `2 ^ N` inputs with at most
-`c * (N + 1)` operations exists. The family is the same for each checker. If a correct online
-checker keeps its states on the family in `b` bits, then `N ≤ b`.
+`c * (N + 1)` operations exists. The family is the same for each checker. Let an online checker be
+correct for `I` on `A`. If it keeps its states on the family in `b` bits, then `N ≤ b`.
 -/
 theorem SpaceLowerBound.le_bits (h : SpaceLowerBound I A) :
     ∃ c : ℕ, ∀ N : ℕ, ∃ u : Fin (2 ^ N) → List (Arrival ℕ ℕ),
@@ -120,7 +121,8 @@ theorem SpaceLowerBound.le_bits (h : SpaceLowerBound I A) :
   obtain ⟨u, hsize, hu⟩ := hc N
   exact ⟨u, hsize, fun C hC b hb => hC.le_bits_of_distinguishable u (fun i => ⟨i, rfl⟩) hu hb⟩
 
-/-- The claim shows that no correct online checker has a finite number of states. -/
+/-- The claim shows that no online checker with a finite number of states is correct for `I` on
+`A`. -/
 theorem SpaceLowerBound.not_finite (h : SpaceLowerBound I A) (C : OnlineChecker ℕ ℕ)
     (hC : C.Monitors I A) : ¬ Finite C.State := by
   intro hfin

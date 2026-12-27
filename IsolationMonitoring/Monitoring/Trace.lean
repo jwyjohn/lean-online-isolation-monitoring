@@ -38,18 +38,20 @@ The writer of a value:
 
 * `History.writer?_ofTrace_split`: in a differentiated history, the writer of a value is the
   arrival whose last write has this value.
-* `History.writer?_ofTrace_concat`: the writer of a value after one more arrival.
-* `History.writer?_of_le`: the writer of a value in a prefix is its writer in the full history.
+* `History.writer?_ofTrace_concat`: the writer of a value after one more arrival, if the new history
+  is differentiated.
+* `History.writer?_of_le`: if the full history is differentiated, the writer of a value in a prefix
+  is its writer in the full history.
 
 Verdicts:
 
 * `AbsHistory.Sat.acyclic_rel`: if a history satisfies a level, then `so ∪ wr` is acyclic.
 * `History.Sat.lastWrite_ne_of_mem_extReads`: if a differentiated history satisfies a level, no
-  transaction reads its own last write.
+  transaction has an external read of its own last write.
 * `AbsHistory.not_sat_of_rc_cycle`, `History.not_sat_of_rc_cycle`: a sufficient condition for a
-  violation of all levels.
+  violation of all levels. The second theorem needs a differentiated history.
 * `History.not_sat_ofTrace_of_stale_read`: the same condition for two arrivals of one session and
-  a reader.
+  the external reads of a reader.
 * `execAll_append`, `execAll_of_extReads_eq_nil`: the serial execution of two lists, and of
   internally consistent transactions with no external read.
 * `History.sat_ser_of_exec`: a sufficient condition for Serializability. A serial database can run
@@ -66,10 +68,11 @@ Assumptions about the input:
   after one more arrival.
 * `Admissible.prefixResolved.of_prefix`, `Admissible.writerFirst.of_prefix`: each prefix of an
   input satisfies the same assumption.
-* `Admissible.prefixResolved.clean`, `Admissible.writerFirst.clean`: each of the two assumptions
-  gives a clean input.
-* `Admissible.writerFirst_iff_prefixResolved_and`: the difference between the two assumptions. A
-  writer-first input has no arrival that reads its own last write.
+* `Admissible.prefixResolved.clean`, `Admissible.writerFirst.clean`: an input of natural numbers
+  that satisfies one of the two assumptions is clean.
+* `Admissible.writerFirst.prefixResolved`: a writer-first input satisfies `prefixResolved`.
+* `Admissible.writerFirst_iff_prefixResolved_and`: the difference between the two assumptions. In a
+  writer-first input, no arrival has an external read of its own last write.
 * `Admissible.prefixResolved.writerFirst_of_sat`: the two assumptions agree on the inputs whose
   history satisfies a level.
 * `Admissible.prefixResolved_selfRead`, `Admissible.not_writerFirst_selfRead`: an input that
@@ -370,8 +373,8 @@ theorem writer?_ofTrace_concat (hd : (ofTrace (l ++ [a])).Differentiated) (k : �
 
 /-! ### Violations -/
 
-/-- If a differentiated history satisfies a level, then no transaction reads its own last
-write. -/
+/-- If a differentiated history satisfies a level, then no transaction has an external read of its
+own last write. -/
 theorem Sat.lastWrite_ne_of_mem_extReads {I : Level} (hs : H ⊨ I) (hd : H.Differentiated)
     (ht : t ∈ H) (hr : (k, v) ∈ (H.txn t).extReads) : (H.txn t).lastWrite k ≠ some v := by
   intro hw
@@ -380,9 +383,9 @@ theorem Sat.lastWrite_ne_of_mem_extReads {I : Level} (hs : H ⊨ I) (hd : H.Diff
   exact Acyclic.irrefl' (AbsHistory.Sat.acyclic_rel hs) t (Or.inr (AbsHistory.wrK.wr hmem))
 
 /--
-Let the history be differentiated. Let `t₃` read a last write of `t₂` and later read the last write
-of key `k` of `t₁`. Let `t₂` write `k`. If `so ∪ wr` has a path from `t₁` to `t₂`, then the history
-violates each level.
+Let the history be differentiated. In its external reads, let `t₃` read a last write of `t₂` and
+later read the last write of key `k` of `t₁`. Let `t₂` write `k`. If `so ∪ wr` has a path from `t₁`
+to `t₂`, then the history violates each level.
 -/
 theorem not_sat_of_rc_cycle (hd : H.Differentiated)
     (hreads : [(k', v'), (k, v)].Sublist (H.txn t₃).extReads) (h₁ : t₁ ∈ H)
@@ -400,8 +403,8 @@ theorem not_sat_of_rc_cycle (hd : H.Differentiated)
 
 /--
 **A stale read.** Let the history be differentiated. Let `a` arrive before `b` in the same session.
-Let the arrival `r` read a last write of `b` and later read the last write of key `k` of `a`. If
-`b` also writes `k`, then the history violates each level.
+In its external reads, let the arrival `r` read a last write of `b` and later read the last write of
+key `k` of `a`. If `b` also writes `k`, then the history violates each level.
 -/
 theorem not_sat_ofTrace_of_stale_read (hd : (ofTrace l).Differentiated)
     (hab : [a, b].Sublist l) (hsid : a.sid = b.sid) (hr : r ∈ l)
@@ -517,11 +520,16 @@ open History
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {l l₁ l₂ : List (Arrival κ ν)}
   {a : Arrival κ ν}
 
-/-! ### Inputs with resolved reads in each prefix -/
+/-! ### Inputs that satisfy `prefixResolved` -/
 
 /--
-The description of `prefixResolved` by arrivals. For each external read of an arrival `a`, the
-value is the last write of that key in `a` or in an earlier arrival.
+The description of `prefixResolved` by arrivals. An input satisfies `prefixResolved` if and only if
+three conditions hold:
+
+* Two different arrivals do not have the same last write of a key.
+* Each arrival is internally consistent.
+* For each external read of an arrival `a`, the value is the last write of that key in `a` or in an
+  earlier arrival.
 -/
 theorem prefixResolved_iff :
     prefixResolved l ↔
@@ -544,26 +552,26 @@ theorem prefixResolved_iff :
     · rw [List.mem_singleton.mp hb]
       simp
 
-/-- The history of the input is differentiated. -/
+/-- The history of an input that satisfies `prefixResolved` is differentiated. -/
 theorem prefixResolved.differentiated (h : prefixResolved l) : (ofTrace l).Differentiated := h.1
 
-/-- The history of the input is internally consistent. -/
+/-- The history of an input that satisfies `prefixResolved` is internally consistent. -/
 theorem prefixResolved.intConsistent (h : prefixResolved l) : (ofTrace l).IntConsistent := h.2.1
 
-/-- Each external read of the history has a writer. -/
+/-- If an input satisfies `prefixResolved`, then each external read of its history has a writer. -/
 theorem prefixResolved.readsResolved (h : prefixResolved l) : (ofTrace l).ReadsResolved :=
   h.2.2 l (List.prefix_refl l)
 
-/-- The history of the input is well-formed. -/
+/-- The history of an input that satisfies `prefixResolved` is well-formed. -/
 theorem prefixResolved.wellFormed (h : prefixResolved l) : (ofTrace l).WellFormed :=
   ⟨h.intConsistent, h.readsResolved⟩
 
-/-- Each prefix of the input also has resolved reads in each prefix. -/
+/-- If an input satisfies `prefixResolved`, then each prefix of the input satisfies it. -/
 theorem prefixResolved.of_prefix (h : prefixResolved l₂) (hp : l₁ <+: l₂) : prefixResolved l₁ :=
   ⟨h.1.of_le (ofTrace_le_of_prefix hp), h.2.1.of_le (ofTrace_le_of_prefix hp),
     fun p hp' => h.2.2 p (hp'.trans hp)⟩
 
-/-- An input of natural numbers with resolved reads in each prefix is clean. -/
+/-- An input of natural numbers that satisfies `prefixResolved` is clean. -/
 theorem prefixResolved.clean {l : List (Arrival ℕ ℕ)} (h : prefixResolved l) : Targets.Clean l :=
   Targets.clean_iff.mpr ⟨h.differentiated, h.wellFormed⟩
 
@@ -594,8 +602,13 @@ theorem prefixResolved_concat_iff :
 /-! ### Writer-first inputs -/
 
 /--
-The description of `writerFirst` by arrivals. For each external read of an arrival, the value is
-the last write of that key in an earlier arrival.
+The description of `writerFirst` by arrivals. An input is writer-first if and only if three
+conditions hold:
+
+* Two different arrivals do not have the same last write of a key.
+* Each arrival is internally consistent.
+* For each external read of an arrival, the value is the last write of that key in an earlier
+  arrival.
 -/
 theorem writerFirst_iff :
     writerFirst l ↔
@@ -611,7 +624,8 @@ theorem writerFirst_iff :
   · rintro h p a ⟨q, rfl⟩ kv hkv
     exact writer?_ofTrace_isSome_iff.mpr (h p a q (by simp) kv hkv)
 
-/-- In a writer-first input, each external read also has a writer in each prefix. -/
+/-- A writer-first input satisfies `prefixResolved`. Thus, in each prefix of the input, each
+external read of the prefix has a writer. -/
 theorem writerFirst.prefixResolved (h : writerFirst l) : prefixResolved l := by
   obtain ⟨h₁, h₂, h₃⟩ := writerFirst_iff.mp h
   refine prefixResolved_iff.mpr ⟨h₁, h₂, fun l₁ a l₂ hl kv hkv => ?_⟩
@@ -620,7 +634,7 @@ theorem writerFirst.prefixResolved (h : writerFirst l) : prefixResolved l := by
 
 /--
 **The difference between the two assumptions.** An input is writer-first if and only if it
-satisfies `prefixResolved` and no arrival reads its own last write.
+satisfies `prefixResolved` and no arrival has an external read of its own last write.
 -/
 theorem writerFirst_iff_prefixResolved_and :
     writerFirst l ↔ prefixResolved l ∧
@@ -642,8 +656,9 @@ theorem writerFirst_iff_prefixResolved_and :
       exact absurd hbv (hown a (by simp [hl]) kv hkv)
 
 /--
-On the inputs whose history satisfies a level, the two assumptions agree. A transaction that
-reads its own last write violates each level.
+If an input satisfies `prefixResolved` and its history satisfies a level, then the input is
+writer-first. The reason is that the history is differentiated. If a transaction has an external
+read of its own last write, such a history violates each level.
 -/
 theorem prefixResolved.writerFirst_of_sat (h : prefixResolved l) {I : Level}
     (hs : ofTrace l ⊨ I) : writerFirst l := by
@@ -720,13 +735,13 @@ instance (l : List (Arrival κ ν)) : Decidable (prefixResolved l) :=
 instance (l : List (Arrival κ ν)) : Decidable (writerFirst l) :=
   decidable_of_iff _ writerFirst_iff_prefixResolved_and.symm
 
-/-- A transaction that reads the value 7 and then writes it satisfies `prefixResolved`: its own
-write resolves its read. -/
+/-- The input has one transaction. It reads the value 7 of key 0 and then writes 7 to key 0. The
+input satisfies `prefixResolved`, because the transaction is the writer of its external read. -/
 theorem prefixResolved_selfRead :
     prefixResolved [(⟨0, ⟨[.read 0 7, .write 0 7]⟩⟩ : Arrival ℕ ℕ)] := by decide
 
-/-- A transaction that reads the value 7 and then writes it is not a writer-first input: no
-earlier arrival writes the value. -/
+/-- The input of `prefixResolved_selfRead` is not writer-first, because no earlier arrival writes
+the value. -/
 theorem not_writerFirst_selfRead :
     ¬ writerFirst [(⟨0, ⟨[.read 0 7, .write 0 7]⟩⟩ : Arrival ℕ ℕ)] := by decide
 

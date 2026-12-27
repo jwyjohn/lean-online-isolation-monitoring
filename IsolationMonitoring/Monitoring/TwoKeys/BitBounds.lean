@@ -11,12 +11,12 @@ public import Mathlib.Data.Fintype.Powerset
 The file `Monitoring/TwoKeys/LowerBound.lean` gives a lower bound of `N` bits on a family of
 `2 ^ N` inputs. This file examines two other sets of inputs.
 
-* The first set contains the small inputs with a bound for the number of transactions and for the
-  values. This set is finite. A correct checker needs at least `N` bits, and some number of bits
-  is sufficient.
-* The second set contains the small inputs with a bound for the number of operations only. The
-  values are natural numbers with no bound. Thus the set is infinite, and no finite number of bits
-  is sufficient for a correct checker. A bit bound needs a bound on the values.
+* The first set contains the small inputs with at most `N + 2` transactions and values at most `N`.
+  This set is finite. Let a checker be correct on this set. Then it needs at least `N` bits for its
+  states on this set, and some number of bits is sufficient.
+* The second set contains the small inputs with at most `m` operations, for `m ≥ 2`. The values have
+  no bound, and the set is infinite. Let a checker be correct on a set that contains all small
+  inputs. Then no number of bits is sufficient for its states on the second set.
 
 ## Main definitions
 
@@ -28,9 +28,10 @@ The file `Monitoring/TwoKeys/LowerBound.lean` gives a lower bound of `N` bits on
 The finite set:
 
 * `TwoKeys.finite_small_bounded`: the set of the small and bounded inputs is finite.
-* `TwoKeys.le_bits_bounded`: a correct checker needs `N` bits on this set.
-* `TwoKeys.rerun_search_bounded`: the rerun of the search checker is correct on this set, and some
-  number of bits is sufficient for it.
+* `TwoKeys.le_bits_bounded`: a checker that is correct on this set needs `N` bits for its states on
+  this set.
+* `TwoKeys.rerun_search_bounded`: the rerun of the search checker is correct on this set. Some
+  number of bits is sufficient for its states on this set.
 * `TwoKeys.exists_finite_monitors_bounded`: a checker with a finite number of states is correct on
   this set.
 
@@ -38,8 +39,11 @@ The infinite set:
 
 * `TwoKeys.distinguishable_twoWriters`: the inputs `twoWriters a c` and `twoWriters c d` are
   distinguishable for `a ≠ c` and `c ≠ d`.
-* `TwoKeys.not_usesBits_small_ops_le`, `TwoKeys.not_usesBits_ops_le`: a bound for the number of
-  operations gives no bit bound for a correct checker.
+* `TwoKeys.not_usesBits_small_ops_le`: let `m ≥ 2`, and let a checker be correct on a set that
+  contains the small inputs. No number of bits is sufficient for its states on the small inputs with
+  at most `m` operations.
+* `TwoKeys.not_usesBits_ops_le`: under the same conditions, no number of bits is sufficient for its
+  states on all inputs with at most `m` operations.
 -/
 
 @[expose] public section
@@ -117,8 +121,8 @@ reads the value 0 of key 0 and the value `v + 1` of key 1.
 def oldValueReader (v : ℕ) : List (Arrival ℕ ℕ) :=
   [⟨0, ⟨[.write 0 0, .write 1 0]⟩⟩, reader 0 (v + 1)]
 
-/-- The two writers and the continuation are a small input if the reader reads key 1 from one of
-the two writers. -/
+/-- Let `a ≠ c`, and let `v` be `a` or `c`. Then the two writers and the continuation are a small
+input. The reader reads key 1 from one of the two writers. -/
 theorem small_twoWriters_oldValueReader {a c v : ℕ} (hac : a ≠ c) (hv : v = a ∨ v = c) :
     Small (twoWriters a c ++ oldValueReader v) := by
   have hw : Admissible.writerFirst (twoWriters a c ++ [⟨0, ⟨[.write 0 0, .write 1 0]⟩⟩]) := by
@@ -146,8 +150,9 @@ theorem small_twoWriters_oldValueReader {a c v : ℕ} (hac : a ≠ c) (hv : v = 
     · exact ⟨⟨1, ⟨[.write 1 (v + 1)]⟩⟩, by simp [twoWriters], rfl⟩
 
 /--
-The inputs `twoWriters a c` and `twoWriters c d` are distinguishable for each level. In the
-continuation, session 0 writes 0 to the two keys, and then session 1 reads the value `c + 1`.
+Let `a ≠ c` and `c ≠ d`. Then the inputs `twoWriters a c` and `twoWriters c d` are distinguishable
+for each level on the small inputs. In the continuation, session 0 writes 0 to the two keys. Then
+session 1 reads the value 0 of key 0 and the value `c + 1` of key 1.
 
 * After the first input, session 1 wrote `c + 1`. It can commit its write after the writes of
   session 0. Thus the history satisfies each level.
@@ -175,13 +180,14 @@ theorem distinguishable_twoWriters (I : Level) {a c d : ℕ} (hac : a ≠ c) (hc
   exact ⟨oldValueReader c, h₁, h₂, fun e => hn (e.mp (hs.mono (by cases I <;> decide)))⟩
 
 /--
-Let the set `P` contain each input `twoWriters a c` with `a ≠ c`. Then no number of bits is
-sufficient for the states of a correct checker on `P`.
+Let the online checker `C` be correct for a level on all small inputs. Let the set `P` contain each
+input `twoWriters a c` with `a ≠ c`. Then no number of bits is sufficient for the states of `C` on
+`P`.
 
-The proof assumes a code. For each `a`, it collects the codes of the inputs `twoWriters a c`. The
-number of sets of codes is finite. Thus two different numbers `a` and `c` have the same set. Then
-some input `twoWriters c d` has the code of `twoWriters a c`, but the two inputs are
-distinguishable.
+The proof assumes a code. For each `a`, it collects the codes of the inputs `twoWriters a c` with
+`a ≠ c`. The number of sets of codes is finite. Thus two different numbers `a` and `c` have the same
+set. Then some input `twoWriters c d` with `c ≠ d` has the code of `twoWriters a c`, but the two
+inputs are distinguishable.
 -/
 theorem not_usesBits_of_twoWriters (hC : C.Monitors I Small)
     (hP : ∀ a c, a ≠ c → P (twoWriters a c)) (n : ℕ) : ¬ C.UsesBits P n := by
@@ -196,10 +202,9 @@ theorem not_usesBits_of_twoWriters (hC : C.Monitors I Small)
     (henc _ _ (hP a c hac) (hP c d hcd) hcode.symm)
 
 /--
-**A bound for the operations gives no bit bound.** Let the online checker `C` be correct for a level
-on a set `A` that contains the small inputs. Let `m ≥ 2`. No number of bits is sufficient for the
-states of `C` on the small inputs with at most `m` operations. These inputs have infinitely many
-different values. Thus a statement about bits needs a bound on the values.
+**No bit bound on the small inputs with at most `m ≥ 2` operations.** Let the online checker `C` be
+correct for a level on a set `A` that contains the small inputs. Let `m ≥ 2`. No number of bits is
+sufficient for the states of `C` on the small inputs with at most `m` operations.
 -/
 theorem not_usesBits_small_ops_le (hA : ∀ l, Small l → A l) (hC : C.Monitors I A) (hm : 2 ≤ m)
     (n : ℕ) : ¬ C.UsesBits (fun l => Small l ∧ (Params.ofTrace l).ops ≤ m) n :=
