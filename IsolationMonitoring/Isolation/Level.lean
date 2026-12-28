@@ -19,6 +19,7 @@ public import Mathlib.Order.Basic
 * `History.Sat H I`, notation `H ⊨ I`: the abstract history of the concrete history `H`
   satisfies level `I`. This statement speaks about the reads that have a writer in `H`.
 * `History.Consistent H I`: `H` is well-formed and `H ⊨ I`.
+* `Level.ra_le_of_ne_rc` gives the lower bound RA for each level other than RC.
 -/
 
 @[expose] public section
@@ -120,5 +121,11 @@ def Consistent (H : History κ ν) (I : Level) : Prop := H.WellFormed ∧ H ⊨ 
 theorem sat_def {H : History κ ν} {I : Level} : H ⊨ I ↔ H.toAbs.Sat I := Iff.rfl
 
 end History
+
+/-! ### The levels above RC -/
+
+/-- Each level other than RC implies RA. -/
+theorem Level.ra_le_of_ne_rc {I : Level} (h : I ≠ .rc) : .ra ≤ I := by
+  cases I <;> simp_all [Level.le_def, Level.rank]
 
 end IsolationMonitoring

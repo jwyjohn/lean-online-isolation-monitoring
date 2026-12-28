@@ -13,6 +13,7 @@ public import IsolationMonitoringTest.Staleness
 public import IsolationMonitoringTest.StalenessLong.ReadCommitted
 public import IsolationMonitoringTest.StalenessLong.ReadAtomic
 public import IsolationMonitoringTest.StalenessLong.Causal
+public import IsolationMonitoringTest.StalenessLowerBound
 public import IsolationMonitoringTest.VectorTime
 
 /-!

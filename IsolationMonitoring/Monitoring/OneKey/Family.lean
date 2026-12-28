@@ -32,6 +32,7 @@ relation `ltOf p v v'` means that `v` is before `v'` in `p`.
   only if `ltOf p v v'`.
 * `OneKey.sat_raCont_iff`: if `c` is not in `p`, the input `writes p ++ raCont v v' c` satisfies
   a level from RA to SER if and only if `ltOf p v v'`.
+* `OneKey.reads_of_single_read` uses `writer?_eq` to identify the writer for a single read.
 -/
 
 @[expose] public section
@@ -413,5 +414,15 @@ theorem sat_raCont_iff {I : Level} (hI : .ra ≤ I) (hp : p.Nodup) (hv : v ∈ p
     obtain ⟨q₂, q₃, rfl⟩ := List.append_of_mem ((ltOf_append_cons_right hp).mp hlt)
     have hser := ser_raCont hp hc
     cases I <;> exact hser.mono (by decide)
+
+/-! ### The writer for a single read -/
+
+/-- A transaction with a single read of `x` reads from the writer at position `p.idxOf x`. -/
+theorem reads_of_single_read {t : TxnId} {x : ℕ}
+    (hd : (ofTrace (writes p ++ w)).Differentiated) (hx : x ∈ p)
+    (ht : (ofTrace (writes p ++ w)).txn t = ⟨[.read 0 x]⟩) :
+    ((ofTrace (writes p ++ w)).toAbs.reads t)[0]? = some (0, ⟨0, p.idxOf x⟩) := by
+  rw [toAbs_reads, ht]
+  simp [Txn.extReads, Txn.extReadsAux, resolve, writer?_eq hd (List.getElem?_idxOf hx)]
 
 end IsolationMonitoring.OneKey

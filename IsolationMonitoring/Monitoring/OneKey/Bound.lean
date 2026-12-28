@@ -20,10 +20,14 @@ checker is in a different state after each of the orders. The inputs use key 0 o
 * `OneKey.order π`: the values `0, …, N - 1` in the order of the permutation `π`.
 * `OneKey.u π`: session 0 writes the values of `order π` to key 0. The input has `N` arrivals
   and `N` operations.
+* `OneKey.writerPrefixes N` contains the inputs `u π` for all permutations of `Fin N`.
 * `OneKey.Small N l`: the input `l` has at most `N + 2` arrivals, at most `N + 3` operations, and
   no value larger than `N`.
 
 ## Main statements
+
+* `OneKey.finite_writerPrefixes` gives a finite family for each `N`.
+* `OneKey.mem_take_reverse_order_iff` tests if a value is among the last `d` writes.
 
 Distinguishable inputs:
 
@@ -387,27 +391,6 @@ theorem usesBits_u_of_imp {P : List (Arrival ℕ ℕ) → Prop}
     C.UsesBits (fun l => ∃ π : Equiv.Perm (Fin N), l = u π) b :=
   hb.mono fun _ ⟨π, h⟩ => h ▸ hP _ (oneSession_u π) (small_u π)
 
-/--
-Each checker keeps its states on the inputs `u π` in `⌈log₂ (N !)⌉` bits. This is the smallest
-number `b` with `N ! ≤ 2 ^ b`.
--/
-theorem usesBits_u (C : OnlineChecker ℕ ℕ) (N : ℕ) :
-    C.UsesBits (fun l => ∃ π : Equiv.Perm (Fin N), l = u π) (Nat.clog 2 (N !)) := by
-  refine C.usesBits_of_card_le u ?_
-  rw [Fintype.card_perm, Fintype.card_fin]
-  exact Nat.le_pow_clog (by decide) _
-
-/--
-For each level and each set `A` of admissible inputs, a correct checker exists that keeps its
-states on the inputs `u π` in `⌈log₂ (N !)⌉` bits. Thus the hypotheses of
-`factorial_le_two_pow_of_imp` and of `rc_factorial_le_two_pow` can hold.
--/
-theorem exists_monitors_usesBits (I : Level) (A : List (Arrival ℕ ℕ) → Prop) (N : ℕ) :
-    ∃ C : OnlineChecker ℕ ℕ, C.Monitors I A ∧
-      C.UsesBits (fun l => ∃ π : Equiv.Perm (Fin N), l = u π) (Nat.clog 2 (N !)) :=
-  ⟨(Reference.search I).rerun, (Reference.search_decides I).rerun_monitors.mono fun _ _ => trivial,
-    usesBits_u _ N⟩
-
 /-! ### The space lower bound -/
 
 /--
@@ -435,5 +418,63 @@ two claims of `Targets.lean` are special cases of this statement.
 -/
 theorem spaceLowerBound_clean (I : Level) : Targets.SpaceLowerBound I Targets.Clean :=
   (spaceLowerBound_oneKey I).mono fun _ hl => hl.1.clean
+
+/-! ### The reverse writer order -/
+
+/-- The next value `N` does not occur in the writer order. -/
+theorem notMem_order (π : Equiv.Perm (Fin N)) : N ∉ order π :=
+  fun h => Nat.lt_irrefl N ((mem_order π).mp h)
+
+/-- Each value below `N` occurs in the reverse writer order. -/
+theorem mem_reverse_order (π : Equiv.Perm (Fin N)) (x : Fin N) :
+    x.val ∈ (order π).reverse :=
+  List.mem_reverse.mpr ((mem_order π).mpr x.isLt)
+
+/-- The position of `x` in the reverse writer order. -/
+theorem idxOf_reverse_order (π : Equiv.Perm (Fin N)) (x : Fin N) :
+    (order π).reverse.idxOf x.val = N - 1 - (π.symm x).val := by
+  have hx : (π.symm x).val < (order π).length := by simp [order]
+  have h := (List.nodup_reverse.mpr (nodup_order π)).idxOf_getElem
+    ((order π).length - 1 - (π.symm x).val) (by rw [List.length_reverse]; omega)
+  rw [← List.getElem_eq_getElem_reverse hx] at h
+  simpa [order] using h
+
+/-- A value is among the last `d` writes exactly when its suffix has length at most `d`. -/
+theorem mem_take_reverse_order_iff {d : ℕ} (π : Equiv.Perm (Fin N)) (x : Fin N) :
+    x.val ∈ (order π).reverse.take d ↔ N - (π.symm x).val ≤ d := by
+  rw [List.mem_take_iff_idxOf_lt (mem_reverse_order π x), idxOf_reverse_order]
+  have := (π.symm x).isLt
+  omega
+
+/-! ### Writer prefixes and their bit bound -/
+
+/-- The prefixes that write the values below `N` to key 0 in all possible orders. -/
+def writerPrefixes (N : ℕ) (l : List (Arrival ℕ ℕ)) : Prop :=
+  ∃ π : Equiv.Perm (Fin N), l = u π
+
+/-- The writer prefixes form a finite set for each `N`. -/
+theorem finite_writerPrefixes (N : ℕ) : {l | writerPrefixes N l}.Finite := by
+  simpa [writerPrefixes, Set.range, eq_comm] using Set.finite_range (u (N := N))
+
+/--
+Each checker keeps its states on the inputs `u π` in `⌈log₂ (N !)⌉` bits. This is the smallest
+number `b` with `N ! ≤ 2 ^ b`.
+-/
+theorem usesBits_u (C : OnlineChecker ℕ ℕ) (N : ℕ) :
+    C.UsesBits (writerPrefixes N) (Nat.clog 2 (N !)) := by
+  refine C.usesBits_of_card_le u ?_
+  rw [Fintype.card_perm, Fintype.card_fin]
+  exact Nat.le_pow_clog (by decide) _
+
+/--
+For each level and each set `A` of admissible inputs, a correct checker exists that keeps its
+states on the inputs `u π` in `⌈log₂ (N !)⌉` bits. Thus the hypotheses of
+`factorial_le_two_pow_of_imp` and of `rc_factorial_le_two_pow` can hold.
+-/
+theorem exists_monitors_usesBits (I : Level) (A : List (Arrival ℕ ℕ) → Prop) (N : ℕ) :
+    ∃ C : OnlineChecker ℕ ℕ, C.Monitors I A ∧
+      C.UsesBits (fun l => ∃ π : Equiv.Perm (Fin N), l = u π) (Nat.clog 2 (N !)) :=
+  ⟨(Reference.search I).rerun, (Reference.search_decides I).rerun_monitors.mono fun _ _ => trivial,
+    usesBits_u _ N⟩
 
 end IsolationMonitoring.OneKey

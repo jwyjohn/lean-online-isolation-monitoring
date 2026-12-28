@@ -30,6 +30,8 @@ states, and thus a large number of bits.
   two inputs with a violation are not distinguishable.
 * `OnlineChecker.Monitors.run_ne_of_distinguishable`: a correct checker is in different states
   after distinguishable inputs.
+* `OnlineChecker.Monitors.injective_run_of_distinguishable` gives an injective state map
+  for a family of inputs that are distinguishable in pairs. The index type can be infinite.
 * `OnlineChecker.Monitors.card_le_of_distinguishable`: a family of `n` inputs that are
   distinguishable in pairs forces `n` states.
 * `OnlineChecker.Monitors.le_bits_of_distinguishable`: a family of `2 ^ N` such inputs forces
@@ -132,6 +134,17 @@ theorem Monitors.le_bits_of_distinguishable (h : C.Monitors I A) {N b : ℕ}
   have hcard := Fintype.card_le_of_injective _ hinj
   simp only [Fintype.card_fin] at hcard
   exact (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp hcard
+
+/-! ### Families with any index type -/
+
+/-- A correct checker reaches different states for different indices of this family. -/
+theorem Monitors.injective_run_of_distinguishable {ι : Type*} (h : C.Monitors I A)
+    (u : ι → List (Arrival κ ν))
+    (hu : ∀ i j, i ≠ j → Distinguishable I A (u i) (u j)) :
+    Function.Injective fun i => C.run (u i) := by
+  intro i j hij
+  by_contra hne
+  exact h.run_ne_of_distinguishable (hu i j hne) hij
 
 end OnlineChecker
 

@@ -20,6 +20,7 @@ arrived before the reader.
 ## Main statements
 
 * `Staleness.fresh_concat`: the staleness bound after one more arrival.
+* `Staleness.stale_append_read_iff` gives the exact window condition for one more read.
 * `Staleness.Fresh.of_length_versions_le`: let an input have some staleness bound and at most `d`
   versions of each key. Then it has the staleness bound `d`.
 * `Staleness.Fresh.writer?_isSome`: a staleness bound gives an earlier writer to each external read.
@@ -187,5 +188,21 @@ theorem exists_fresh_not_stale : ∃ l : List (Arrival ℕ ℕ),
   · exact absurd h.1.intConsistent (by decide)
 
 end Admissible
+
+namespace Staleness
+
+/-! ### One more read -/
+
+/-- A single read preserves arrival staleness exactly when its value is in the window. -/
+theorem stale_append_read_iff [DecidableEq ν] {d : ℕ}
+    {l : List (Arrival κ ν)} {s : ℕ} {k : κ} {v : ν} :
+    Admissible.stale d (l ++ [⟨s, ⟨[.read k v]⟩⟩]) ↔
+      Admissible.stale d l ∧ v ∈ (versions l k).take d := by
+  rw [Admissible.stale_iff, differentiated_ofTrace_concat_iff, intConsistent_ofTrace_concat_iff,
+    fresh_concat, Admissible.stale_iff]
+  simp [Txn.lastWrite, Txn.bufAux, Txn.IntConsistent, Txn.intConsAux, Txn.extReads,
+    Txn.extReadsAux, and_assoc]
+
+end Staleness
 
 end IsolationMonitoring

@@ -384,8 +384,30 @@ of a writer for every key and value.</td>
 For clean final inputs, a prefix is **doomed** if it has no satisfying clean extension.
 It is **open** if it has both a satisfying and a violating clean extension. The empty suffix
 is allowed. The completion adds one writer for each missing key and value.
+
 `Fresh d` requires each external read to use one of the last `d` earlier versions of its key
 in arrival order. `Admissible.stale d` requires both `Fresh d` and a writer-first input.
+
+`OneKey.writerPrefixes N` contains all orders of the writes of values below `N` to key 0.
+Session 0 writes each value once, with one write per transaction. Let `i` and `j` be the
+positions of values `x` and `y` in this order. Positions start at zero.
+
+The following definitions use the namespaces `Window` and `Sessions` under `Staleness`.
+
+* `Window.orderProbe` uses `OneKey.rcCont x y` for RC. One transaction in session 0 reads
+  `x` and then `y`. For RA through SER it uses `OneKey.raCont x y N`. In `raCont x y c`,
+  session 1 reads `x` and writes `c` in one transaction. Its next transaction reads `y`.
+  `Window.orderProbeVersions I N` is `N` for RC and `N + 1` for RA through SER.
+  `Window.separateReads x y` uses two transactions in session 1, each with one read.
+* `Window.twoSessionInputs d V N` restricts `Admissible.stale d` to key 0 and sessions 0 and 1.
+  Each value is below `V` and at most `N`. Each input has at most `N + 2` arrivals and
+  `N + 3` operations in total.
+* `Sessions.threeSessionInputs d` restricts `Admissible.stale d` to key 0, values below `d`
+  and sessions 0, 1 and 2. Each input has at most `d + 2` arrivals. Each transaction has
+  at most two operations.
+* `Sessions.distinguishingPrefixes I d` selects `OneKey.writerPrefixes d` for RC.
+  For RA through SER, it uses `OneKey.writerPrefixes (d - 1)` with an optional read at the end.
+  This read in session 2 returns any one of the written values.
 
 <table>
 <thead>
@@ -460,6 +482,77 @@ With at least two possible keys and infinitely many values, a correct finite che
 <code>Admissible.stale d</code> exists exactly when d ≤ 1.</td>
 </tr>
 <tr>
+<td>Staleness.Window<br>Natural</td>
+<td><code>stale_rcCont_iff</code><br><code>stale_raCont_iff</code><br>
+<code>stale_separateReads_iff</code></td>
+<td>After a writer prefix of size N, <code>rcCont x y</code> and
+<code>separateReads x y</code> each give an input in <code>Admissible.stale d</code>
+exactly when N − i ≤ d and N − j ≤ d. For <code>raCont x y c</code>, the exact conditions
+are N ≤ c, N − i ≤ d and N + 1 − j ≤ d.</td>
+</tr>
+<tr>
+<td>Staleness.Window<br>Natural</td>
+<td><code>sat_orderProbe_iff</code><br><code>pairwise_orderProbe_iff</code><br>
+<code>distinguishable_stale_of_cc_le</code></td>
+<td>For x ≠ y, the history with <code>orderProbe</code> satisfies I exactly when i &lt; j.
+For N ≥ 2, these probes distinguish every pair of different orders on
+<code>Admissible.stale d</code> exactly when N ≤ d for RC or N &lt; d for RA through SER.
+For CC through SER, separate reads distinguish all orders when N ≤ d.</td>
+</tr>
+<tr>
+<td>Staleness.Window<br>Natural</td>
+<td><code>ncard_run_writerPrefixes</code><br><code>usesBits_writerPrefixes_iff</code></td>
+<td>Let r = <code>orderProbeVersions I N</code>. For r ≤ d, each checker correct at I on
+<code>Admissible.stale d</code> reaches exactly N! states on <code>OneKey.writerPrefixes N</code>.
+For r ≤ min(d, V), correctness at I on <code>twoSessionInputs d V N</code> gives a minimum
+of <code>Nat.clog 2 (N!)</code> bits on the same prefixes.</td>
+</tr>
+<tr>
+<td>Staleness.Window<br>Natural</td>
+<td><code>factorial_le_card_twoSessionInputs</code><br>
+<code>factorial_le_card_of_cc_le</code><br>
+<code>exists_finite_monitors_twoSessionInputs</code></td>
+<td>A correct finite checker exists on <code>twoSessionInputs d V N</code>.
+Each such checker needs at least N! states if N ≤ min(d, V) for RC or CC through SER,
+or if N &lt; min(d, V) for RA.</td>
+</tr>
+<tr>
+<td>Staleness<br>General</td>
+<td><code>infinite_image_stale</code></td>
+<td>With at least two keys, infinitely many values and d ≥ 2, each checker correct on
+<code>Admissible.stale d</code> reaches infinitely many states on this set.</td>
+</tr>
+<tr>
+<td>Staleness.Sessions<br>Natural</td>
+<td><code>ncard_run_distinguishingPrefixes</code></td>
+<td>For d ≥ 1, each checker correct at level I on <code>Admissible.stale d</code> reaches
+exactly d! states on the finite family <code>distinguishingPrefixes I d</code>.</td>
+</tr>
+<tr>
+<td>Staleness.Sessions<br>Natural</td>
+<td><code>factorial_le_card_threeSessionInputs</code><br>
+<code>exists_finite_monitors_threeSessionInputs</code></td>
+<td>A correct finite checker exists on <code>threeSessionInputs d</code> at each level.
+For d ≥ 1, each such checker needs at least d! states.</td>
+</tr>
+<tr>
+<td>Staleness.Sessions<br>Natural</td>
+<td><code>usesBits_distinguishingPrefixes_iff</code><br>
+<code>factorial_le_two_pow_threeSessionInputs</code></td>
+<td>Let d ≥ 1 and let the checker be correct at level I on <code>threeSessionInputs d</code>.
+On <code>distinguishingPrefixes I d</code>, b bits suffice exactly when d! ≤ 2<sup>b</sup>.
+On the full finite set, a code of b bits also requires d! ≤ 2<sup>b</sup>.</td>
+</tr>
+<tr>
+<td>Staleness.Sessions<br>Natural</td>
+<td><code>rc_usesBits_writerPrefixes_iff</code><br>
+<code>cc_usesBits_writerPrefixes_iff</code></td>
+<td>Restrict <code>threeSessionInputs d</code> to session 0 for RC.
+For CC through SER, restrict it to sessions 0 and 1 and one operation per transaction.
+For a checker correct on the respective set, b bits suffice on
+<code>OneKey.writerPrefixes d</code> exactly when d! ≤ 2<sup>b</sup>.</td>
+</tr>
+<tr>
 <td>VectorTime<br>General</td>
 <td><code>transGen_saturation_iff_lt_satTime</code><br>
 <code>satTime_le_of_prefix</code></td>
@@ -507,8 +600,8 @@ changes on all satisfying writer-first inputs with at most three sessions and tw
 - A transaction can overwrite an intermediate value. A prefix can have unresolved reads.
 - The cost model charges the operations that an algorithm specifies. Query counts alone
   give no bound on the time for local computations.
-- The staleness bounds count transactions and list entries. Identifiers and values can need
-  more bits as the input grows.
+- The size bounds for `staleChecker` count stored transactions and list entries.
+  Identifiers and values can need more bits as the input grows.
 - The vector time counts apply to a table that keeps all rows current after each arrival.
   Each change to an old entry counts once at that arrival. Other representations of
   reachability can use different operations.

@@ -84,6 +84,9 @@ public import IsolationMonitoring.Monitoring.Staleness.Correct
 public import IsolationMonitoring.Monitoring.Staleness.Size
 public import IsolationMonitoring.Monitoring.Staleness.Serial
 public import IsolationMonitoring.Monitoring.Staleness.Limits
+public import IsolationMonitoring.Monitoring.Staleness.LowerBound
+public import IsolationMonitoring.Monitoring.Staleness.LowerBoundCausal
+public import IsolationMonitoring.Monitoring.Staleness.LowerBoundSessions
 public import IsolationMonitoring.Monitoring.VectorTime.Basic
 public import IsolationMonitoring.Monitoring.VectorTime.Family
 
