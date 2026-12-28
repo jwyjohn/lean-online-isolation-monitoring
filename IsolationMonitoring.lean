@@ -89,6 +89,21 @@ public import IsolationMonitoring.Monitoring.Staleness.LowerBoundCausal
 public import IsolationMonitoring.Monitoring.Staleness.LowerBoundSessions
 public import IsolationMonitoring.Monitoring.VectorTime.Basic
 public import IsolationMonitoring.Monitoring.VectorTime.Family
+public import IsolationMonitoring.Monitoring.Optimal.Basic
+public import IsolationMonitoring.Monitoring.Optimal.Bridge
+public import IsolationMonitoring.Monitoring.Optimal.CC.Checker
+public import IsolationMonitoring.Monitoring.Optimal.CC.Correct
+public import IsolationMonitoring.Monitoring.Optimal.CC.Exact
+public import IsolationMonitoring.Monitoring.Optimal.CC.Model
+public import IsolationMonitoring.Monitoring.Optimal.EmptyInput
+public import IsolationMonitoring.Monitoring.Optimal.EraseReads
+public import IsolationMonitoring.Monitoring.Optimal.NoBlindOverwrite
+public import IsolationMonitoring.Monitoring.Optimal.NoLateWriter
+public import IsolationMonitoring.Monitoring.Optimal.SI.Chain
+public import IsolationMonitoring.Monitoring.Optimal.SI.ChainOrder
+public import IsolationMonitoring.Monitoring.Optimal.SI.ChainState
+public import IsolationMonitoring.Monitoring.Optimal.SI.GraphForm
+public import IsolationMonitoring.Monitoring.Optimal.Size
 
 /-!
 # Isolation monitoring

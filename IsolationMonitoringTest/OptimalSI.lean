@@ -1,0 +1,130 @@
+module
+
+public import IsolationMonitoring
+meta import IsolationMonitoring
+
+/-!
+# Executable checks for Snapshot Isolation with a promise on the input
+
+The checks run the chain checker for one key, the search checker, and the decision procedures of
+the input conditions. A wrong result makes `lake test` fail.
+
+## Main definitions
+
+* `OptimalSI.verdicts l`: the verdicts of the search checker for the six levels, from RC to SER.
+* `OptimalSI.chain l`: the verdict of the chain checker after the input `l`.
+* `OptimalSI.rd1`, `OptimalSI.wr1`, `OptimalSI.upd`, `OptimalSI.rd2`: arrivals with one key.
+* `OptimalSI.alphabet S N`: the arrivals of `S` sessions with the values from `1` to `N`.
+* `OptimalSI.inputs al n`: the inputs without a late writer of length at most `n` from the
+  arrivals `al`.
+* `OptimalSI.agrees ls`: on each input of `ls`, the chain checker gives the verdict of the search
+  checker for Snapshot Isolation and for Serializability.
+
+## Kinds of checks
+
+* The chain checker and the search checker agree on each input of a small family.
+* Lost update with one key: Causal Consistency and Prefix Consistency hold. Snapshot Isolation
+  and Serializability do not hold, and the chain checker reports a violation.
+* Write skew with two keys: Snapshot Isolation holds, and Serializability does not hold.
+* The decision procedures of the input conditions.
+-/
+
+namespace IsolationMonitoring.OptimalSI
+
+open History Examples
+
+/-- The verdicts of the search checker for the six levels, from RC to SER. -/
+def verdicts {κ : Type} [DecidableEq κ] (l : List (Arrival κ ℕ)) : List Bool :=
+  Level.all.map fun I => Reference.search I (ofTrace l)
+
+/-- The verdict of the chain checker after the input `l`. -/
+def chain (l : List (Arrival Unit ℕ)) : Bool := (Chain.chainChecker ℕ).verdictAfter l
+
+/-- Session `s` reads the value `v`. -/
+def rd1 (s v : ℕ) : Arrival Unit ℕ := ⟨s, ⟨[.read () v]⟩⟩
+
+/-- Session `s` writes the value `v`. -/
+def wr1 (s v : ℕ) : Arrival Unit ℕ := ⟨s, ⟨[.write () v]⟩⟩
+
+/-- Session `s` reads the value `u` and writes the value `v`. -/
+def upd (s u v : ℕ) : Arrival Unit ℕ := ⟨s, ⟨[.read () u, .write () v]⟩⟩
+
+/-- Session `s` reads the value `u` and then the value `v`. -/
+def rd2 (s u v : ℕ) : Arrival Unit ℕ := ⟨s, ⟨[.read () u, .read () v]⟩⟩
+
+/-- The arrivals of the sessions below `S` with the values from `1` to `N`: the empty
+transaction, one read, one write, a read with a write, and two reads. -/
+def alphabet (S N : ℕ) : List (Arrival Unit ℕ) :=
+  (List.range S).flatMap fun s =>
+    let names := (List.range N).map (· + 1)
+    ⟨s, ⟨[]⟩⟩ :: names.map (rd1 s) ++ names.map (wr1 s) ++
+      (names.flatMap fun u => names.filterMap fun v => if u = v then none else some (upd s u v))
+      ++ (names.flatMap fun u => names.filterMap fun v => if u < v then some (rd2 s u v) else none)
+
+/-- The inputs without a late writer of length at most `n` from the arrivals `al`. -/
+def inputs (al : List (Arrival Unit ℕ)) : ℕ → List (List (Arrival Unit ℕ))
+  | 0 => [[]]
+  | n + 1 =>
+    let prev := inputs al n
+    prev ++ (prev.filter (·.length = n)).flatMap fun l =>
+      al.filterMap fun a =>
+        if decide (Admissible.noLateWriter (l ++ [a])) then some (l ++ [a]) else none
+
+/-- On each input of `ls`, the chain checker gives the verdict of the search checker for Snapshot
+Isolation and for Serializability. -/
+def agrees (ls : List (List (Arrival Unit ℕ))) : Bool :=
+  ls.all fun l =>
+    chain l == Reference.search .si (ofTrace l) && chain l == Reference.search .ser (ofTrace l)
+
+/-! ### The chain checker and the search checker -/
+
+#guard (inputs (alphabet 2 2) 3).length = 1825
+#guard agrees (inputs (alphabet 2 2) 3)
+
+/-- Three sessions and three versions: the second and the third session see the two chains in
+different orders. -/
+def crossedChains : List (Arrival Unit ℕ) :=
+  [wr1 0 1, wr1 1 2, rd1 2 1, rd1 2 2, rd1 3 2, rd1 3 1]
+
+#guard decide (Admissible.noLateWriter crossedChains)
+#guard !chain crossedChains
+#guard verdicts crossedChains = [true, true, false, false, false, false]
+#guard chain crossedChains.dropLast
+#guard verdicts crossedChains.dropLast = [true, true, true, true, true, true]
+
+/-! ### A read of a value without a writer has no effect -/
+
+#guard decide (Admissible.noLateWriter [wr1 0 1, rd1 1 7, rd2 1 7 1])
+#guard !decide (Admissible.writerFirst [wr1 0 1, rd1 1 7, rd2 1 7 1])
+#guard chain [wr1 0 1, rd1 1 7, rd2 1 7 1]
+#guard verdicts [wr1 0 1, rd1 1 7, rd2 1 7 1] = [true, true, true, true, true, true]
+
+/-! ### Lost update with one key separates SI and SER from CC and PC -/
+
+/-- Two sessions read the first version and write a new version. -/
+def lostUpdate1 : List (Arrival Unit ℕ) := [wr1 0 1, upd 1 1 2, upd 2 1 3]
+
+#guard decide (Admissible.noLateWriter lostUpdate1)
+#guard verdicts lostUpdate1 = [true, true, true, true, false, false]
+#guard !chain lostUpdate1
+#guard chain lostUpdate1.dropLast
+
+/-! ### Write skew with two keys separates SI from SER -/
+
+#guard verdicts writeSkew.arrivals = [true, true, true, true, true, false]
+#guard verdicts lostUpdate.arrivals = [true, true, true, true, false, false]
+
+/-! ### The decision procedures of the input conditions -/
+
+#guard decide (Admissible.noBlindOverwrite writeSkew.arrivals)
+#guard decide (Admissible.noBlindOverwrite lostUpdate.arrivals)
+#guard decide (Admissible.resolvedUpdate lostUpdate.arrivals)
+#guard decide (Admissible.noBlindOverwrite lostUpdate1)
+#guard !decide (Admissible.noBlindOverwrite [wr1 0 1, wr1 1 2])
+#guard !decide (Admissible.resolvedUpdate [wr1 0 1, wr1 1 2])
+#guard !decide (Admissible.noBlindOverwrite [wr1 0 1, upd 1 7 2])
+#guard !decide (Admissible.resolvedUpdate [wr1 0 1, upd 1 7 2])
+#guard decide (Admissible.resolvedUpdate [wr1 0 1, rd1 1 7, upd 1 1 2])
+#guard !decide (Admissible.noBlindOverwrite [wr1 0 1, rd1 1 7, upd 1 1 2])
+
+end IsolationMonitoring.OptimalSI

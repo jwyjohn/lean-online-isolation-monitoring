@@ -91,6 +91,21 @@ import all IsolationMonitoring.Monitoring.Staleness.LowerBoundCausal
 import all IsolationMonitoring.Monitoring.Staleness.LowerBoundSessions
 import all IsolationMonitoring.Monitoring.VectorTime.Basic
 import all IsolationMonitoring.Monitoring.VectorTime.Family
+import all IsolationMonitoring.Monitoring.Optimal.Basic
+import all IsolationMonitoring.Monitoring.Optimal.Bridge
+import all IsolationMonitoring.Monitoring.Optimal.CC.Checker
+import all IsolationMonitoring.Monitoring.Optimal.CC.Correct
+import all IsolationMonitoring.Monitoring.Optimal.CC.Exact
+import all IsolationMonitoring.Monitoring.Optimal.CC.Model
+import all IsolationMonitoring.Monitoring.Optimal.EmptyInput
+import all IsolationMonitoring.Monitoring.Optimal.EraseReads
+import all IsolationMonitoring.Monitoring.Optimal.NoBlindOverwrite
+import all IsolationMonitoring.Monitoring.Optimal.NoLateWriter
+import all IsolationMonitoring.Monitoring.Optimal.SI.Chain
+import all IsolationMonitoring.Monitoring.Optimal.SI.ChainOrder
+import all IsolationMonitoring.Monitoring.Optimal.SI.ChainState
+import all IsolationMonitoring.Monitoring.Optimal.SI.GraphForm
+import all IsolationMonitoring.Monitoring.Optimal.Size
 public meta import Lean.Elab.Command
 public meta import Lean.Util.CollectAxioms
 
