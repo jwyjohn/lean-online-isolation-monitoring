@@ -13,8 +13,8 @@ use this result.
 
 ## Main definitions
 
-* `AbsHistory.Support H ids`: all transactions with a read, a write, or a session order edge
-  are in the list `ids`.
+* `AbsHistory.Support H ids`: the list `ids` includes each transaction that writes a key and both
+  ends of every edge of `so ∪ wr`.
 * `SatWith I H co`: `co` contains `so ∪ wr` and satisfies the axiom of level `I`. This
   definition does not say that `co` is a strict total order.
 
@@ -43,7 +43,8 @@ open Relation
 variable {τ κ : Type*} {H : AbsHistory τ κ} {ids : List τ} {co co' : τ → τ → Prop}
   {t₂ t₃ a b : τ} {j : ℕ} {I : Level}
 
-/-- All transactions with a read, a write, or a session order edge are in the list `ids`. -/
+/-- The list `ids` includes each transaction that writes a key and both ends of every edge of
+`so ∪ wr`. -/
 structure AbsHistory.Support (H : AbsHistory τ κ) (ids : List τ) : Prop where
   /-- The source of a session order edge is in `ids`. -/
   so_left : ∀ {a b}, H.so a b → a ∈ ids

@@ -258,9 +258,9 @@ operations.</td>
 <td><code>store_memory</code><br><code>exists_checker_same_state</code></td>
 <td>From RA to SER, correctness on <code>OneSessionAnyKeys</code> requires at least
 <code>K * Nat.log 2 V</code> bits on <code>BoundedInput K V</code>, and the correct store
-checker uses at most <code>K * Nat.clog 2 (V + 1) + 1</code> bits there. Some checker correct
-on <code>OneSessionAnyKeys</code> reaches the same state on two inputs in this set that
-produce different stores.</td>
+checker uses at most <code>K * Nat.clog 2 (V + 1) + 1</code> bits there. At each of these
+levels, some checker correct on <code>OneSessionAnyKeys</code> reaches the same state on two
+members of <code>OneSessionAnyKeys</code> that produce different stores.</td>
 </tr>
 <tr>
 <td>OneKey<br>Natural</td>
@@ -601,10 +601,20 @@ changes on all satisfying writer-first inputs with at most three sessions and tw
 
 1. State the claim with the framework vocabulary. If the claim is open, add it to
    `Targets.lean` as a definition of type `Prop`.
-2. Add a module for the proof. Add the module to `IsolationMonitoring.lean` and to the imports of
-   `IsolationMonitoringTest/Audit.lean`.
+2. Add a module for the proof. Add a public import to `IsolationMonitoring.lean` and an
+   `import all` line to `IsolationMonitoringTest/Audit.lean`.
 3. Test the definitions on small histories with `decide` or with `#guard` in the test library.
 4. Run `lake build` and `lake test`. The axiom audit must pass.
+
+The axiom audit examines each declaration, public or private, of each library module that
+`IsolationMonitoringTest/Audit.lean` imports, directly or through other modules. It fails in each
+of these cases:
+
+- An imported library module lacks a full import (`import all`, direct or indirect).
+- A declaration uses an axiom that is not `propext`, `Classical.choice`, or `Quot.sound`.
+- The number of declarations is below the lower limit.
+
+The audit cannot examine a module outside its imports. Thus do step 2 for each new module.
 
 ## Scope of the model
 

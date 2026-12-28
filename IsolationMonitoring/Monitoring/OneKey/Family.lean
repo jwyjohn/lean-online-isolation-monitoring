@@ -22,8 +22,8 @@ In a writer-first input, each writer arrives before its readers (`Admissible.wri
 
 ## Main statements
 
-Each statement has the conditions that the list `p` has no duplicate and contains `v` and `v'`. The
-relation `ltOf p v v'` means that `v` is before `v'` in `p`.
+The first four statements assume that `p` has no duplicate and contains `v` and `v'`. The relation
+`ltOf p v v'` means that `v` is before `v'` in `p`.
 
 * `OneKey.oneSession_rcCont`: the input `writes p ++ rcCont v v'` is in `OneKey.OneSession`.
 * `OneKey.oneKey_raCont`: if `c` is not in `p`, the input `writes p ++ raCont v v' c` is in
@@ -32,7 +32,9 @@ relation `ltOf p v v'` means that `v` is before `v'` in `p`.
   only if `ltOf p v v'`.
 * `OneKey.sat_raCont_iff`: if `c` is not in `p`, the input `writes p ++ raCont v v' c` satisfies
   a level from RA to SER if and only if `ltOf p v v'`.
-* `OneKey.reads_of_single_read` uses `writer?_eq` to identify the writer for a single read.
+* `OneKey.reads_of_single_read`: let the history of `writes p ++ w` be differentiated and let
+  `x ∈ p`. A transaction whose only operation reads `x` from key 0 reads from `⟨0, p.idxOf x⟩`.
+  The proof uses `writer?_eq`.
 -/
 
 @[expose] public section
@@ -284,7 +286,7 @@ theorem sat_rcCont_iff (hp : p.Nodup) (hv : v ∈ p) (hv' : v' ∈ p) (hne : v �
   · intro hlt
     have hr := reads_rcCont hd (List.getElem?_idxOf hv) (List.getElem?_idxOf hv')
     rw [sat_iff_acyclic (by decide)]
-    -- The position in session 0 is a commit order.
+    -- Each saturation edge increases the transaction index.
     let r : TxnId → TxnId → Prop := fun a b => a.idx < b.idx
     have : IsStrictOrder TxnId r :=
       { irrefl := fun a => Nat.lt_irrefl a.idx
@@ -417,7 +419,8 @@ theorem sat_raCont_iff {I : Level} (hI : .ra ≤ I) (hp : p.Nodup) (hv : v ∈ p
 
 /-! ### The writer for a single read -/
 
-/-- A transaction with a single read of `x` reads from the writer at position `p.idxOf x`. -/
+/-- Let `ofTrace (writes p ++ w)` be differentiated and let `x ∈ p`. A transaction whose only
+operation reads `x` from key 0 reads from `⟨0, p.idxOf x⟩`. -/
 theorem reads_of_single_read {t : TxnId} {x : ℕ}
     (hd : (ofTrace (writes p ++ w)).Differentiated) (hx : x ∈ p)
     (ht : (ofTrace (writes p ++ w)).txn t = ⟨[.read 0 x]⟩) :

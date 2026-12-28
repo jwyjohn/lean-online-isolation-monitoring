@@ -22,8 +22,11 @@ time and space complexity. The monitoring modules state and prove results about 
 - `lake exe cache get` gets the Mathlib build cache. Do this one time after `lake update`.
 - `lake build` builds the framework library.
 - `lake test` builds the test library. A test fails if its module does not compile.
-  `IsolationMonitoringTest/Audit.lean` examines the axioms of each declaration of the library,
-  public or private. It does not examine the test modules.
+  `IsolationMonitoringTest/Audit.lean` examines the axioms of each declaration, public or private,
+  of each library module that it imports, directly or through other modules. It fails if one of
+  these modules lacks a full import (direct or indirect), if a declaration uses an axiom that is
+  not permitted, or if the number of declarations is below the lower limit. It does not examine
+  the test modules. It cannot examine a module outside its imports.
   `IsolationMonitoringTest/Guards.lean` runs the executable definitions with `#guard`.
 
 ## Toolchain and dependencies
@@ -36,7 +39,7 @@ time and space complexity. The monitoring modules state and prove results about 
 - Start each library module with `module`, public imports, a module docstring, and
   `@[expose] public section`.
 - Start each test module with `module`, imports, and a module docstring. A test module has no
-  public section. Thus its definitions are private to the module.
+  public section. Test definitions are private by default.
 - Mark a test definition `public` only if a different test module uses it. The shared public
   helpers are `agreeAt`, `isStale` and `longInputs` in `IsolationMonitoringTest/Staleness.lean`.
 - Use the `IsolationMonitoring` namespace for project declarations.
@@ -49,12 +52,13 @@ time and space complexity. The monitoring modules state and prove results about 
   procedures for predicates tested with `decide`.
 - Import each library module in `IsolationMonitoring.lean` and each test module in
   `IsolationMonitoringTest.lean`. Also add an `import all` line for each library module to
-  `IsolationMonitoringTest/Audit.lean`. The audit fails if this line is absent.
+  `IsolationMonitoringTest/Audit.lean`. The audit fails if an imported library module lacks a full
+  import.
 - Put a general lemma with the definitions it uses. Put shared monitoring results in a file
   directly under `Monitoring/`. Keep base modules independent of monitoring modules. Keep shared
   monitoring files independent of topic directories.
-- A test module that uses `#guard` needs `meta import IsolationMonitoring`. A definition of a
-  command needs `meta section` and `public meta import` of the Lean modules that it uses.
+- In test modules with `#guard`, use `meta import IsolationMonitoring`. For a command, use a
+  `meta section` and a `public meta import` for each Lean module that the command uses.
 - Proofs by evaluation use `decide` or `decide +kernel`.
 - `Acyclic r` is `Std.Irrefl (TransGen r)`. Dot notation does not find the lemmas of this
   project. Write `Acyclic.mono h hs`, not `hs.mono h`.

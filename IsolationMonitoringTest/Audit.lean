@@ -97,21 +97,25 @@ public meta import Lean.Util.CollectAxioms
 /-!
 # Axiom audit
 
-The command `#assert_permitted_axioms` examines each declaration of the library, public or private.
-The library is the root module `IsolationMonitoring` and the modules that it imports with a name
-that starts with `IsolationMonitoring.`. The audit does not examine the test modules.
+The command `#assert_permitted_axioms` examines each distinct declaration, public or private, of
+every imported module named `IsolationMonitoring` or below that name. It excludes the test modules.
+It cannot check a module outside its imports. These are the modules that this file imports, directly
+or through other modules such as the root `IsolationMonitoring`. The command gives no error for a
+library module that is not one of them.
 
 The command gives an error in each of these cases:
 
+* An imported library module lacks a full import. A full import can be direct or indirect. It is an
+  `import all` line in this file, or a path of `import all` lines that starts in this file. A plain
+  import does not give all private declarations of the module.
 * A declaration uses an axiom that is not `propext`, `Classical.choice`, or `Quot.sound`. A `sorry`,
   a new `axiom`, or a use of `native_decide` causes this error.
-* This file does not import a library module with `import all`. A plain import does not give the
-  private declarations of the module. Thus this file must have one `import all` line for each
-  library module.
-* The number of declarations is less than a fixed lower limit. Then the module filter is not
-  correct.
+* The declaration count is below the fixed lower limit.
 
 An error makes `lake test` fail.
+
+The rule of the project is one direct `import all` line in this file for each library module. The
+command also accepts an indirect full import.
 -/
 
 namespace IsolationMonitoring
@@ -128,18 +132,16 @@ than this number. -/
 def minDeclarations : Nat := 3500
 
 /--
-Examine each declaration, public or private, of each imported module with the name prefix
-`IsolationMonitoring`. Give an error if this file does not import one of these modules with
-`import all`, if a declaration uses an axiom that is not permitted, or if the number of declarations
-is less than `minDeclarations`. Otherwise give the number of examined declarations and the number of
-private declarations among them.
+Check each declaration of the imported library modules. Fail if a module lacks a full import, an
+axiom is outside the permitted set or the count is below `minDeclarations`. Report the total and the
+number of private names.
 -/
 elab "#assert_permitted_axioms" : command => do
   let env ← getEnv
   let library := env.header.modules.filter fun m => (`IsolationMonitoring).isPrefixOf m.module
   let partialImports := (library.filter fun m => !m.importAll).map (·.module)
   unless partialImports.isEmpty do
-    throwError "the audit needs an `import all` line for each of these modules: {partialImports}"
+    throwError "These modules need a full import. {partialImports}"
   let mut count : Nat := 0
   let mut privateCount : Nat := 0
   let mut bad : Array (Name × Array Name) := #[]
@@ -156,7 +158,7 @@ elab "#assert_permitted_axioms" : command => do
   unless bad.isEmpty do
     throwError "declarations with axioms that are not permitted: {bad}"
   if count < minDeclarations then
-    throwError "the audit found only {count} declarations; the module filter is not correct"
+    throwError "The audit found {count} declarations. The minimum is {minDeclarations}."
   logInfo m!"axiom audit: {count} declarations examined in {library.size} modules, \
     {privateCount} of them private, all axioms are permitted"
 

@@ -38,10 +38,11 @@ not a statement about other checkers.
 ## Main statements
 
 * `Staleness.stale_repeatedReads`: each input `repeatedReads k v n` has arrival staleness 1.
-* `Staleness.stale_probe`: the input with the probe has arrival staleness 2, if the probe reads one
-  of the two written values.
-* `Staleness.sat_probe_last`, `Staleness.not_sat_probe_first`: the history satisfies each level if
-  the probe reads the last value, and it violates each level if the probe reads the first value.
+* `Staleness.stale_probe`: let `x ≠ y` and `u ≠ v`. The first arrival writes `u` to `x`. The second
+  arrival writes `v` to `x` and `c` to `y`. The probe reads `c` from `y`, then `b` from `x`. If
+  `b = u` or `b = v`, the input has arrival staleness 2.
+* `Staleness.sat_probe_last`, `Staleness.not_sat_probe_first`: let `x ≠ y` and `u ≠ v` in the same
+  input. For `b = v` the history satisfies every level. For `b = u` it violates every level.
 * `Staleness.staleChecker_not_usesBits`: let a set of inputs contain, for each `n`, an input with
   `Fresh d` and `n + 1` arrivals, all in one fixed session. Then no fixed number of bits is
   sufficient for the states of `staleChecker I d` on this set.

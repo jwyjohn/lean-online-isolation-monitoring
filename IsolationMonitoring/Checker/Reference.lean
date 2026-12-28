@@ -15,8 +15,9 @@ to prove statements about small histories.
 
 ## Main definitions
 
-The procedures on an abstract history `H` get a list `ids` of identifiers. Their correctness needs
-`H.Support ids`: each transaction with a read, a write, or a session order edge is in `ids`.
+The procedures on an abstract history `H` take a list `ids` of identifiers. Their correctness
+theorems assume `H.Support ids`. The list must include each transaction that writes a key and both
+ends of every edge of `so ∪ wr`.
 
 * `AbsHistory.edges H ids`: the list of the edges of `so ∪ wr`.
 * `AbsHistory.inferredEdges H ids I`: the list of the inferred edges for the level `I`.
@@ -112,7 +113,7 @@ def AbsHistory.satB (H : AbsHistory τ κ) [DecidableRel H.so] (ids : List τ) (
 instance : IsTrans τ (fun _ _ : τ => False) := ⟨fun _ _ _ h _ => h⟩
 
 /-- The inferred edges of a level as a list. With `H.Support ids`, the list represents the inferred
-relation for `I`. The premise gets the empty relation as the commit order. -/
+relation for `I`. The premise takes the empty relation as its order argument. -/
 def AbsHistory.inferredEdges (H : AbsHistory τ κ) [DecidableRel H.so] (ids : List τ)
     (I : Level) : FinRel τ :=
   ids.flatMap fun t₃ => (H.reads t₃).zipIdx.flatMap fun r =>

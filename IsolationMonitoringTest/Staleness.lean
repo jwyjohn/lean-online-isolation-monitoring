@@ -27,9 +27,9 @@ namespace IsolationMonitoring.Staleness
 
 open Incremental (arrivalIds)
 
--- The definitions `agreeAt`, `isStale` and `longInputs` are public because the modules in
--- `StalenessLong/` and the module `StalenessLowerBound` import this file and use them. The other
--- definitions of this file are private to it.
+-- Test definitions are private by default. The definitions `agreeAt`, `isStale` and `longInputs`
+-- are public because other test modules use them. The modules in `StalenessLong/` use all three.
+-- The module `StalenessLowerBound` uses `isStale`.
 
 /-- The weak levels. -/
 def weakLevels : List Level := [.rc, .ra, .cc]

@@ -381,8 +381,8 @@ theorem distinguishable_of_ser_readAfterWrite (hi : .ra ≤ I) (π : Equiv.Perm 
 
 /--
 For RA through SER, different orders or different choices of the optional read give prefixes that
-are distinguishable on `threeSessionInputs (N + 1)`. For two different initial reads, the probe
-reads the value that session 0 wrote later.
+are distinguishable on `threeSessionInputs (N + 1)`. For equal writer orders and two different
+initial reads, the probe reads the value that session 0 wrote later.
 -/
 theorem distinguishable_sessionPrefix (hi : .ra ≤ I) (p q : prefixIndex N) (hne : p ≠ q) :
     Distinguishable I (threeSessionInputs (N + 1)) (sessionPrefix p) (sessionPrefix q) := by
@@ -585,7 +585,7 @@ theorem factorial_min_le_two_pow (hm : 1 ≤ min d V)
 
 /-! ### Smaller sets of inputs for RC and for CC through SER -/
 
-/-- A correct finite checker exists for RC with only session 0. -/
+/-- For each `d`, a correct finite checker exists for RC on `oneSessionInputs d`. -/
 theorem exists_finite_monitors_oneSessionInputs (d : ℕ) :
     ∃ C : OnlineChecker ℕ ℕ, Finite C.State ∧ C.Monitors .rc (oneSessionInputs d) := by
   obtain ⟨C, hf, hC⟩ := exists_finite_monitors_threeSessionInputs .rc d
@@ -613,13 +613,13 @@ theorem oneOperationInputs.atMost {l : List (Arrival ℕ ℕ)} (h : oneOperation
     atMostOneOperationInputs d l :=
   ⟨h.1, fun a ha => ⟨(h.2 a ha).1, (h.2 a ha).2.le⟩⟩
 
-/-- A correct finite checker exists when each transaction has at most one operation. -/
+/-- For each `d` and level, a correct finite checker exists on `atMostOneOperationInputs d`. -/
 theorem exists_finite_monitors_atMostOneOperationInputs (I : Level) (d : ℕ) :
     ∃ C : OnlineChecker ℕ ℕ, Finite C.State ∧ C.Monitors I (atMostOneOperationInputs d) := by
   obtain ⟨C, hf, hC⟩ := exists_finite_monitors_threeSessionInputs I d
   exact ⟨C, hf, hC.mono fun _ h => h.1⟩
 
-/-- A correct finite checker exists when each transaction has one operation. -/
+/-- For each `d` and level, a correct finite checker exists on `oneOperationInputs d`. -/
 theorem exists_finite_monitors_oneOperationInputs (I : Level) (d : ℕ) :
     ∃ C : OnlineChecker ℕ ℕ, Finite C.State ∧ C.Monitors I (oneOperationInputs d) := by
   obtain ⟨C, hf, hC⟩ := exists_finite_monitors_atMostOneOperationInputs I d

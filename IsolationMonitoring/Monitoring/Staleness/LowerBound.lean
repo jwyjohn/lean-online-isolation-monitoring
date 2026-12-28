@@ -64,8 +64,11 @@ Let a checker be correct on this set. Let `orderProbeVersions I N ≤ min d V`.
 For `N = V = d`, `Window.rc_factorial_le_card` gives at least `d !` states for RC.
 `Window.rc_factorial_le_two_pow_twoSessionInputs` gives `d ! ≤ 2 ^ b` for a code of `b` bits on
 `writerPrefixes d`. The module `LowerBoundCausal` gives the same bounds for CC through SER with two
-sessions. For `1 ≤ d`, `LowerBoundSessions` gives the bounds for all levels with session
-identifiers 0 to 2.
+sessions.
+
+For `1 ≤ d` and each level `I`, a finite checker that is correct on `Sessions.threeSessionInputs d`
+needs at least `d !` states. The bit bound for all levels in `LowerBoundSessions` applies to
+`Sessions.distinguishingPrefixes I d`. It is `d ! ≤ 2 ^ b`.
 
 For `1 ≤ d`, `Window.factorial_sub_one_le_card` gives at least `(d - 1)!` states for all levels
 on `twoSessionInputs d d (d - 1)`. `Window.factorial_sub_one_le_two_pow` gives `(d - 1)! ≤ 2 ^ b`
