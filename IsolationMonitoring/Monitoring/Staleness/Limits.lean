@@ -12,17 +12,20 @@ public import Mathlib.Data.Fintype.Order
 The file `Size.lean` gives a bound on the number of transactions and list entries that the checker
 keeps. This file shows what the bound does not give. It contains two negative results.
 
-* **This checker.** The checker `staleChecker I d` does not keep its states in a fixed number of
-  bits. One session, one key, one value, and transactions with one operation are sufficient for this
-  result. The number of entries stays below a fixed number for the same inputs. The number of
-  bits grows, because the position of a transaction in its session grows.
-* **Each checker.** Let the values come from an infinite set, and let `2 ≤ d`. Then no correct
-  checker for the inputs with arrival staleness `d` has a finite number of states. This is true for
-  each level. One session, two keys, three transactions, and two operations in each transaction are
-  sufficient for this result.
+* **This checker.** Let `1 ≤ d`, and let a key and a value exist. Then `staleChecker I d` does not
+  keep its states in a fixed number of bits for the inputs with arrival staleness `d`. One session,
+  one key, one value, and transactions with one operation are sufficient for this result. For the
+  same inputs, the number of entries is at most a fixed number. The number of bits grows, because
+  the position of a transaction in its session grows.
+* **Each checker.** Let two different keys exist, let the values come from an infinite set, and let
+  `2 ≤ d`. Then no correct checker for the inputs with arrival staleness `d` has a finite number of
+  states. This is true for each level. One session, two keys, three transactions, and at most two
+  operations in each transaction are sufficient for this result.
 
-Thus, for values from an infinite set, a staleness bound does not give a finite number of states. It
-gives a bound on the number of stored transactions.
+Thus, with the conditions of the second result, a staleness bound does not give a correct checker
+with a finite number of states. For `staleChecker`, a staleness bound gives a bound on the number of
+stored transactions. This is true for a fixed number of keys and a fixed number of sessions. It is
+not a statement about other checkers.
 
 ## Main definitions
 
@@ -32,14 +35,18 @@ gives a bound on the number of stored transactions.
 
 ## Main statements
 
-* `Staleness.staleChecker_not_usesBits`: a sufficient condition on a set of inputs. No fixed number
-  of bits is sufficient for the states of `staleChecker I d` on this set.
-* `Staleness.staleChecker_not_usesBits_stale`: the result for the inputs of `Admissible.stale d`
-  with one session.
-* `Staleness.entries_repeatedReads_le`: the number of entries for the inputs `repeatedReads k v n`.
+* `Staleness.staleChecker_not_usesBits`: let a set of inputs contain, for each `n`, an input with
+  `Fresh d` and `n + 1` arrivals, all in one fixed session. Then no fixed number of bits is
+  sufficient for the states of `staleChecker I d` on this set.
+* `Staleness.staleChecker_not_usesBits_stale`: the first result, for the inputs of
+  `Admissible.stale d` with one session.
+* `Staleness.entries_repeatedReads_le`: a bound on the number of entries for the inputs
+  `repeatedReads k v n`. It does not depend on `n`.
+* `Staleness.not_finite_state_of_monitors_twoKeyInput`: the second result for the small inputs.
 * `Staleness.not_finite_state_of_monitors`: the second result.
-* `Staleness.exists_finite_monitors_stale_iff`: a correct checker with a finite number of states
-  exists if and only if `d ≤ 1`.
+* `Staleness.exists_finite_monitors_stale_iff`: let two different keys exist, and let the values
+  come from an infinite set. Then a correct checker with a finite number of states exists if and
+  only if `d ≤ 1`.
 -/
 
 @[expose] public section
@@ -52,7 +59,8 @@ variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {I : Level} {d : ℕ}
 
 /-! ### The bits of the states of this checker -/
 
-/-- In a run with one session, the state contains the identifier of the last arrival. -/
+/-- Let an input satisfy `Fresh d`, and let it have one or more arrivals, all in session `s`. Then
+the list `lasts` of the state contains only the identifier of the last arrival. -/
 theorem lasts_run_of_sid_eq {l : List (Arrival κ ν)} {a : Arrival κ ν} {s : ℕ}
     (hf : Fresh d (l ++ [a])) (hs : ∀ b ∈ l ++ [a], b.sid = s) :
     ((staleChecker I d).run (l ++ [a])).lasts = [⟨s, l.length⟩] := by
@@ -75,7 +83,7 @@ theorem lasts_run_of_sid_eq {l : List (Arrival κ ν)} {a : Arrival κ ν} {s : 
 
 /--
 **No fixed number of bits for this checker.** Let a set of inputs `P` contain, for each `n`, an
-input with `n + 1` arrivals of session `s` and with `Fresh d`. Then no number of bits `b` is
+input with `Fresh d` and with `n + 1` arrivals, all in session `s`. Then no number of bits `b` is
 sufficient for the states of `staleChecker I d` on `P`.
 
 This result is about the representation of the state in this checker. It is not a lower bound for
@@ -113,7 +121,7 @@ theorem repeatedReads_succ (k : κ) (v : ν) (n : ℕ) :
   rw [repeatedReads, List.replicate_succ', repeatedReads, List.cons_append]
 
 omit [DecidableEq κ] [DecidableEq ν] in
-/-- Each arrival of `repeatedReads k v n` is in session 0, and its key is `k`. -/
+/-- Each arrival of `repeatedReads k v n` is in session 0, and it writes no key other than `k`. -/
 theorem repeatedReads_spec {k : κ} {v : ν} {n : ℕ} {a : Arrival κ ν}
     (ha : a ∈ repeatedReads k v n) : a.sid = 0 ∧ ∀ x ∈ a.txn.writeKeys, x = k := by
   rcases List.mem_cons.mp ha with rfl | ha
@@ -149,9 +157,10 @@ theorem stale_repeatedReads (k : κ) (v : ν) (n : ℕ) : Admissible.stale 1 (re
       simp [Txn.extReads, Txn.extReadsAux, hv]
 
 /--
-Let `1 ≤ d`. No number of bits is sufficient for the states of `staleChecker I d` on the inputs with
-arrival staleness `d` and one session. The sets of keys and values can have one member. For example,
-the theorem applies to `d = 2` and to keys and values of type `Unit`.
+Let `1 ≤ d`, and let a key and a value exist. Then no number of bits is sufficient for the states of
+`staleChecker I d` on the inputs with arrival staleness `d` and all arrivals in session 0. The sets
+of keys and values can have only one member. For example, the theorem applies to `d = 2` and to keys
+and values of type `Unit`.
 -/
 theorem staleChecker_not_usesBits_stale [Nonempty κ] [Nonempty ν] (I : Level) (hd : 1 ≤ d) (b : ℕ) :
     ¬ (staleChecker I d : OnlineChecker κ ν).UsesBits
@@ -169,8 +178,9 @@ example (I : Level) : ¬ ∃ b, (staleChecker I 2 : OnlineChecker Unit Unit).Use
   fun ⟨b, hb⟩ => staleChecker_not_usesBits_stale I (by decide) b hb
 
 /--
-The number of entries has a bound that does not depend on `n`. Thus the number of bits in
-`staleChecker_not_usesBits_stale` grows only because the entries become larger.
+Let `M` be `keptBound d 1 1`. After the input `repeatedReads k v n`, the state contains at most
+`M + M ^ 2` entries. This number does not depend on `n`. The theorem counts entries. It does not
+give a bound on the number of bits of an entry.
 -/
 theorem entries_repeatedReads_le (I : Level) (d : ℕ) (k : κ) (v : ν) (n : ℕ) :
     ((staleChecker I d).run (repeatedReads k v n)).entries ≤
@@ -182,8 +192,8 @@ theorem entries_repeatedReads_le (I : Level) (d : ℕ) (k : κ) (v : ν) (n : �
 /-! ### The number of states of each checker -/
 
 /--
-The small inputs for the second result: at most three arrivals, one session, the keys `x` and `y`,
-and at most two operations in each transaction.
+The small inputs for the second result. An input has at most three arrivals, all in session 0. Each
+transaction has at most two operations. Each operation uses the key `x` or the key `y`.
 -/
 def TwoKeyInput (x y : κ) (l : List (Arrival κ ν)) : Prop :=
   l.length ≤ 3 ∧ ∀ a ∈ l, a.sid = 0 ∧ a.txn.ops.length ≤ 2 ∧ ∀ o ∈ a.txn.ops, o.key = x ∨ o.key = y
@@ -200,8 +210,8 @@ def probe (x y : κ) (c b : ν) : Arrival κ ν := ⟨0, ⟨[.read y c, .read x 
 variable {x y : κ} {c u v b : ν}
 
 omit [DecidableEq ν] in
-/-- The staleness bound `d` for the input with a probe is a condition on the two reads of the
-probe. -/
+/-- Let the keys `x` and `y` be different. The input with a probe satisfies `Fresh d` if and only if
+each read of the probe returns one of the last `d` versions. -/
 theorem fresh_probe_iff (hxy : x ≠ y) :
     Fresh d [firstWrite x u, secondWrite x y c v, probe x y c b] ↔
       c ∈ [c].take d ∧ b ∈ [v, u].take d := by
@@ -220,7 +230,9 @@ theorem fresh_probe_iff (hxy : x ≠ y) :
   simp only [hr, List.forall_mem_cons, hx, hy, h₁, true_and, List.not_mem_nil, false_imp_iff,
     implies_true, and_true]
 
-/-- The input with a probe has arrival staleness 2, if the probe reads one of the two values. -/
+/-- Let the keys `x` and `y` be different, and let the values `u` and `v` of `x` be different. Let
+the probe read `u` or `v` from `x`. Then the input with the probe has arrival staleness 2. The value
+`c` of `y` is arbitrary. -/
 theorem stale_probe (hxy : x ≠ y) (huv : u ≠ v) (hb : b = u ∨ b = v) :
     Admissible.stale 2 [firstWrite x u, secondWrite x y c v, probe x y c b] := by
   refine Admissible.stale_iff.mpr ⟨differentiated_ofTrace_iff.mpr ?_,
@@ -238,14 +250,16 @@ theorem stale_probe (hxy : x ≠ y) (huv : u ≠ v) (hb : b = u ∨ b = v) :
     simpa [hp] using h
   · simp [firstWrite, secondWrite, probe, Txn.IntConsistent, Txn.intConsAux]
 
-/-- The probe of the last value is correct for each level: the arrival order is a serial order. -/
+/-- Let the keys `x` and `y` be different, and let the values `u` and `v` of `x` be different. Then
+the history with the probe of the last value `v` satisfies each level. -/
 theorem sat_probe_last (hxy : x ≠ y) (huv : u ≠ v) (I : Level) :
     ofTrace [firstWrite x u, secondWrite x y c v, probe x y c v] ⊨ I :=
   sat_of_fresh_one I (stale_probe hxy huv (Or.inr rfl)).differentiated
     ((fresh_probe_iff hxy).mpr ⟨by simp, by simp⟩)
 
-/-- The probe of the first value violates each level: it reads `y` from the second arrival and then
-the older version of `x`. -/
+/-- Let the keys `x` and `y` be different, and let the values `u` and `v` of `x` be different. Then
+the history with the probe of the first value `u` violates each level. The probe reads `y` from the
+second arrival and then the older version of `x`. -/
 theorem not_sat_probe_first (hxy : x ≠ y) (huv : u ≠ v) (I : Level) :
     ¬ ofTrace [firstWrite x u, secondWrite x y c v, probe x y c u] ⊨ I := by
   refine not_sat_ofTrace_of_stale_read (a := firstWrite x u) (b := secondWrite x y c v)
@@ -258,9 +272,10 @@ theorem not_sat_probe_first (hxy : x ≠ y) (huv : u ≠ v) (I : Level) :
   · simp [secondWrite, Txn.Writes, Txn.writeKeys, Op.writeKey?]
 
 /--
-**No finite number of states for a correct checker.** Let the values come from an infinite set. Let
-a checker be correct for a level `I` on the small inputs with arrival staleness 2. Then the checker
-does not have a finite number of states.
+**No finite number of states for a correct checker.** Let the values come from an infinite set, and
+let the keys `x` and `y` be different. Let a checker be correct for a level `I` on the inputs of
+`TwoKeyInput x y` with arrival staleness 2. Then the checker does not have a finite number of
+states.
 
 The proof uses two values of one key. After the first two arrivals, the checker must know which of
 the two values is the older one. A finite number of states is not sufficient for this.
@@ -301,12 +316,12 @@ theorem not_finite_state_of_monitors_twoKeyInput [Infinite ν] (hxy : x ≠ y) (
   exact hfirst huv (hverdict.symm.trans (hlast (Ne.symm hua)))
 
 /--
-Let the values come from an infinite set, let two different keys exist, and let `2 ≤ d`. Let a checker
-be correct for some level on the inputs with arrival staleness `d`. Then the checker does not have a
-finite number of states.
+Let the values come from an infinite set, let two different keys exist, and let `2 ≤ d`. Let a
+checker be correct for some level on the inputs with arrival staleness `d`. Then the checker does
+not have a finite number of states.
 
-Thus a staleness bound does not give a finite number of states. It gives a bound on the number of
-stored transactions, see `kept_run_le`.
+The theorem `kept_run_le` gives a bound on the number of transactions that `staleChecker` stores,
+for a fixed number of keys and sessions. It is not a bound for each correct checker.
 -/
 theorem not_finite_state_of_monitors [Nontrivial κ] [Infinite ν] (hd : 2 ≤ d)
     (C : OnlineChecker κ ν) (h : C.Monitors I (Admissible.stale d)) : ¬ Finite C.State := by

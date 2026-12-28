@@ -12,20 +12,25 @@ of keys, and the number of sessions. It does not depend on the length of the inp
 
 This is not a bound on the number of bits. The state contains transaction identifiers and values. An
 identifier contains a position in a session, and it needs more bits when the session becomes longer.
-A value also needs more bits when more values occur. The file `Limits.lean` proves that no fixed
-number of bits is sufficient.
+A value also needs more bits when more values occur. The file `Limits.lean` gives a condition on the
+set of inputs. If the condition holds, no fixed number of bits is sufficient for the states.
 
 ## The kept transactions
 
 * The live transactions: the writers of the last `d` versions of each key, and the last transaction
-  of each session. The parents of a new transaction are live: the writers that it reads from, and
-  the last transaction of its session.
+  of each session.
 * The anchors: a live transaction `u` has at most one anchor for each session and each key `x`. Let
   the writers of `x` in the session that are `u` or an ancestor of `u` in `so ∪ wr` be given. The
   anchor is the last one of them. The last writer of a key in a session is an anchor of the last
   transaction of the session.
 
-The checker keeps the transitive closure of the saturated relation on the kept transactions.
+For a new transaction, the checker uses the writers of its external reads and the last transaction
+of its session. These transactions are live, because the checker stops at an external read outside
+the staleness bound. The predicate `Parent` in `Arrival.lean` is different. It also contains all
+earlier transactions of the session, and the checker can forget some of them.
+
+Let the level be RC, RA, or CC, and let the input be differentiated and satisfy `Fresh d`. Then the
+checker keeps the transitive closure of the saturated relation on the kept transactions.
 
 ## Main definitions
 
@@ -40,8 +45,8 @@ The checker keeps the transitive closure of the saturated relation on the kept t
 ## An external read outside the staleness bound
 
 An external read can return a value that is not one of the last `d` versions of its key. Then the
-checker sets the flag `broken` and stops. It does not report a violation, because such a read can be
-correct. The verdict is `false` only if the checker found a cycle.
+checker sets the flag `broken` and stops. The read does not change the verdict, because such a read
+can be correct. The verdict is `false` if and only if the checker found a cycle before.
 -/
 
 @[expose] public section
@@ -62,7 +67,7 @@ deriving DecidableEq, Repr
 
 /--
 An anchor of a live transaction `node`: the last writer of `key` in one session that is `node` or
-an ancestor of `node`.
+an ancestor of `node`. The predicate `IsAnchor` gives the exact meaning.
 -/
 structure Anchor (κ : Type) where
   /-- The live transaction. -/
@@ -73,7 +78,8 @@ structure Anchor (κ : Type) where
   writer : TxnId
 deriving DecidableEq, Repr
 
-/-- The state of the checker. -/
+/-- The state of the checker. Each field comment gives the purpose of the field. The structure `Inv`
+and the theorem `versions_run` give the exact meaning and its conditions. -/
 structure State (κ ν : Type) where
   /-- The last `d` versions of each key, the newest version first. -/
   versions : List (Version κ ν)
@@ -97,18 +103,19 @@ def init : State κ ν := ⟨[], [], [], [], false, false⟩
 /-- The live transactions: the writers of the kept versions and the last transactions. -/
 def live (σ : State κ ν) : List TxnId := σ.versions.map Version.writer ++ σ.lasts
 
-/-- The kept transactions: the live transactions and their anchors. -/
+/-- The kept transactions: the live transactions and the writers of the anchors. -/
 def kept (σ : State κ ν) : List TxnId := σ.live ++ σ.anchors.map Anchor.writer
 
-/-- The last transaction of session `s`. The list is empty if the session is empty. -/
+/-- The members of `σ.lasts` in session `s`. If the invariant holds, the list contains only the last
+transaction of the session, or it is empty if the session is empty. -/
 def prev (σ : State κ ν) (s : ℕ) : List TxnId := σ.lasts.filter fun u => u.sid = s
 
 end State
 
 variable [DecidableEq κ]
 
-/-- Keep the first versions of each key. The list `seen` contains the keys of the versions
-before. -/
+/-- Keep the first versions of each key, at most `d` for each key. The list `seen` contains the keys
+of the versions that the function kept before. These versions count for the number `d`. -/
 def trimAux (d : ℕ) : List κ → List (Version κ ν) → List (Version κ ν)
   | _, [] => []
   | seen, e :: L =>
@@ -121,12 +128,13 @@ def trim (d : ℕ) (L : List (Version κ ν)) : List (Version κ ν) := trimAux 
 def newVersions (T : Txn κ ν) (t : TxnId) : List (Version κ ν) :=
   T.writeKeys.dedup.filterMap fun k => (T.lastWrite k).map fun v => ⟨k, v, t⟩
 
-/-- The key of an external read and the writer of its value, if the state contains the version. -/
+/-- The key of an external read and the writer of its value. The writer comes from the first version
+in the list `V` with this key and this value. If no such version exists, the result is `none`. -/
 def lookup [DecidableEq ν] (V : List (Version κ ν)) (kv : κ × ν) : Option (κ × TxnId) :=
   (V.find? fun e => e.key = kv.1 ∧ e.val = kv.2).map fun e => (kv.1, e.writer)
 
-/-- The identifier of the next transaction of session `s`. The list `prev` contains the last
-transaction of the session. -/
+/-- The identifier of the next transaction of session `s`. The list argument contains the last
+transaction of the session, or it is empty if the session is empty. -/
 def newId (s : ℕ) : List TxnId → TxnId
   | [] => ⟨s, 0⟩
   | u :: _ => ⟨s, u.idx + 1⟩
@@ -137,8 +145,10 @@ in the writer of the read. The list `rs` contains the external reads of the new 
 their writers, and the read has the index `j`. The list `prev` contains the last transaction of the
 session.
 
-Each candidate is a kept writer of `x` that satisfies the premise of the level `I`, for RC, RA, and
-CC. A candidate can be the writer of the read. Then it gives no edge, and `newEdges` removes it.
+The definition is for RC, RA, and CC. For each other level, it gives the candidates of CC. For RC,
+RA, and CC, let the state satisfy the invariant. Then each candidate writes `x` and satisfies the
+premise of the level, see `Inv.sources_sound`. A candidate can be the writer of the read. Then it
+gives no edge, and `newEdges` removes it.
 -/
 def sources (I : Level) (A : List (Anchor κ)) (prev : List TxnId) (rs : List (κ × TxnId)) (j : ℕ)
     (x : κ) : List TxnId :=
@@ -160,14 +170,19 @@ def newEdges (I : Level) (A : List (Anchor κ)) (prev : List TxnId) (rs : List (
     rs.zipIdx.flatMap fun r =>
       ((sources I A prev rs r.2 r.1.1).filter (· ≠ r.1.2)).map fun t₂ => (t₂, r.1.2)
 
-/-- The writers that can be an anchor of the new transaction `t`: `t` and the anchors of its
-parents. -/
-def candidates (T : Txn κ ν) (A : List (Anchor κ)) (parents : List TxnId) (t : TxnId) :
+/--
+The candidates for the anchors of the new transaction `t`. The first part contains `t` for each key
+that it writes. The second part contains the writer of each anchor of a transaction in the list `P`.
+The function `update` uses for `P` the last transaction of the session and the writers of the
+external reads.
+-/
+def candidates (T : Txn κ ν) (A : List (Anchor κ)) (P : List TxnId) (t : TxnId) :
     List (Anchor κ) :=
   (T.writeKeys.map fun x => ⟨t, x, t⟩) ++
-    (A.filter fun e => e.node ∈ parents).map fun e => ⟨t, e.key, e.writer⟩
+    (A.filter fun e => e.node ∈ P).map fun e => ⟨t, e.key, e.writer⟩
 
-/-- For each session and each key, keep the candidate that is the last in the session. -/
+/-- For each session and each key, keep the candidate with the last writer in the session. The
+result has no duplicate. -/
 def newAnchors (C : List (Anchor κ)) : List (Anchor κ) :=
   (C.filter fun e => ∀ e' ∈ C, e'.key = e.key → e'.writer.sid = e.writer.sid →
     e'.writer.idx ≤ e.writer.idx).dedup
@@ -194,7 +209,8 @@ def update (I : Level) (d : ℕ) (σ : State κ ν) (s : ℕ) (T : Txn κ ν) (r
 
 /--
 The step for one arrival. If the flag `broken` is `true`, the state does not change. If an external
-read does not return a kept version, the flag becomes `true`.
+read does not return a version of the state, the flag becomes `true`, and the other data do not
+change. In all other cases, the function `update` gives the new state.
 -/
 def step [DecidableEq ν] (I : Level) (d : ℕ) (σ : State κ ν) (a : Arrival κ ν) : State κ ν :=
   if σ.broken then σ

@@ -8,8 +8,8 @@ public import IsolationMonitoring.Isolation.Hierarchy
 /-!
 # Arrival staleness one
 
-Let each external read return the latest version of its key that arrived. This file gives two
-statements about the arrival order.
+Let each external read return the latest version of its key that arrived before the reader. This
+file gives two statements about the arrival order.
 
 * The first statement is about the abstract history. If the input is differentiated, the arrival
   order is a commit order for Serializability. Thus the history satisfies each isolation level.
@@ -35,7 +35,8 @@ open History
 
 variable {κ ν : Type} [DecidableEq κ] {l : List (Arrival κ ν)}
 
-/-- The writer of the latest version of a key is after each other writer of the key. -/
+/-- Let `v` be the value of the latest version of key `k`. Then a transaction exists whose last
+write of `k` has the value `v`. Each other writer of `k` is before it in the arrival order. -/
 theorem exists_latest_writer {k : κ} {v : ν} (h : (versions l k).head? = some v) :
     ∃ u ∈ ofTrace l, ((ofTrace l).txn u).lastWrite k = some v ∧
       ∀ c ∈ ofTrace l, k ∈ ((ofTrace l).txn c).writeKeys → c = u ∨ ltOf (arrivalIds l) c u := by
@@ -69,8 +70,8 @@ variable [DecidableEq ν]
 
 /--
 **The arrival order is a commit order.** Let an input be differentiated, and let each external read
-return the latest version of its key that arrived. Then the abstract history satisfies the axiom of
-Serializability with the arrival order.
+return the latest version of its key that arrived before the reader. Then the abstract history
+satisfies the axiom of Serializability with the arrival order.
 
 This statement does not speak about internal reads. See `serialOrder_arrivalIds` for the statement
 about serial execution.
@@ -122,8 +123,8 @@ theorem satWith_ser_arrivalIds (hd : (ofTrace l).Differentiated) (hf : Fresh 1 l
         exact hax t₃ j k t₁ t₂ hr hne hw
           (((ltOf_concat hnot).mp hp).resolve_right fun h => ht₃ h.2)
 
-/-- If each external read of a differentiated input returns the latest version that arrived, the
-history satisfies each level. -/
+/-- Let an input be differentiated, and let each external read return the latest version of its key
+that arrived before the reader. Then the history satisfies each level. -/
 theorem sat_of_fresh_one (I : Level) (hd : (ofTrace l).Differentiated) (hf : Fresh 1 l) :
     ofTrace l ⊨ I := by
   have hser : ofTrace l ⊨ .ser :=
@@ -140,7 +141,8 @@ theorem serialOrder_arrivalIds (h : Admissible.stale 1 l) :
   ⟨arrivalIds_perm l, (serialOrder_iff h.differentiated (arrivalIds_perm l)).mpr
     ⟨h.1.wellFormed, satWith_ser_arrivalIds h.differentiated h.2⟩⟩
 
-/-- The checker that always accepts is correct on inputs with arrival staleness 1. -/
+/-- For each level, the checker that always accepts is correct on the inputs with arrival
+staleness 1. -/
 theorem trivial_monitors_stale_one (I : Level) :
     (⟨Unit, (), fun _ _ => (), fun _ => true⟩ : OnlineChecker κ ν).Monitors I
       (Admissible.stale 1) :=

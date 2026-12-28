@@ -7,9 +7,10 @@ public import IsolationMonitoring.Monitoring.Staleness.Invariant
 
 ## Main statements
 
-* `Staleness.kept_update`: a transaction that the checker keeps after a step is the new transaction,
-  or the checker kept it before the step. Thus a forgotten transaction does not come back.
-* `Staleness.Inv.update`: one arrival keeps the invariant.
+* `Staleness.kept_update`: each transaction that the checker keeps after `update` is the new
+  transaction, or the checker kept it before.
+* `Staleness.Inv.update`: for RC, RA, and CC, one arrival keeps the invariant. The arrival must
+  satisfy `GoodArrival`, and the writers of its external reads must be live.
 -/
 
 @[expose] public section
@@ -28,7 +29,7 @@ variable {I : Level} {d : ℕ} {σ : State κ ν} {s : ℕ} {T : Txn κ ν} {rs 
 theorem newId_mem_live : newId s (σ.prev s) ∈ (update I d σ s T rs).live :=
   List.mem_append_right _ List.mem_cons_self
 
-/-- A live transaction after a step is the new transaction, or it was live before the step. -/
+/-- A live transaction after `update` is the new transaction, or it was live before. -/
 theorem live_update (h : u ∈ (update I d σ s T rs).live) :
     u = newId s (σ.prev s) ∨ u ∈ σ.live := by
   rcases List.mem_append.mp h with h | h
@@ -48,8 +49,8 @@ theorem mem_anchors_update : e ∈ (update I d σ s T rs).anchors ↔
   exact Iff.rfl
 
 /--
-**No return.** A kept transaction after a step is the new transaction, or the checker kept it before
-the step.
+**Only the new transaction is added.** A kept transaction after `update` is the new transaction, or
+the checker kept it before.
 -/
 theorem kept_update (h : u ∈ (update I d σ s T rs).kept) :
     u ∈ σ.kept ∨ u = newId s (σ.prev s) := by
@@ -77,7 +78,8 @@ end Syntax
 variable [DecidableEq ν] {H : History κ ν} {σ : State κ ν} {s : ℕ} {T : Txn κ ν} {I : Level}
   {d : ℕ} {e : Anchor κ}
 
-/-- The anchors of an old transaction do not change. -/
+/-- Let the arrival satisfy `GoodArrival`. Then the anchors of each transaction of `H` do not
+change. -/
 theorem isAnchor_push_of_ne (h : GoodArrival H s T) (he : e.node ∈ H) :
     IsAnchor (H.push s T) e ↔ IsAnchor H e := by
   have hr : ∀ a, ReflTransGen (H.push s T).toAbs.rel a e.node ↔
@@ -97,7 +99,8 @@ namespace Inv
 variable (inv : Inv I H σ)
 include inv
 
-/-- The checker finds the correct anchors of the new transaction. -/
+/-- Let the invariant hold, let the arrival satisfy `GoodArrival`, and let the writers of its
+external reads be live. Then the checker finds exactly the anchors of the new transaction. -/
 theorem mem_newAnchors_iff (h : GoodArrival H s T)
     (hlive : ∀ w ∈ (newReads H T).map Prod.snd, w ∈ σ.live) :
     e ∈ newAnchors (candidates T σ.anchors (σ.prev s ++ (newReads H T).map Prod.snd)
@@ -134,7 +137,7 @@ theorem mem_newAnchors_iff (h : GoodArrival H s T)
         have hw' := (writes_push_of_ne (ne_nextId (reflTransGen_rel_mem hcp hp.mem))).mp hw
         obtain ⟨c', hc', hs, hle⟩ := exists_anchor hw' hr
         exact ⟨c', mem_candidates.mpr ⟨rfl, Or.inr ⟨p', hp', (inv.anchors _).mpr
-          ⟨live_of_parent hlive hp', hc'⟩⟩⟩, hs, hle⟩
+          ⟨live_of_mem_prev_append hlive hp', hc'⟩⟩⟩, hs, hle⟩
   rw [mem_newAnchors]
   constructor
   · rintro ⟨hc, hmax⟩
@@ -157,7 +160,11 @@ theorem mem_newAnchors_iff (h : GoodArrival H s T)
     obtain ⟨hw, hr⟩ := hsound c he'
     exact h₃ c hs hw hr
 
-/-- **The step.** One arrival keeps the invariant. -/
+/--
+**The step.** Let the invariant hold, and let the level be RC, RA, or CC. Let the arrival satisfy
+`GoodArrival`, and let the writers of its external reads be live. Then the invariant holds after
+`update` for the history with the new transaction.
+-/
 theorem update (hI : I ≤ .cc) (h : GoodArrival H s T)
     (hlive : ∀ w ∈ (newReads H T).map Prod.snd, w ∈ σ.live) :
     Inv I (H.push s T) (Staleness.update I d σ s T (newReads H T)) := by
@@ -179,7 +186,7 @@ theorem update (hI : I ≤ .cc) (h : GoodArrival H s T)
   have hclosure := inv.transGen_newEdges (s := s) hI hlive
   rw [← saturation_push hI h] at hclosure
   refine ⟨?_, acyclic_rel_push h inv.acyclic, ?_, ?_, ?_, ?_, ?_⟩
-  · -- each read has a writer
+  · -- each external read has a writer
     intro u hu kv hkv
     rcases mem_push.mp (mem_ids.mp hu) with hu | rfl
     · rw [txn_push_of_mem s T hu] at hkv

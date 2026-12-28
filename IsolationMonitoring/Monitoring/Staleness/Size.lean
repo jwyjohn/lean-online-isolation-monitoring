@@ -16,7 +16,8 @@ does not depend on the length of the input. The bound holds for each input, also
 **The bounds do not count bits.** An entry contains transaction identifiers, a key, or a value. An
 identifier needs a number of bits that grows with the length of its session. A value needs a number
 of bits that grows with the number of different values. Thus the results do not give a fixed number
-of bits or a finite number of states. The file `Limits.lean` proves these two limits.
+of bits or a finite number of states. The file `Limits.lean` contains two negative results and their
+conditions.
 
 ## Main definitions
 
@@ -27,9 +28,10 @@ of bits or a finite number of states. The file `Limits.lean` proves these two li
 
 ## Main statements
 
-* `Staleness.length_kept_run_le`: the bound for a set of keys and a set of sessions.
+* `Staleness.length_kept_run_le`: the bound for the inputs with their written keys in a finite set
+  and their sessions in a finite set.
 * `Staleness.kept_run_le`: after each input with `K` keys and `k` sessions, the state contains at
-  most `keptBound d K k` transactions.
+  most `keptBound d K k` transactions. The number `k` is `Params.sessions`, see the theorem.
 * `Staleness.entries_run_le`: the number of entries of the state is at most `M + M ^ 2` with
   `M = keptBound d K k`.
 
@@ -44,7 +46,8 @@ open History
 
 variable {κ ν : Type} [DecidableEq κ]
 
-/-- The maximum number of kept transactions for the bound `d`, `K` keys, and `k` sessions. -/
+/-- The bound on the number of kept transactions, for the staleness bound `d`, `K` keys, and `k`
+sessions. -/
 def keptBound (d K k : ℕ) : ℕ := (K * d + k) * (1 + k * K)
 
 theorem keptBound_mono {d K K' k k' : ℕ} (hK : K ≤ K') (hk : k ≤ k') :
@@ -82,7 +85,8 @@ structure SizeInv (d : ℕ) (Ks : Finset κ) (Ss : Finset ℕ) (σ : State κ ν
 
 variable {d : ℕ} {Ks : Finset κ} {Ss : Finset ℕ} {σ : State κ ν}
 
-/-- The number of versions is the sum of the numbers of versions for each key. -/
+/-- Let the key of each version of the list `L` be in `Ks`. Then the length of `L` is the sum of the
+numbers of versions for the keys in `Ks`. -/
 theorem length_eq_sum_filter {L : List (Version κ ν)} (h : ∀ e ∈ L, e.key ∈ Ks) :
     L.length = ∑ k ∈ Ks, (L.filter fun e => e.key = k).length := by
   have hs : ∀ k ∈ (↑(L.map Version.key) : Multiset κ), k ∈ Ks := by simpa using h
@@ -120,13 +124,15 @@ theorem length_anchors_le : σ.anchors.length ≤ σ.live.length * (Ss.card * Ks
   · rw [Finset.card_product, Finset.card_product]
     exact Nat.mul_le_mul_right _ (List.toFinset_card_le _)
 
-/-- The number of kept transactions is at most the bound. -/
+/-- If the size invariant holds for `Ks` and `Ss`, the state contains at most
+`keptBound d Ks.card Ss.card` transactions. -/
 theorem length_kept_le : σ.kept.length ≤ keptBound d Ks.card Ss.card := by
   rw [State.kept, List.length_append, List.length_map, keptBound, Nat.mul_add, Nat.mul_one]
   exact Nat.add_le_add inv.length_live_le (Nat.le_trans inv.length_anchors_le
     (Nat.mul_le_mul_right _ inv.length_live_le))
 
-/-- The number of entries is at most the bound and its square. -/
+/-- Let the size invariant hold for `Ks` and `Ss`, and let `M` be `keptBound d Ks.card Ss.card`.
+Then the number of entries is at most the sum `M + M ^ 2`. -/
 theorem entries_le :
     σ.entries ≤ keptBound d Ks.card Ss.card + keptBound d Ks.card Ss.card ^ 2 := by
   have h : σ.entries = σ.kept.length + σ.reach.length := by
@@ -135,7 +141,7 @@ theorem entries_le :
   exact Nat.add_le_add inv.length_kept_le
     (Nat.le_trans inv.reach_le (Nat.pow_le_pow_left inv.length_kept_le 2))
 
-/-- The new identifier is after each live transaction of its session. -/
+/-- If the size invariant holds, the new identifier is different from each live transaction. -/
 theorem ne_newId {u : TxnId} {s : ℕ} (hu : u ∈ σ.live) : u ≠ newId s (σ.prev s) := by
   rintro rfl
   obtain ⟨v, hv, hs, hle⟩ := inv.live_le _ hu
@@ -152,7 +158,8 @@ theorem ne_newId {u : TxnId} {s : ℕ} (hu : u ∈ σ.live) : u ≠ newId s (σ.
     rw [hvw] at hle
     exact Nat.not_succ_le_self _ hle
 
-/-- One step keeps the size invariant. -/
+/-- Let the size invariant hold for `Ks` and `Ss`. Let the session of the new transaction be in
+`Ss`, and let its written keys be in `Ks`. Then the size invariant holds after `update`. -/
 theorem update {I : Level} {s : ℕ} {T : Txn κ ν} {rs : List (κ × TxnId)} (hs : s ∈ Ss)
     (hT : ∀ x ∈ T.writeKeys, x ∈ Ks) : SizeInv d Ks Ss (Staleness.update I d σ s T rs) := by
   have hsid : (newId s (σ.prev s)).sid = s := by cases σ.prev s <;> rfl
@@ -233,7 +240,9 @@ theorem update {I : Level} {s : ℕ} {T : Txn κ ν} {rs : List (κ × TxnId)} (
     rw [List.length_product, ← Nat.pow_two]
     exact Nat.pow_le_pow_left (List.dedup_sublist _).length_le 2
 
-/-- One arrival keeps the size invariant, also if the arrival sets the flag `broken`. -/
+/-- Let the size invariant hold for `Ks` and `Ss`. Let the session of the arrival be in `Ss`, and
+let its written keys be in `Ks`. Then the size invariant holds after the step. This is also true if
+the arrival sets the flag `broken`. -/
 theorem step [DecidableEq ν] {I : Level} {a : Arrival κ ν} (hs : a.sid ∈ Ss)
     (hT : ∀ x ∈ a.txn.writeKeys, x ∈ Ks) : SizeInv d Ks Ss (Staleness.step I d σ a) := by
   unfold Staleness.step
@@ -247,7 +256,8 @@ end SizeInv
 
 variable [DecidableEq ν] {I : Level} {l : List (Arrival κ ν)}
 
-/-- The size invariant holds after each input. The input does not have to satisfy `Fresh d`. -/
+/-- Let the sessions of an input be in `Ss`, and let its written keys be in `Ks`. Then the size
+invariant holds after the input. The input does not have to satisfy `Fresh d`. -/
 theorem sizeInv_run (hS : ∀ a ∈ l, a.sid ∈ Ss) (hK : ∀ a ∈ l, ∀ x ∈ a.txn.writeKeys, x ∈ Ks) :
     SizeInv d Ks Ss ((staleChecker I d).run l) := by
   induction l using List.reverseRecOn with
@@ -298,7 +308,8 @@ theorem writeKey_mem_keys {a : Arrival κ ν} (ha : a ∈ l) {x : κ} (hx : x �
 
 /-! ### The bound with the parameters of the input -/
 
-/-- The size invariant with the parameters of the input. -/
+/-- After each input, the size invariant holds for the keys of the input and for the session numbers
+that are less than `numSessions`. -/
 theorem sizeInv_run_params (I : Level) (d : ℕ) (l : List (Arrival κ ν)) :
     SizeInv d (ofTrace l).keys.toFinset (Finset.range (ofTrace l).numSessions)
       ((staleChecker I d).run l) :=
@@ -307,8 +318,11 @@ theorem sizeInv_run_params (I : Level) (d : ℕ) (l : List (Arrival κ ν)) :
 
 /--
 **The number of stored transactions.** After each input with `K` keys and `k` sessions, the state
-contains at most `(K * d + k) * (1 + k * K)` transactions. This number does not depend on the length
+contains at most `(K * d + k) * (1 + k * K)` transactions. The formula does not contain the length
 of the input. The input is arbitrary.
+
+The number `k` is `Params.sessions`. It also counts an empty session, if a session with a larger
+number is not empty. The theorem `length_kept_run_le` counts only the sessions in a given set.
 
 The theorem does not give a bound on the number of bits. An identifier and a value still need a
 number of bits that grows. See `Limits.lean`.
@@ -321,9 +335,9 @@ theorem kept_run_le (I : Level) (d : ℕ) (l : List (Arrival κ ν)) :
   exact Nat.le_trans h (keptBound_mono (List.toFinset_card_le _) (Nat.le_refl _))
 
 /--
-**The number of list entries.** Let `M` be the bound on the number of stored transactions. After
-each input, all lists of the state together contain at most `M + M ^ 2` entries. This number does
-not depend on the length of the input.
+**The number of list entries.** Let `M` be the bound of `kept_run_le` on the number of stored
+transactions. After each input, all lists of the state together contain at most `M + M ^ 2` entries.
+The formula does not contain the length of the input.
 
 The theorem does not give a bound on the number of bits. An entry contains identifiers or a value,
 and they still need a number of bits that grows. See `Limits.lean`.

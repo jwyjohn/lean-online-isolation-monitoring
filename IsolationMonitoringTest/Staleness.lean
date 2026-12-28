@@ -48,8 +48,8 @@ def agreeAt (I : Level) (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
 /-- The checker and the reference checker agree after each arrival, for RC, RA, and CC. -/
 def agree (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool := weakLevels.all fun I => agreeAt I d l
 
-/-- Each external read returns one of the last `d` versions of its key. The function calculates the
-versions from the input. It does not use the checker. -/
+/-- Each external read returns one of the last `d` versions of its key that arrived before the
+reader. The function calculates the versions from the input. It does not use the checker. -/
 def isFresh (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
   l.zipIdx.all fun (a, i) =>
     a.txn.extReads.all fun kv => decide (kv.2 ∈ (versions (l.take i) kv.1).take d)
@@ -81,7 +81,7 @@ def internal : List (Arrival ℕ ℕ) :=
   [⟨0, ⟨[.write 0 1, .read 0 1, .write 0 2, .read 0 2]⟩⟩, ⟨1, ⟨[.read 0 2, .write 0 3, .read 0 3]⟩⟩,
     ⟨0, ⟨[.read 0 3]⟩⟩]
 
-/-- A read of a value that is not the last write of its transaction. -/
+/-- A read of a value that is not the last write of its writer. -/
 def intermediate : List (Arrival ℕ ℕ) :=
   [⟨0, ⟨[.write 0 1, .write 0 2]⟩⟩, ⟨1, ⟨[.read 0 1]⟩⟩]
 
@@ -109,7 +109,7 @@ example : (staleChecker .cc 2).verdictAfter causal = false := by decide +kernel
 #guard staleVerdicts 1 causal = [true, true, true]
 -- a reported violation stays after a read outside the staleness bound
 #guard staleVerdicts 2 (nonMonotonic ++ [⟨2, ⟨[.read 0 7]⟩⟩]) = [false, false, false]
--- a transaction that reads its own last write satisfies `prefixResolved` only
+-- an external read returns the last write of its reader: only `prefixResolved` permits this input
 #guard Admissible.prefixResolved selfRead ∧ ¬ Admissible.writerFirst selfRead
 #guard (stateAfter .cc 5 selfRead).broken
 

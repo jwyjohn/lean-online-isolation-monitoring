@@ -12,22 +12,25 @@ about a checker.
 
 Let `T` be a new transaction after the history `H`, and let the new history be differentiated. Let
 each external read of `H` and each external read of `T` have a writer in `H`. Then `T` has no
-outgoing edge in `so ∪ wr`, and each new inferred edge comes from an external read of `T`. This file
-proves these statements.
+outgoing edge in `so ∪ wr`. For RC, RA, and CC, each new inferred edge comes from an external read
+of `T`. This file proves these statements.
 
 ## Main definitions
 
 * `Staleness.arrivalIds l`: the identifiers of the transactions in arrival order.
 * `Staleness.GoodArrival H s T`: the conditions above for the transaction `T` in session `s`.
 * `Staleness.newReads H T`: the external reads of `T` with their writers in `H`.
-* `Staleness.Parent H s rs p`: `p` is a direct predecessor of the new transaction in `so ∪ wr`.
-* `Staleness.NewPremise I H s rs t₂ j`: the premise of level `I` for the external read with index `j`
-  of the new transaction.
-* `Staleness.NewEdge I H s rs`: the new edges of the saturated relation.
+* `Staleness.Parent H s rs p`: `p` is an earlier transaction of session `s` or a writer in `rs`.
+* `Staleness.NewPremise I H s rs t₂ j`: for RC, RA, and CC, `t₂` satisfies the premise of level `I`
+  for the external read with index `j` of the new transaction.
+* `Staleness.NewEdge I H s rs`: for RC, RA, and CC, the edges that the new transaction gives to the
+  saturated relation.
 
 ## Main statements
 
-* `ltOf_concat`: the position order of a list with a new last element.
+The last four statements need the conditions `GoodArrival H s T`.
+
+* `ltOf_concat`: the position order of a list with a new last element that is not in the list.
 * `Staleness.arrivalIds_concat`: the arrival order after one more arrival.
 * `Staleness.arrivalIds_perm`: `arrivalIds l` contains each transaction of the history one time.
 * `Staleness.rel_push`: `so ∪ wr` after the arrival.
@@ -42,7 +45,8 @@ namespace IsolationMonitoring
 
 /-! ### General lemmas: the arrival order -/
 
-/-- The position order of a list with a new last element. -/
+/-- The position order of a list with a new last element `t`. The element `t` is not in the list
+`p`. -/
 theorem ltOf_concat {α : Type*} [DecidableEq α] {p : List α} {a b t : α} (ht : t ∉ p) :
     ltOf (p ++ [t]) a b ↔ ltOf p a b ∨ a ∈ p ∧ b = t := by
   by_cases hb : b = t
@@ -118,15 +122,21 @@ structure GoodArrival (H : History κ ν) (s : ℕ) (T : Txn κ ν) : Prop where
   /-- Each external read of `T` has a writer in `H`. -/
   reads : ∀ kv ∈ T.extReads, (H.writer? kv.1 kv.2).isSome
 
-/-- The external reads of `T` with their writers in `H`. -/
+/-- The keys of the external reads of `T` with their writers in `H`. The list does not contain a
+read without a writer in `H`. -/
 def newReads (H : History κ ν) (T : Txn κ ν) : List (κ × TxnId) := T.extReads.filterMap H.resolve
 
-/-- `p` is a direct predecessor of the new transaction of session `s`. The list `rs` contains the
-external reads of the new transaction with their writers. -/
+/--
+A parent of the new transaction of session `s`: a transaction of session `s` in `H`, or a writer in
+`rs`. The list `rs` contains the external reads of the new transaction with their writers. Each
+earlier transaction of the session is a parent, not only the last one. The theorem `rel_push` shows
+the relation to `so ∪ wr`.
+-/
 def Parent (H : History κ ν) (s : ℕ) (rs : List (κ × TxnId)) (p : TxnId) : Prop :=
   (p ∈ H ∧ p.sid = s) ∨ p ∈ rs.map Prod.snd
 
-/-- The premise of level `I ≤ cc` for the external read with index `j` of the new transaction. -/
+/-- The transaction `t₂` satisfies the premise of level `I` for the external read with index `j` of
+the new transaction. The definition is for RC, RA, and CC. Each other level has the case of CC. -/
 def NewPremise (I : Level) (H : History κ ν) (s : ℕ) (rs : List (κ × TxnId)) (t₂ : TxnId)
     (j : ℕ) : Prop :=
   match I with
@@ -134,7 +144,12 @@ def NewPremise (I : Level) (H : History κ ν) (s : ℕ) (rs : List (κ × TxnId
   | .ra => Parent H s rs t₂
   | _ => ∃ p, Parent H s rs p ∧ ReflTransGen H.toAbs.rel t₂ p
 
-/-- The edges that the new transaction adds to the saturated relation. -/
+/--
+The edges that the new transaction gives to the saturated relation, for RC, RA, and CC. The first
+part contains an edge from each parent to the new transaction. The second part contains the inferred
+edges for its external reads. The old relation can already contain such an edge. The theorem
+`saturation_push` gives the conditions.
+-/
 def NewEdge (I : Level) (H : History κ ν) (s : ℕ) (rs : List (κ × TxnId)) (a b : TxnId) : Prop :=
   (Parent H s rs a ∧ b = H.nextId s) ∨
     ∃ j k, rs[j]? = some (k, b) ∧ a ≠ b ∧ H.toAbs.Writes a k ∧ NewPremise I H s rs a j
@@ -151,7 +166,8 @@ theorem reflTransGen_rel_mem (h : ReflTransGen H.toAbs.rel a b) (hb : b ∈ H) :
   · exact hb
   · exact rel_mem_left hac
 
-/-- In an acyclic history, an ancestor in the same session does not have a larger index. -/
+/-- Let the relation `so ∪ wr` be acyclic, and let `b` be a transaction of the history. Then an
+ancestor of `b` in the same session does not have a larger index than `b`. -/
 theorem idx_le_of_reflTransGen (hac : Acyclic H.toAbs.rel) (hs : a.sid = b.sid) (hb : b ∈ H)
     (h : ReflTransGen H.toAbs.rel a b) : a.idx ≤ b.idx := by
   by_contra hlt
@@ -164,7 +180,7 @@ theorem saturation_mem (h : H.toAbs.saturation I a b) : a ∈ H ∧ b ∈ H := b
   · exact ⟨rel_mem_left h, rel_mem_right h⟩
   · exact ⟨mem_of_toAbs_writes hw, writer_mem_of_mem_reads (List.mem_of_getElem? hr)⟩
 
-/-- The writer of an external read of the new transaction is in the old history. -/
+/-- Each writer in `newReads H T` is in the old history `H`. -/
 theorem writer_mem_of_mem_newReads (h : w ∈ (newReads H T).map Prod.snd) : w ∈ H := by
   obtain ⟨x, hx, rfl⟩ := List.mem_map.mp h
   obtain ⟨kv, -, hkv⟩ := List.mem_filterMap.mp hx
@@ -221,7 +237,8 @@ theorem so_push : (H.push s T).so a b ↔ H.so a b ∨ (a ∈ H ∧ a.sid = s) �
 
 /-! ### General lemmas: the relations after one arrival -/
 
-/-- The relation `so ∪ wr` after the arrival: the new transaction gets an edge from each parent. -/
+/-- Let the arrival satisfy `GoodArrival`. Then the relation `so ∪ wr` after the arrival is the old
+relation with an edge from each parent to the new transaction. -/
 theorem rel_push (h : GoodArrival H s T) : (H.push s T).toAbs.rel a b ↔
     H.toAbs.rel a b ∨ Parent H s (newReads H T) a ∧ b = H.nextId s := by
   have hwr : (H.push s T).toAbs.wr a b ↔
@@ -233,6 +250,8 @@ theorem rel_push (h : GoodArrival H s T) : (H.push s T).toAbs.rel a b ↔
   rw [AbsHistory.rel_iff, AbsHistory.rel_iff, hwr, toAbs_so, toAbs_so, so_push, Parent]
   tauto
 
+/-- If the arrival satisfies `GoodArrival`, the new transaction has no outgoing edge in
+`so ∪ wr`. -/
 theorem not_rel_push_nextId (h : GoodArrival H s T) :
     ¬ (H.push s T).toAbs.rel (H.nextId s) b := by
   intro hr
@@ -240,7 +259,8 @@ theorem not_rel_push_nextId (h : GoodArrival H s T) :
   · exact nextId_notMem H s (rel_mem_left hr)
   · exact nextId_notMem H s hr.mem
 
-/-- The ancestors after the arrival. The new transaction is not an ancestor of a transaction. -/
+/-- The ancestors after an arrival that satisfies `GoodArrival`. The old ancestors stay. The new
+transaction gets its parents and their ancestors as ancestors. -/
 theorem transGen_rel_push (h : GoodArrival H s T) :
     TransGen (H.push s T).toAbs.rel a b ↔ TransGen H.toAbs.rel a b ∨
       (∃ p, Parent H s (newReads H T) p ∧ ReflTransGen H.toAbs.rel a p) ∧ b = H.nextId s := by
@@ -262,13 +282,15 @@ theorem transGen_rel_push (h : GoodArrival H s T) :
     · exact TransGen.mono hmono _ _ hab
     · exact TransGen.tail' (ReflTransGen.mono hmono _ _ hap) ((rel_push h).mpr (Or.inr ⟨hp, rfl⟩))
 
-/-- The ancestors of an old transaction do not change. -/
+/-- Let the arrival satisfy `GoodArrival`, and let `b` be different from the new transaction. Then
+the ancestors of `b` do not change. -/
 theorem reflTransGen_rel_push_of_ne (h : GoodArrival H s T) (hb : b ≠ H.nextId s) :
     ReflTransGen (H.push s T).toAbs.rel a b ↔ ReflTransGen H.toAbs.rel a b := by
   rw [reflTransGen_iff_eq_or_transGen, reflTransGen_iff_eq_or_transGen, transGen_rel_push h]
   simp [hb]
 
-/-- The relation `so ∪ wr` stays acyclic. -/
+/-- Let the arrival satisfy `GoodArrival`. If the relation `so ∪ wr` is acyclic before the arrival,
+it is acyclic after the arrival. -/
 theorem acyclic_rel_push (h : GoodArrival H s T) (ha : Acyclic H.toAbs.rel) :
     Acyclic (H.push s T).toAbs.rel := by
   refine acyclic_iff.mpr fun a haa => ?_
@@ -276,8 +298,8 @@ theorem acyclic_rel_push (h : GoodArrival H s T) (ha : Acyclic H.toAbs.rel) :
   · exact ha.irrefl a haa
   · exact nextId_notMem H s (reflTransGen_rel_mem hap hp.mem)
 
-/-- The inferred edges after the arrival. Each new edge comes from an external read of the new
-transaction. -/
+/-- The inferred edges after an arrival that satisfies `GoodArrival`, for RC, RA, and CC. Each new
+edge comes from an external read of the new transaction. -/
 theorem inferred_push (hI : I ≤ .cc) (h : GoodArrival H s T) :
     (H.push s T).toAbs.inferred I.premise a b ↔ H.toAbs.inferred I.premise a b ∨
       ∃ j k, (newReads H T)[j]? = some (k, b) ∧ a ≠ b ∧ H.toAbs.Writes a k ∧
@@ -350,8 +372,8 @@ theorem inferred_push (hI : I ≤ .cc) (h : GoodArrival H s T) :
     · exact ⟨H.nextId s, j, k, by rw [reads_push_new h]; exact hr, hne,
         (writes_push_of_ne (ne_nextId (hmem j hp))).mpr hw, (hnew j).mpr hp⟩
 
-/-- **Locality.** The saturated relation after the arrival is the old relation and the edges
-`NewEdge`. -/
+/-- **Locality.** Let the level be RC, RA, or CC, and let the arrival satisfy `GoodArrival`. Then
+the saturated relation after the arrival is the old relation with the edges `NewEdge`. -/
 theorem saturation_push (hI : I ≤ .cc) (h : GoodArrival H s T) :
     (H.push s T).toAbs.saturation I =
       H.toAbs.saturation I ⊔ NewEdge I H s (newReads H T) := by

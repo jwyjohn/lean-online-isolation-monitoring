@@ -13,7 +13,8 @@ arrived before the reader.
 ## Main definitions
 
 * `Staleness.versions l k`: the values of the versions of key `k`, the newest version first.
-* `Staleness.Fresh d l`: each external read returns one of the last `d` versions of its key.
+* `Staleness.Fresh d l`: each external read returns one of the last `d` versions of its key that
+  arrived before the reader.
 * `Admissible.stale d`: the writer-first inputs with arrival staleness `d`.
 
 ## Main statements
@@ -28,17 +29,18 @@ arrived before the reader.
 
 ## The relation between the two sets of inputs
 
-The correctness theorem of the checker holds for each differentiated input with `Fresh d`. This set
+For RC, RA, and CC, the checker is correct for each differentiated input with `Fresh d`. This set
 contains the inputs of `Admissible.stale d`.
 
 * `Staleness.Fresh.writerFirst`: a differentiated and internally consistent input with a staleness
   bound is writer-first.
 * `Admissible.stale_iff`: the inputs of `Admissible.stale d` are the differentiated inputs with
   `Fresh d` that are internally consistent. Internal consistency is the only difference.
-* `Admissible.stale_iff_prefixResolved`: the weaker assumption `Admissible.prefixResolved` gives
-  the same set. In a differentiated input with a staleness bound, no transaction reads its own last
-  write.
-* `Admissible.exists_fresh_not_stale`: the first set is larger than the second set.
+* `Admissible.stale_iff_prefixResolved`: with `Fresh d`, the weaker assumption
+  `Admissible.prefixResolved` gives the same set. In a differentiated input with a staleness bound,
+  no external read returns the last write of its reader.
+* `Admissible.exists_fresh_not_stale`: for natural numbers as keys and values, the first set is
+  larger than the second set.
 -/
 
 @[expose] public section
@@ -139,9 +141,9 @@ namespace Admissible
 variable [DecidableEq ν]
 
 /--
-The inputs with arrival staleness `d`. The input is writer-first: each external read has a writer
-among the earlier arrivals. Each external read also returns one of the last `d` versions of its key
-that arrived before the reader.
+The inputs with arrival staleness `d`. The input is writer-first: it is differentiated and
+internally consistent, and each external read has a writer among the earlier arrivals. Each external
+read also returns one of the last `d` versions of its key that arrived before the reader.
 -/
 def stale (d : ℕ) (l : List (Arrival κ ν)) : Prop := writerFirst l ∧ Staleness.Fresh d l
 
@@ -173,8 +175,9 @@ theorem stale_iff_prefixResolved : stale d l ↔ prefixResolved l ∧ Staleness.
   ⟨fun h => ⟨h.1.prefixResolved, h.2⟩, fun h => stale_iff.mpr ⟨h.1.1, h.1.2.1, h.2⟩⟩
 
 /--
-A differentiated input exists that has each staleness bound and that is not in `stale d` for any
-`d`. Its transaction writes the value 1 and then reads the value 2 from the same key.
+Let the keys and the values be natural numbers. Then a differentiated input exists that satisfies
+`Fresh d` for each `d` and `stale d` for no `d`. Its transaction writes the value 1 and then reads
+the value 2 from the same key.
 -/
 theorem exists_fresh_not_stale : ∃ l : List (Arrival ℕ ℕ),
     (ofTrace l).Differentiated ∧ (∀ d, Staleness.Fresh d l) ∧ ∀ d, ¬ stale d l := by
