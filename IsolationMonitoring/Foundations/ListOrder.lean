@@ -17,8 +17,11 @@ finite commit orders and as serial schedules.
 ## Main statements
 
 * `ltOf_total`: two different elements of `p` are comparable.
+* `acyclic_ltOf`: the position order is acyclic.
 * `ltOf_append_cons_left`, `ltOf_append_cons_right`: the elements before and after a position.
-* `exists_perm_pairwise`: each finite list has a permutation that a strict total order sorts.
+* `ltOf_concat`: the position order after a new last element.
+* `exists_perm_pairwise`: for each strict total order, each list with no duplicate has a sorted
+  permutation.
 * `ltOf_iff_of_pairwise`: on a sorted list, the position order is the order.
 -/
 

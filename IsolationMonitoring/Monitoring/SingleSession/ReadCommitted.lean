@@ -34,6 +34,8 @@ of two writes in one transaction.
 * `sat_rc_iff`: let `v` and `w` be two different members of the list `xs`, and let `xs` have no
   duplicate. The history of `writes xs` and then `readPair v w` satisfies RC if and only if `v` is
   before `w` in `xs`.
+* `sat_rc_family_iff`: let `i < N`. After an input of the family, a reader of `2 * i` and then
+  `2 * i + 1` satisfies RC if and only if the bit `i` of the index is `false`.
 * `distinguishable_family`: two inputs of the family with different indices below `2 ^ N` are
   distinguishable for RC.
 * `spaceLowerBound_rc`: **the space lower bound holds for RC on inputs with one session and one

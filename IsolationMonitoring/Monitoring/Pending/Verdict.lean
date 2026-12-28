@@ -17,6 +17,7 @@ The meaning uses the extensions of the input. Let `A` be the set of final inputs
 
 * `Verdict`: the three values `violated`, `satisfied`, and `pending`.
 * `Checker κ ν`: an online checker with three verdict values.
+* `Checker.run`, `Checker.verdictAfter`: the state and the verdict after a list of arrivals.
 * `Checker.Monitors C I A B`: the specification of a correct checker. The checker makes a
   promise for each input in `B`.
 * `Checker.Exact C I A B`: a correct checker that reports each doomed input in `B` immediately.
@@ -51,6 +52,11 @@ The meaning uses the extensions of the input. Let `A` be the set of final inputs
 
 ## Main statements
 
+* `Checker.Monitors.violated_iff_of_admissible`, `Checker.Monitors.verdict_satisfied`: let an input
+  be in `A` and in `B`, and let it have no unresolved read. Then a correct checker gives `violated`
+  if the history violates the level, and `satisfied` if it satisfies the level.
+* `Checker.monitors_ofFun_verdictOf`, `Checker.exact_ofFun_verdictOf`: conditions on a test `p` for
+  a correct checker and for an exact checker.
 * `Checker.Monitors.toOnline_monitors`: let `B` contain `A`, and let no input in `A` have an
   unresolved read. Then a correct checker with three values gives a correct online checker with two
   values for the inputs in `A`.

@@ -20,10 +20,10 @@ two numbers on `family m` are:
 * `m ^ 2 + m * (m - 1) / 2` entry changes (`totalChanges_family`);
 * `2 * m - 1` different entries that change (`ncard_allChangedEntries_family`).
 
-Let a checker keep the current vector time of each transaction in a table after each arrival. At
-each arrival, such a checker writes each entry that the arrival changes. Thus it makes at least
-`m ^ 2` writes on `family m`. This input has `5 * m` operations. The count excludes the vector time
-of the new transaction.
+At a weak level, `family m` has `5 * m` operations and at least `m ^ 2` changes to old entries. Let
+a checker keep the current vector time of each transaction in a table after each arrival. If it
+writes each changed entry separately, it needs at least that many writes. The count excludes the
+vector time of the new transaction.
 
 The statement is about this type of checker only. It does not apply to a different representation
 of reachability. It also does not apply to a table that the checker does not keep current after each
@@ -52,6 +52,7 @@ of each of the `m` transactions of A. It also changes this entry of each earlier
   arrivals of C.
 * `family m`: the input `input m m m`.
 * `entry c t s`: an explicit function for the vector times (see `satTime_input`).
+* `Below c u t`: the function `entry` says that `u` is a predecessor of `t`.
 
 ## Main statements
 
@@ -60,14 +61,21 @@ In this list, a weak level is a level `I ≤ .cc`: RC, RA, or CC.
 * `writerFirst_family`: the family is writer-first.
 * `params_family`: for `1 ≤ m`, the input `family m` has `5 * m` operations, `3 * m` transactions,
   3 sessions, and 2 keys.
+* `input_sat`: for `1 ≤ a` and `c ≤ b`, the input `input a b c` satisfies each weak level.
 * `family_sat`: the family satisfies each weak level.
 * `family_not_sat`: for `2 ≤ m`, the input `family m` violates PC, SI, and SER.
 * `satTime_input`: the exact vector times of the transactions of `input a b c`, for each weak level.
   The conditions are `1 ≤ a` and `c ≤ b`.
+* `changes_arrA`, `changes_arrB`: for `1 ≤ a` and each weak level, the arrival `a` of A after
+  `input a 0 0` changes no entry. The arrival `b` of B after `input a b 0` also changes no entry.
+* `changedEntries_arrC`: for `1 ≤ a`, `c < b`, and each weak level, the exact set of the entries
+  that the arrival `c` of C changes after `input a b c`.
 * `changes_arrC`: for each weak level, the arrival `c` of C after `input a b c` changes `a + c`
   entries. The conditions are `1 ≤ a` and `c < b`.
 * `le_changes_arrC`: for each weak level and `i < m`, the arrival `i` of C changes at least `m`
   entries.
+* `totalChanges_input`: for `1 ≤ a`, `c ≤ b`, and each weak level, `input a b c` has exactly
+  `a * c + c * (c - 1) / 2` entry changes.
 * `totalChanges_family`: for each weak level, `family m` has exactly `m ^ 2 + m * (m - 1) / 2` entry
   changes.
 * `sq_le_totalChanges_family`: for each weak level, `family m` has at least `m ^ 2` entry changes.

@@ -27,12 +27,19 @@ bound, also with one key.
 ## Main definitions
 
 * `storeChecker κ ν`: the store checker.
+* `stateOf`, `storeStep`: the state for the result of a serial execution, and the step of the
+  checker.
 * `BoundedInput K V l`: each key of the input `l` is less than `K` and each value is less than
   `V`. The length of `l` has no bound.
+* `BoundedStore K V σ`: the store `σ` has values below `V`, for keys below `K` only.
+* `encodeState K V`: a code for the states that the checker reaches on the inputs
+  `BoundedInput K V`.
 
 ## Main statements
 
 * `run_storeChecker`: the state after an input is the result of the serial execution.
+* `verdictAfter_storeChecker`: the verdict is `true` if and only if the serial execution in arrival
+  order is possible.
 * `storeChecker_monitors_of_wellFormed`: the checker is correct for each level from RA to SER on
   inputs with one session and a differentiated and well-formed history. The statement holds for
   all types of keys and values.

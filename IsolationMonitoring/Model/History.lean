@@ -26,12 +26,18 @@ is a list of committed transactions in the order in which one client ran them.
 * `History.so`: the session order.
 * `History.ids`: the list of all identifiers.
 * `History.push`: add one transaction to the end of one session.
+* `History.nextId H s`: the identifier of the next transaction of session `s`.
 * `H₁ ≤ H₂`: `H₁` is a prefix of `H₂`. Each session of `H₁` is a prefix of the same session
   of `H₂`.
-* `History.numSessions`, `History.numTxns`, `History.numOps`: the size parameters.
+* `History.numSessions`, `History.numTxns`, `History.numOps`: the size parameters. The first one
+  is the length of the session list, including empty sessions.
 
 ## Main statements
 
+* `History.mem_ids`, `History.nodup_ids`: `History.ids` contains exactly the identifiers of the
+  history, and each identifier occurs one time.
+* `History.mem_of_le`, `History.txn_of_le`, `History.so_of_le`: a longer history keeps the
+  identifiers, their transactions and the session order of a prefix.
 * `History.txn_push_of_ne`, `History.so_push`: the transactions and the session order after
   `History.push`.
 * `History.length_ids`, `History.finite_mem`, `History.finite_pairs`: the transactions of a history
@@ -170,7 +176,7 @@ theorem nodup_ids (H : History κ ν) : H.ids.Nodup := by
 
 /-! ### Size parameters -/
 
-/-- The number of sessions. -/
+/-- The length of the session list, including empty sessions. -/
 def numSessions (H : History κ ν) : ℕ := H.sessions.length
 
 /-- The number of transactions. -/

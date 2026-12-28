@@ -4,16 +4,15 @@ public import IsolationMonitoring.Monitoring.Bits
 public import IsolationMonitoring.Monitoring.TwoKeys.Family
 
 /-!
-# The memory of an online checker grows linearly with the input
+# A linear lower bound on the bits for the two-key family
 
 This file proves the space lower bound for each isolation level. For each `N`, a family of
 `2 ^ N` inputs is distinguishable in pairs. Each input of the family has at most `2 * (N + 1)`
-operations.
+operations. A correct checker needs at least `N` bits for its states on the family.
 
-The inputs and the continuations have at most two keys, at most two sessions, and at most two
-operations in each transaction. Each writer arrives before its readers. Thus the memory need does
-not come from these parameters or from a late arrival. It comes from the number of transactions.
-The number of different values also grows with `N`.
+Each input with its distinguishing reader has at most two keys, at most two sessions, and at most
+two operations in each transaction. Each writer arrives before its readers. The number of
+transactions and the number of different values grow with `N`.
 
 The file `Monitoring/TwoKeys/BitBounds.lean` gives the bound in bits for other sets of inputs.
 
@@ -27,12 +26,16 @@ The file `Monitoring/TwoKeys/BitBounds.lean` gives the bound in bits for other s
 
 The family:
 
+* `TwoKeys.small_family`, `TwoKeys.bounded_family`, `TwoKeys.ops_family_le`: each member of the
+  family is small. It has at most `N + 2` transactions, values at most `N`, and at most
+  `2 * (N + 1)` operations.
 * `TwoKeys.distinguishable_of_first_ne`: two inputs `writers b N` and `writers b' N` are
   distinguishable if the bits have a first difference at a position from 1 to `N`.
-* `TwoKeys.distinguishable_of_one_bit`, `TwoKeys.distinguishable_update`: a change of one bit at a
-  position from 1 to `N` gives a distinguishable input. Thus each writer `W_1, .., W_N` is
-  necessary.
+* `TwoKeys.distinguishable_of_one_bit`, `TwoKeys.distinguishable_update`: a change of any one of the
+  bits at the positions from 1 to `N` gives a distinguishable input.
 * `TwoKeys.distinguishable_family`: the members of the family are distinguishable in pairs.
+* `TwoKeys.distinguishable_of_first_ne_bounded`, `TwoKeys.distinguishable_family_bounded`: the
+  extended inputs are also bounded.
 * `TwoKeys.exists_family`: the family and its properties in one statement.
 
 The space lower bound:
@@ -59,7 +62,7 @@ The results for a correct online checker:
 
 namespace IsolationMonitoring.TwoKeys
 
-open History OnlineChecker
+open OnlineChecker
 
 variable {I : Level} {b b' : ℕ → Bool} {N i p : ℕ}
 
@@ -91,9 +94,10 @@ theorem distinguishable_of_first_ne (I : Level) (h : p < N)
     (distinguishable_of_first_ne_bounded I h hsame hne)
 
 /--
-**Each writer `W_1, .., W_N` is necessary.** Let the bits `b` and `b'` be different at the position
-`i` with `1 ≤ i ≤ N`. Let them agree at all other positions from 1 to `N`. Thus only the
-transaction `W_i` is different. The two inputs are distinguishable for each level.
+**A change of any one of the `N` bits gives a distinguishable input.** Let the bits `b` and `b'` be
+different at the position `i` with `1 ≤ i ≤ N`. Let them agree at all other positions from 1 to
+`N`. Thus only the transaction `W_i` is different. The two inputs are distinguishable for each
+level.
 -/
 theorem distinguishable_of_one_bit (I : Level) (h₁ : 1 ≤ i) (hN : i ≤ N) (hne : b i ≠ b' i)
     (hsame : ∀ k, 1 ≤ k → k ≤ N → k ≠ i → b k = b' k) :
@@ -184,8 +188,9 @@ theorem spaceLowerBound_strong_holds : Targets.spaceLowerBound_strong :=
 variable {C : OnlineChecker ℕ ℕ} {A : List (Arrival ℕ ℕ) → Prop} {n : ℕ}
 
 /--
-**The memory grows linearly.** Let the set `A` contain the small inputs. Let the online checker `C`
-be correct for a level on `A`. If `C` keeps its states on the family in `n` bits, then `N ≤ n`.
+**A correct checker needs at least `N` bits on the family.** Let the set `A` contain the small
+inputs. Let the online checker `C` be correct for a level on `A`. If `C` keeps its states on the
+family in `n` bits, then `N ≤ n`.
 -/
 theorem le_bits_family (hA : ∀ l, Small l → A l) (hC : C.Monitors I A)
     (hn : C.UsesBits (fun l => ∃ m, l = family N m) n) : N ≤ n :=
@@ -224,8 +229,7 @@ theorem not_finite_clean (hC : C.Monitors I Targets.Clean) : ¬ Finite C.State :
 
 /--
 Let the online checker `C` be correct for a level on the clean inputs. A change of the bit at the
-position `i` with `1 ≤ i ≤ N` gives a different state. Thus the state depends on each writer
-`W_1, .., W_N`.
+position `i` with `1 ≤ i ≤ N` gives a different state.
 -/
 theorem run_writers_ne (hC : C.Monitors I Targets.Clean) (b : ℕ → Bool) (h₁ : 1 ≤ i)
     (hN : i ≤ N) : C.run (writers b N) ≠ C.run (writers (Function.update b i (!b i)) N) :=

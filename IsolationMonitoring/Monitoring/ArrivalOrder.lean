@@ -23,17 +23,21 @@ the two.
 
 * `Incremental.arrivalIds_concat`: the arrival order after one more arrival.
 * `Incremental.arrivalIds_perm`: `arrivalIds l` contains each transaction of the history one time.
+* `Incremental.map_txn_arrivalIds`: the transactions of `arrivalIds l` are the transactions of the
+  arrivals, in the same order.
+* `Incremental.arrivalId_arrivalPos`, `Incremental.arrivalPos_arrivalId`: `arrivalId l` and
+  `arrivalPos l` are inverse on the transactions of the history and the positions of the list.
 * `Incremental.ltOf_arrivalIds_of_so`: the arrival order contains the session order.
-* `Incremental.so_arrivalId_iff`, `Incremental.wr_arrivalId_iff`,
-  `Incremental.writes_arrivalId_iff`: the session order, the write-read relation, and the writes, as
-  conditions on the arrivals of the list. The statement about the write-read relation is for a
-  differentiated history.
+* `Incremental.so_arrivalId_iff`, `Incremental.wr_arrivalId_iff`, `Incremental.wrK_arrivalId_iff`,
+  `Incremental.writes_arrivalId_iff`: the session order, the write-read relation, its part for one
+  key, and the writes, as conditions on the arrivals of the list. The two statements about the
+  write-read relation are for a differentiated history.
 * `Incremental.writerFirst_iff_getElem?`: the predicate `Admissible.writerFirst` as a condition on
   the indices of the list.
 * `Incremental.ncard_pairs_eq`: if a relation contains only transactions of the history, its number
   of pairs is the number of the related pairs of arrival positions.
-* `Incremental.rel_forward`: in a writer-first input, each edge of `so ∪ wr` goes from an earlier
-  arrival to a later arrival.
+* `Incremental.rel_forward`, `Incremental.transGen_rel_forward`: in a writer-first input, each edge
+  and each path of `so ∪ wr` goes from an earlier arrival to a later arrival.
 * `Incremental.sat_of_forward`: let `I ≤ cc`. If each saturation edge goes to a later arrival, the
   history satisfies `I`.
 * `Incremental.sat_ser_of_rank`: a sufficient condition for Serializability with a rank function on

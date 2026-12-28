@@ -34,6 +34,7 @@ Thus it is writer-first and has one session. For a level from RA to SER, there a
 
 ## Main statements
 
+* `run_sharedStateChecker`: the state after a nonempty input is its record.
 * `sharedStateChecker_monitors`: the checker is correct for each level from RA to SER on
   writer-first inputs with one session.
 * `exists_checker_same_state`: **a correct checker can have the same state for two different

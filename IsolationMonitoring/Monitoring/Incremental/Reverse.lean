@@ -26,7 +26,8 @@ later arrival (`rel_forward`).
 ## Main statements
 
 * `Incremental.ncard_reverse_le_readAge`: for `I ≤ cc`, one read gives at most as many reverse edges
-  as its age.
+  as its age. `Incremental.ncard_reverse_new_le_readAge` is the same bound for a read of the last
+  arrival.
 * `Incremental.saturation_forward_of_readAge_eq_zero`: let `I ≤ cc`. If each external read has the
   age 0, each saturation edge goes from an earlier arrival to a later arrival.
 * `Incremental.sat_of_readAge_eq_zero`: if each external read has the age 0, the history satisfies
@@ -39,7 +40,7 @@ later arrival (`rel_forward`).
 
 namespace IsolationMonitoring.Incremental
 
-open History Relation
+open History
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {l : List (Arrival κ ν)} {I : Level}
   {t u v w : TxnId} {j : ℕ} {k : κ}

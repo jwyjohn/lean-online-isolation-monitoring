@@ -16,9 +16,13 @@ sufficient. The map can send two writers of different keys to the same transacti
 * `Embeds H H' f`: the map `f` sends the session order, the writes, and the reads of `H` into
   `H'`. It keeps two writers of the same key apart if a transaction reads from one of them. It
   keeps each reader apart from all other transactions.
+* `pullback f co`: the order that compares the images of two transactions in `co`. If the images are
+  equal, it uses a fixed strict total order.
 
 ## Main statements
 
+* `pullback_strictTotal`: if `co` is a strict total order, then `pullback f co` is a strict total
+  order.
 * `Embeds.sat`: if `Embeds H H' f` and `H'` satisfies `I`, then `H` satisfies `I`. This holds for
   all six levels.
 -/

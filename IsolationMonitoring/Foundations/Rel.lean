@@ -19,11 +19,14 @@ A relation on `α` has the type `α → α → Prop`. The union of two relations
 
 * `acyclic_iff`: a relation is acyclic if and only if no element reaches itself in one or more
   steps.
+* `Acyclic.mono`: a relation that is contained in an acyclic relation is acyclic.
 * `transGen_sup_edge`: a path in `r ⊔ Rel.edge u v` is a path in `r`, or it goes to `u` and
   continues from `v`.
 * `acyclic_sup_edge_iff`: the relation `r ⊔ Rel.edge u v` is acyclic if and only if `r` is
   acyclic and `v` does not reach `u` in `r`. Incremental cycle detection uses this statement:
   a checker must only make one reachability query before it adds an edge.
+* `acyclic_sup_edge_of_transGen`: an edge that the transitive closure already contains does not
+  change acyclicity.
 * `acyclic_sup_of_no_out`: edges into a node `t` keep a relation acyclic, if no edge leaves `t`.
 * `acyclic_congr`: two relations with the same transitive closure are acyclic together.
 

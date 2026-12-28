@@ -23,15 +23,22 @@ the doomed inputs, and it gives two checkers with three verdict values.
 ## Main statements
 
 * `doomed_clean_of_not_sat`: if the history of `l` violates `I`, then `l` is doomed.
+* `clean_complete`: if the history of `l` is differentiated and internally consistent, then
+  `complete l` is clean.
 * `extendable_clean_iff`: an input has a clean extension if and only if its history is
   differentiated and internally consistent.
 * `doomed_clean_iff`: **the exact rule.** An input is doomed if and only if its history is not
   differentiated, or is not internally consistent, or its completion violates the level. Thus the
-  property `Doomed I Targets.Clean l` is decidable.
+  property `Doomed I Targets.Clean l` is decidable. `not_doomed_clean_iff` is the rule for an input
+  that is not doomed.
+* `doomed_clean_iff_of_extendable`: let the input have a clean extension. Then the input is doomed
+  if and only if its completion violates the level.
 * `doomed_clean_iff_saturation`: let the input have a clean extension, and let the level be RC, RA,
   or CC. Then saturation of the completion decides if the input is doomed. For an input with no
   clean extension, saturation alone is not sufficient (`inconsistentRead_saturation` in
   `Pending/Examples.lean`).
+* `exists_staleArrivals`: let the history of `l` be differentiated and internally consistent. Then
+  some arrivals `staleArrivals a b` after `l` keep these two properties and violate all six levels.
 * `exists_violating_extension`: each input with a clean extension has a clean extension that
   violates all six levels.
 * `exists_violating_extension_prefixResolved`: each input that satisfies
@@ -43,6 +50,8 @@ the doomed inputs, and it gives two checkers with three verdict values.
   inputs of the arrival order. Then each such input has an extension in the same order for which
   the verdict is `violated`.
 * `open_clean_iff_not_doomed`: an input is open if and only if it is not doomed.
+* `open_clean_iff`: **the exact rule for open inputs.** An input is open if and only if its history
+  is differentiated and internally consistent, and its completion satisfies the level.
 * `simpleChecker_monitors`: the simple checker is correct on each input.
 * `exactChecker_exact`: the exact checker is correct on each input, and it reports each doomed
   input immediately.

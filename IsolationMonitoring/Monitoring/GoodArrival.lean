@@ -26,6 +26,8 @@ These statements need the conditions `GoodArrival H s T`.
 
 * `Staleness.rel_push`: `so ∪ wr` after the arrival.
 * `Staleness.transGen_rel_push`: the ancestors after the arrival.
+* `Staleness.acyclic_rel_push`: if `so ∪ wr` is acyclic before the arrival, it is acyclic after the
+  arrival.
 * `Staleness.inferred_push`: the inferred edges after the arrival, for RC, RA, and CC.
 * `Staleness.saturation_push`: the saturated relation after the arrival, for RC, RA, and CC.
 -/

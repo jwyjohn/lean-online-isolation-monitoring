@@ -12,17 +12,19 @@ Each transaction reads one value. Both reads use the same window of versions.
 * `Window.stale_separateReads_iff` gives the same window condition as `Window.stale_rcCont_iff`.
 * `Window.sat_separateReads_iff` shows that CC through SER permit reads of two different values
   exactly when the reads follow the writer order.
+* `Window.distinguishable_of_separateReads` distinguishes different orders for `.cc ≤ I` on each set
+  of inputs that contains all these probes.
 * `Window.distinguishable_stale_of_cc_le` distinguishes the prefixes `u π` and `u σ` for
   `π ≠ σ`, `N ≤ d`, and `.cc ≤ I`.
 * `Window.distinguishable_twoSessionInputs_of_cc_le` gives this result on `twoSessionInputs d V N`
   when `N ≤ V` also holds. Only session identifiers 0 and 1 can occur.
   This set is finite. See `Window.exists_finite_monitors_twoSessionInputs`.
 * `Window.factorial_le_card_of_cc_le` and `Window.factorial_le_two_pow_of_cc_le` give
-  `N ! ≤ Fintype.card C.State` and `N ! ≤ 2 ^ b` for a correct checker on this set.
-  The bit bound applies to its states on `writerPrefixes N`.
+  `N ! ≤ Fintype.card C.State` and `N ! ≤ 2 ^ b` for a correct checker on this set, under the same
+  conditions. The bit bound applies to its states on `writerPrefixes N`.
 
-In particular, `N = V = d` gives at least `d !` states with one key and two sessions.
-Each transaction of the prefixes and the probes has one operation.
+In particular, for CC through SER, `N = V = d` gives at least `d !` states with one key and two
+sessions. Each transaction of the prefixes and the probes has one operation.
 -/
 
 @[expose] public section
@@ -40,7 +42,8 @@ def separateReads (x y : ℕ) : List (Arrival ℕ ℕ) :=
 
 /-! ### The window and the size of the input -/
 
-/-- Both reads use the window at the end of the writer prefix. -/
+/-- The exact condition for arrival staleness with the two separate reads. Both reads use the window
+at the end of the writer prefix. -/
 theorem stale_separateReads_iff (π : Equiv.Perm (Fin N)) (x y : Fin N) :
     Admissible.stale d (u π ++ separateReads x y) ↔
       N - (π.symm x).val ≤ d ∧ N - (π.symm y).val ≤ d := by
@@ -61,7 +64,8 @@ theorem twoSessionInputs_separateReads (π : Equiv.Perm (Fin N)) (x y : Fin N)
 
 /-! ### The verdict of the two reads -/
 
-/-- If the writers have the order of the reads, each reader can run just after its writer. -/
+/-- Let the history be differentiated, let `p` have no duplicate, and let `x` be before `y` in `p`.
+Then each reader can run just after its writer. Thus the history satisfies SER. -/
 theorem ser_separateReads_of_ltOf {p : List ℕ} {x y : ℕ}
     (hd : (ofTrace (writes p ++ separateReads x y)).Differentiated) (hp : p.Nodup)
     (hlt : ltOf p x y) : ofTrace (writes p ++ separateReads x y) ⊨ .ser := by
@@ -78,7 +82,8 @@ theorem ser_separateReads_of_ltOf {p : List ℕ} {x y : ℕ}
       Txn.exec, writeTxn, runOps, Function.update_self, ite_true, Option.bind_some,
       Option.isSome_some]
 
-/-- Under CC, a path from the writer of `x` to the second reader orders the two writers. -/
+/-- Let `x` and `y` be two different members of `p`, and let the differentiated history satisfy CC.
+Then `x` is before `y` in `p`. The proof uses a path from the writer of `x` to the second reader. -/
 theorem ltOf_of_cc_separateReads {p : List ℕ} {x y : ℕ}
     (hd : (ofTrace (writes p ++ separateReads x y)).Differentiated)
     (hx : x ∈ p) (hy : y ∈ p) (hne : x ≠ y)
@@ -110,7 +115,8 @@ theorem ltOf_of_cc_separateReads {p : List ℕ} {x y : ℕ}
     hco.rel_le _ _ (Or.inl ⟨rfl, hyx.2.2, mem_writer hi⟩)
   exact Std.Irrefl.irrefl (r := co) _ (IsTrans.trans _ _ _ hxy hback)
 
-/-- For CC through SER, the two different values must occur in the order of the reads. -/
+/-- For CC through SER and `x ≠ y`, the history with the two reads satisfies the level exactly when
+`x` is before `y` in the writer order. -/
 theorem sat_separateReads_iff (hi : .cc ≤ I) (π : Equiv.Perm (Fin N)) {x y : Fin N} (hxy : x ≠ y) :
     ofTrace (u π ++ separateReads x y) ⊨ I ↔ ltOf (order π) x y := by
   have hd := (twoSessionInputs_separateReads π x y le_rfl le_rfl).1.1.1
@@ -123,7 +129,8 @@ theorem sat_separateReads_iff (hi : .cc ≤ I) (π : Equiv.Perm (Fin N)) {x y : 
 
 /-! ### Distinguishability and the bounds -/
 
-/-- The two reads distinguish writer orders on each input set that permits these probes. -/
+/-- For CC through SER, the two reads distinguish different writer orders on each set of inputs that
+contains all these probes. -/
 theorem distinguishable_of_separateReads {P : List (Arrival ℕ ℕ) → Prop} (hi : .cc ≤ I)
     (hp : ∀ (π : Equiv.Perm (Fin N)) (x y : Fin N), P (u π ++ separateReads x y))
     (hne : π ≠ σ) : Distinguishable I P (u π) (u σ) := by
@@ -133,7 +140,8 @@ theorem distinguishable_of_separateReads {P : List (Arrival ℕ ℕ) → Prop} (
   rw [sat_separateReads_iff hi π hxy, sat_separateReads_iff hi σ hxy] at eq
   exact hσ (eq.mp hπ)
 
-/-- For CC through SER, the two reads distinguish different orders on the finite set. -/
+/-- For CC through SER, `N ≤ d`, and `N ≤ V`, the two reads distinguish different orders on the
+finite set `twoSessionInputs d V N`. -/
 theorem distinguishable_twoSessionInputs_of_cc_le (hi : .cc ≤ I) (hd : N ≤ d) (hv : N ≤ V)
     (hne : π ≠ σ) : Distinguishable I (twoSessionInputs d V N) (u π) (u σ) :=
   distinguishable_of_separateReads hi (fun τ x y => twoSessionInputs_separateReads τ x y hd hv) hne
@@ -144,13 +152,16 @@ theorem distinguishable_stale_of_cc_le (hi : .cc ≤ I) (hd : N ≤ d) (hne : π
   Targets.distinguishable_mono (fun _ h => h.2.2.1)
     (distinguishable_twoSessionInputs_of_cc_le hi hd hd hne)
 
-/-- A correct checker for CC through SER has at least `N !` states if `N ≤ min d V`. -/
+/-- Let `N ≤ min d V`. For CC through SER, a checker with a finite number of states that is correct
+on `twoSessionInputs d V N` has at least `N !` states. -/
 theorem factorial_le_card_of_cc_le [Fintype C.State] (hi : .cc ≤ I) (hd : N ≤ d) (hv : N ≤ V)
     (hC : C.Monitors I (twoSessionInputs d V N)) : N ! ≤ Fintype.card C.State :=
   factorial_le_card_of_distinguishable hC fun _ _ h =>
     distinguishable_twoSessionInputs_of_cc_le hi hd hv h
 
-/-- The states of the checker on the writer prefixes require at least `N !` codes. -/
+/-- Let `N ≤ min d V`, and let a checker be correct for a level from CC to SER on
+`twoSessionInputs d V N`. If it keeps its states on the writer prefixes in `b` bits, then
+`N ! ≤ 2 ^ b`. -/
 theorem factorial_le_two_pow_of_cc_le (hi : .cc ≤ I) (hd : N ≤ d) (hv : N ≤ V)
     (hC : C.Monitors I (twoSessionInputs d V N)) (hb : C.UsesBits (writerPrefixes N) b) :
     N ! ≤ 2 ^ b :=

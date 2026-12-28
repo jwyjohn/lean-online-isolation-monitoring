@@ -7,9 +7,9 @@ public import IsolationMonitoring.Foundations.ListOrder
 # Finite commit orders
 
 The definition of `AbsHistory.Sat` uses a strict total order on the full type of transaction
-identifiers. A history contains a finite number of transactions. This file shows that a
-permutation of the transactions of the history is sufficient as a commit order. The decision
-procedures and the database model use this statement.
+identifiers. A history contains a finite number of transactions. A permutation of their
+identifiers is sufficient as a finite witness. The decision procedures and the database model
+use this result.
 
 ## Main definitions
 
@@ -21,11 +21,17 @@ procedures and the database model use this statement.
 ## Main statements
 
 * `Level.premise_mono_co`: the premise of each level is monotone in the commit order.
-* `AbsHistory.sat_iff_exists_perm`: `H` satisfies `I` if and only if a permutation `p` of `ids`
-  exists such that `SatWith I H (ltOf p)`.
-* `History.sat_iff_exists_perm`: the same statement for a concrete history and `H.ids`.
-* `History.mem_of_rel`, `History.mem_of_transGen_rel`: the two ends of an edge or a path of
-  `so ∪ wr` are in the history.
+* `AbsHistory.sat_iff_exists_perm`: let `H.Support ids` and `ids.Nodup` hold. Then `H` satisfies
+  `I` if and only if a permutation `p` of `ids` exists such that `SatWith I H (ltOf p)`.
+* `History.toAbs_support`: the abstract history of a concrete history `H` has its support in
+  `H.ids`.
+* `History.sat_iff_exists_perm`: a concrete history `H` satisfies `I` if and only if a permutation
+  `p` of `H.ids` exists such that `SatWith I H.toAbs (ltOf p)`.
+* `History.mem_of_rel`, `History.mem_of_wr`, `History.mem_of_transGen_rel`: the two ends of an edge
+  or a path of `so ∪ wr` are in the history.
+* `History.reflTransGen_rel_mem`: an ancestor of a transaction of the history is in the history.
+* `History.idx_le_of_reflTransGen`: if `so ∪ wr` is acyclic, an ancestor in the same session does
+  not have a larger index.
 -/
 
 @[expose] public section
@@ -110,8 +116,8 @@ theorem Level.premise_reflect [IsTrans τ co] (hS : H.Support ids)
   | ser => exact hagree _ h₂ _ h₃ hp
 
 /--
-**Finite commit orders.** The history `H` satisfies `I` if and only if a permutation `p` of the
-transactions exists whose position order contains `so ∪ wr` and satisfies the axiom of `I`.
+**Finite commit orders.** Let `H.Support ids` and `ids.Nodup` hold. Then `H` satisfies `I` if and
+only if a permutation `p` of `ids` exists such that `SatWith I H (ltOf p)`.
 -/
 theorem AbsHistory.sat_iff_exists_perm [DecidableEq τ] (hS : H.Support ids) (hnd : ids.Nodup) :
     H.Sat I ↔ ∃ p : List τ, p.Perm ids ∧ SatWith I H (ltOf p) := by
@@ -153,8 +159,8 @@ theorem toAbs_support (H : History κ ν) : H.toAbs.Support H.ids where
   reader h := mem_ids.mpr (mem_of_mem_reads h)
   writer h := mem_ids.mpr (writer_mem_of_mem_reads h)
 
-/-- A concrete history satisfies `I` if and only if a permutation of its identifiers is a
-commit order. -/
+/-- A concrete history `H` satisfies `I` if and only if a permutation `p` of `H.ids` exists such
+that `SatWith I H.toAbs (ltOf p)`. -/
 theorem sat_iff_exists_perm {I : Level} :
     H ⊨ I ↔ ∃ p : List TxnId, p.Perm H.ids ∧ SatWith I H.toAbs (ltOf p) :=
   AbsHistory.sat_iff_exists_perm (toAbs_support H) (nodup_ids H)

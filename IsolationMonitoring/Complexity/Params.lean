@@ -32,8 +32,12 @@ parameters of a history and their behaviour when the history grows.
   most `k` sessions.
 * `History.numSessions_ofTrace_le_append`: each prefix has at most as many sessions as the input.
 * `History.numKeys_le_numOps`: the number of keys is at most the number of operations.
+* `History.card_ids_product`: a table with a row for each transaction and `k` columns has
+  `l.length * k` entries.
 * `History.mem_allKeys_ofTrace`: a key occurs in the history if and only if it occurs in an arrival.
+* `History.writeKey_mem_keys`: a key that an arrival writes is a key of the history.
 * `Params.ops_append`: the number of operations of `l₁ ++ l₂`.
+* `SingleSession.exists_keysBelow`: for each trace, some `K` bounds all keys.
 * `SingleSession.length_inputOps` gives the number of operations in the list.
 -/
 
@@ -203,7 +207,7 @@ structure Params where
   ops : ℕ
   /-- The number of transactions. -/
   txns : ℕ
-  /-- The number of sessions (`k`). -/
+  /-- The length of the session list, including empty sessions (`k`). -/
   sessions : ℕ
   /-- The number of keys. -/
   keys : ℕ

@@ -19,6 +19,8 @@ can be old: other transactions can have a later write of the same key.
 
 * `Forget.sat_reader_iff`: after a differentiated input, a reader in a new session does not change
   the verdict of a level.
+* `Forget.clean_reader`, `Forget.writerFirst_reader`, `Forget.prefixResolved_reader`: a reader of a
+  written value keeps the input assumption. The session can be old.
 * `Forget.clean_sat_reader`: **the main result.** Let the history of a clean input satisfy `I`.
   Then a reader of a written value in a new session gives a clean input whose history satisfies
   `I`.

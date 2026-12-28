@@ -20,8 +20,9 @@ conditions for a commit order of the new history, for each of the six levels.
 
 * `Forget.isStrictTotalOrder_insertAt`: let `co` be a strict total order, and let `D` contain each
   predecessor of its elements. Then the new order is a strict total order.
-* `Forget.AddsOne.premise_of_ne`: let `n` write no key, or let `D` contain each old transaction.
-  Then the new transaction adds no premise for two old transactions.
+* `Forget.AddsOne.premise_of_ne`: let the new order be transitive. Let `n` write no key, or let `D`
+  contain each identifier that is not `n`. Then the new transaction adds no premise for two old
+  transactions.
 * `Forget.isCommitOrder_insertAt`: the new order is a commit order of the new history if `D` and
   the reads of `n` obey the conditions of the theorem.
 -/

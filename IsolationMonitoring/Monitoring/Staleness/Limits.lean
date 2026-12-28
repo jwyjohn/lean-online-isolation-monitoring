@@ -32,9 +32,16 @@ not a statement about other checkers.
 * `Staleness.repeatedReads k v n`: one transaction writes `v` to `k`, and `n` later transactions of
   the session read it.
 * `Staleness.TwoKeyInput x y l`: the small inputs of the second result.
+* `Staleness.firstWrite`, `Staleness.secondWrite`, `Staleness.probe`: the three arrivals of the
+  second result.
 
 ## Main statements
 
+* `Staleness.stale_repeatedReads`: each input `repeatedReads k v n` has arrival staleness 1.
+* `Staleness.stale_probe`: the input with the probe has arrival staleness 2, if the probe reads one
+  of the two written values.
+* `Staleness.sat_probe_last`, `Staleness.not_sat_probe_first`: the history satisfies each level if
+  the probe reads the last value, and it violates each level if the probe reads the first value.
 * `Staleness.staleChecker_not_usesBits`: let a set of inputs contain, for each `n`, an input with
   `Fresh d` and `n + 1` arrivals, all in one fixed session. Then no fixed number of bits is
   sufficient for the states of `staleChecker I d` on this set.

@@ -8,12 +8,12 @@ public import IsolationMonitoring.Monitoring.Incremental.Program
 /-!
 # The incremental checker for the weak levels
 
-The incremental checker keeps the history, a violation flag, and a data structure for incremental
-reachability. For each arrival it adds the session edge and the write-read edges of the new
-transaction (the base edges). Then an edge rule selects pairs of transactions. The checker ignores
-each pair that the rule selected for an earlier arrival. For each other pair `(t₂, t₁)`, it asks if
-`t₁` reaches `t₂`, and it adds the edge. A positive answer sets the violation flag, and the flag
-stays.
+The incremental checker keeps the history, the pairs that it selected before, the flag `ok`, and a
+data structure for incremental reachability. For each arrival it adds the session edge and the
+write-read edges of the new transaction (the base edges). Then an edge rule selects pairs of
+transactions. The checker ignores each pair that the rule selected for an earlier arrival. For each
+other pair `(t₂, t₁)`, it asks if `t₁` reaches `t₂`, and it adds the edge. A positive answer, or a
+violation that a local test finds, sets `ok` to `false`. Then the flag stays `false`.
 
 The definition `checkerOf` accepts each edge rule. The checker `checker I` uses the rule that
 selects the inferred edges that the new transaction gives.
@@ -62,19 +62,27 @@ The step computes the edge lists from the full history. For CC, this computation
   before, and the flag.
 * `Incremental.newEdges R c a`: the pairs that the rule selects for `a` and that are not in the list
   `added`.
+* `Incremental.startFlag R c a`: the flag before the `reachable` queries of a step.
 * `Incremental.stepProg R c a`: the query program of one step.
 * `Incremental.checkerOf R M`: the online checker of a rule and an implementation.
+* `Incremental.Invariant I M l s`: the invariant of the state `s` after the arrivals `l`.
+* `Incremental.readerEdges I H ids t₃`: the inferred edges that the reader `t₃` gives, as a list.
 * `Incremental.fullRule I`: the rule that gives each inferred edge of the new transaction.
 * `Incremental.checker I M`: the incremental checker of the level `I`.
 
 ## Main statements
 
+* `Incremental.invariant_run`: under the hypotheses of `checkerOf_monitors`, the invariant is true
+  after each `prefixResolved` input.
+* `Incremental.fullRule_adequate`: the rule `fullRule I` is adequate for each level `I`.
 * `Incremental.checkerOf_monitors`: for each `I ≤ cc`, each correct implementation `M`, and each
   rule that is adequate for `I`, the checker monitors `I` on `prefixResolved` inputs.
 * `Incremental.checker_monitors`: for each `I ≤ cc` and each correct implementation `M`, the
   incremental checker monitors `I` on `prefixResolved` inputs.
 * `Incremental.checker_verdictAfter_eq_saturation`: under the same hypotheses, the verdict after
   each prefix is the verdict of the reference checker `Reference.saturation I`.
+* `Incremental.checkerOf_run_eq`: two correct implementations give the same local state and the same
+  relation after each input.
 * `Incremental.checkerOf_verdictAfter_eq`, `Incremental.checker_verdictAfter_eq`: two correct
   implementations give the same verdicts. This is true for each level and each input.
 
@@ -523,8 +531,8 @@ end Generic
 
 /-! ### The incremental checker -/
 
-/-- The inferred edges that the reader `t₃` gives, as a list. The level must be `rc`, `ra`, or
-`cc`. -/
+/-- The inferred edges that the reader `t₃` gives, as a list. If `H.Support ids` is true, the list
+contains exactly the pairs of `inferredBy I H t₃` (`mem_readerEdges`). -/
 def readerEdges (I : Level) (H : AbsHistory TxnId κ) [DecidableRel H.so] (ids : List TxnId)
     (t₃ : TxnId) : List (TxnId × TxnId) :=
   (H.reads t₃).zipIdx.flatMap fun r =>

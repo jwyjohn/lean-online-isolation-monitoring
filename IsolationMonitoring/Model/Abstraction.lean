@@ -12,12 +12,15 @@ history.
 
 ## Main definitions
 
-* `History.writer? H k v`: the transaction whose last write of key `k` has the value `v`.
-* `History.toAbs H`: the abstract history of `H`. A read with no writer in `H` is not in the
-  abstract history. Thus the abstract history of a prefix is a sub-history
-  (`History.toAbs_mono`), and a verdict about a prefix stays valid when the history grows.
-* `History.Differentiated H`: two different transactions do not write the same value to the
-  same key. This is the usual assumption of black-box checking.
+* `History.writer? H k v`: the first identifier in `H.ids` whose transaction has the last write `v`
+  for key `k`. It is `none` if there is no match.
+* `History.resolve H kv`: the key of the pair `kv` with the writer of its value, if there is one.
+* `History.toAbs H`: the abstract history of `H`. An external read with no writer in `H` is not in
+  the abstract history. If a longer history is differentiated, the abstract history of the prefix
+  is a sub-history (`History.toAbs_mono`). Then a violation in the prefix is a violation in the
+  longer history.
+* `History.Differentiated H`: for each key and value, at most one transaction has this value as
+  its last write of the key. This is the usual assumption of black-box checking.
 * `History.ReadsResolved H`: each external read has a writer in `H`.
 * `History.IntConsistent H`: each transaction is internally consistent.
 * `History.WellFormed H`: `IntConsistent` and `ReadsResolved`.
@@ -26,7 +29,11 @@ history.
 
 * `History.writer?_eq_some_iff`: in a differentiated history, the writer of a value is the
   transaction in the history that has this value as its last write.
+* `History.exists_writer_of_writes`: in a differentiated history, each transaction that writes a
+  key is the writer of a value of the key.
 * `History.toAbs_mono`: if `H₁ ≤ H₂` and `H₂` is differentiated, then `H₁.toAbs ≤ H₂.toAbs`.
+* `History.Differentiated.of_le`, `History.IntConsistent.of_le`: a prefix keeps each of these two
+  properties of the longer history.
 * `History.differentiated_iff`: a history is differentiated if and only if two transactions with the
   same last write of a key are equal.
 * `History.writer?_eq_none_iff`: a value has no writer if and only if it is not the last write of
@@ -60,7 +67,8 @@ namespace History
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {H H₁ H₂ : History κ ν}
   {t a b : TxnId} {k : κ} {v : ν}
 
-/-- The transaction whose last write of key `k` has the value `v`. -/
+/-- The first identifier in `H.ids` whose transaction has the last write `v` for key `k`. It is
+`none` if there is no match. -/
 def writer? (H : History κ ν) (k : κ) (v : ν) : Option TxnId :=
   H.ids.find? fun t => (H.txn t).lastWrite k = some v
 
@@ -74,7 +82,7 @@ def toAbs (H : History κ ν) : AbsHistory TxnId κ where
   writeKeys t := (H.txn t).writeKeys
   reads t := (H.txn t).extReads.filterMap H.resolve
 
-/-- Two different transactions do not write the same value to the same key. -/
+/-- For each key and value, at most one transaction has this value as its last write of the key. -/
 def Differentiated (H : History κ ν) : Prop :=
   ∀ a ∈ H.ids, ∀ b ∈ H.ids, a ≠ b →
     ∀ k ∈ (H.txn a).writeKeys, (H.txn a).lastWrite k ≠ (H.txn b).lastWrite k

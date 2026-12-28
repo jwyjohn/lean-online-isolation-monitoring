@@ -15,8 +15,9 @@ An online checker gets the history in parts. This file gives the input model.
 * `History.ofTrace l`: the history after the arrivals `l`, from the empty history.
 * `Batch κ ν`: a list of arrivals that the checker gets together.
 * `Stream κ ν`: a list of batches. It is a finite prefix of an unlimited stream.
-* `Stream.SelfContained S`: after each batch, each external read has a writer. Thus a batch does
-  not contain a read whose writer comes in a later batch.
+* `Stream.trace S`, `Stream.history S`: the arrivals of the stream in order, and their history.
+* `Stream.SelfContained S`: in the history after each batch, each external read has a matching last
+  write.
 
 ## Main statements
 
@@ -25,7 +26,11 @@ An online checker gets the history in parts. This file gives the input model.
   session `s` in arrival order.
 * `History.session_ofTrace_ne_nil_iff`: a session has a transaction if and only if an arrival has
   its index.
+* `History.txn_mem_session`: the transaction of an arrival is in its session.
 * `History.sid_lt_numSessions`: the session index of an arrival is less than the number of sessions.
+* `Stream.SelfContained.of_prefix`: a prefix of a self-contained stream is self-contained.
+* `Stream.SelfContained.readsResolved`: in the history of a self-contained stream, each external
+  read has a writer.
 -/
 
 @[expose] public section

@@ -16,8 +16,6 @@ meta import IsolationMonitoring
 * The examples check the two state counts and the bit thresholds on the smaller input sets.
 -/
 
-@[expose] public section
-
 namespace IsolationMonitoring.Staleness.LowerBoundTest
 
 open OneKey Window Sessions

@@ -17,7 +17,8 @@ The number of operations of each input is at most `c * (N + 1)`, for a constant 
 * With one key, only Read Committed has the space lower bound (`spaceLowerBound_iff`).
 * Let the keys be below `K + 1`, for a fixed number `K`. Again, only Read Committed has the space
   lower bound (`spaceLowerBound_keysBelow_iff`).
-* If the keys have no bound, each level has the space lower bound (`spaceLowerBound_anyKeys`).
+* If the keys have no bound, each level has the space lower bound (`spaceLowerBound_anyKeys` in
+  `StoreLowerBound.lean`).
 
 Thus one key is sufficient for the bound of RC. For the levels from Read Atomic to
 Serializability, no fixed range of keys is sufficient.
@@ -33,9 +34,9 @@ inputs that use different sets of at most `K` keys.
 
 The space lower bound does not hold for the levels from RA to SER with one key. This does not
 mean that a fixed number of bits is sufficient for them. Their number of states grows with the
-number of values (`value_bound_writes`). A clean input with one key and values below `V` has at
-most `V` transactions that write. Thus the number of values must grow with the number of
-transactions that write.
+number of values (`value_bound_writes` in `StoreLowerBound.lean`). A clean input with one key and
+values below `V` has at most `V` transactions that write. Thus the number of values must grow with
+the number of transactions that write.
 
 The theorem `dichotomy_bits` compares the levels on the same finite set of inputs, with one key
 and values below `2 * N`. A checker for RC needs `N` bits. For the levels from RA to SER,
@@ -48,6 +49,8 @@ and values below `2 * N`. A checker for RC needs `N` bits. For the levels from R
   for its states on the inputs `SmallInput (2 * N) (2 * N)`.
 * `exists_checker_rc`: a correct checker for RC exists that keeps its states on these inputs in a
   finite number of bits. Thus the hypotheses of `le_bits_rc` can be true.
+* `storeChecker_monitors_oneKey`: the store checker is correct for each level from RA to SER on the
+  inputs `OneSessionOneKey`.
 * `spaceLowerBound_iff`: a level has the space lower bound on the inputs `OneSessionOneKey` if and
   only if the level is RC.
 * `dichotomy`: **the summary for one key.**
@@ -60,7 +63,7 @@ and values below `2 * N`. A checker for RC needs `N` bits. For the levels from R
 
 namespace IsolationMonitoring.SingleSession
 
-open History OnlineChecker
+open OnlineChecker
 
 variable {I : Level}
 

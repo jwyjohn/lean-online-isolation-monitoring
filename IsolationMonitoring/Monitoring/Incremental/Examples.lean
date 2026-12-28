@@ -6,8 +6,8 @@ public import IsolationMonitoring.Monitoring.Incremental.LastWriter
 /-!
 # Examples for the conditions of the theorems
 
-This file gives small closed inputs. For each input, one condition of a theorem is false, and the
-conclusion of the theorem is also false.
+This file gives small closed inputs. They show the effect of the conditions of the theorems, and the
+effect of the local test `selfRead`.
 
 ## Main definitions
 
@@ -34,13 +34,18 @@ Growth and locality:
   it does not satisfy `prefixResolved`.
 * `Incremental.selfReader_edge`, `Incremental.selfReaderOut_edge`: an edge can leave the new
   transaction if the input satisfies only `prefixResolved`.
-* `Incremental.selfReader_no_reachability_query`: only the local test `selfRead` finds the
-  violation of `selfReaderInput`.
+* `Incremental.selfReader_no_reachability_query`: let the rule be `fullRule` for RC, RA, or CC. For
+  `selfReaderInput`, the step has one base edge and no new inferred edge, and the local test
+  `selfRead` is `true`.
 
 The scope of the checkers. All these statements are for a correct implementation (`M.Correct`):
 
 * `Incremental.checker_accepts_ser_violation`: at the level SER, the two checkers accept the
   writer-first input `crossedReadsInput`, which violates SER.
+* `Incremental.checker_accepts_longFork`: for a level that is not weak, the two checkers accept the
+  arrivals of `Examples.longFork`, which violate the level.
+* `Incremental.checker_accepts_lateSession`: for a weak level, the two checkers accept the clean
+  input `lateSessionInput`, which violates the level.
 * `Incremental.checker_monitors_iff`, `Incremental.lastWriterChecker_monitors_iff`: let `M` be
   correct. On writer-first inputs, each checker monitors `I` if and only if `I ≤ cc`. The keys and
   the values are natural numbers.

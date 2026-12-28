@@ -36,6 +36,7 @@ Thus the total is not a time bound for the checker.
 
 ## Main definitions
 
+* `Incremental.queriesFrom R M p l`: the number of queries of the steps for `l` after `p`.
 * `Incremental.totalQueries R M l`: the number of queries of the run on the input `l`.
 * `Incremental.queryRun R M l`: the run on `l` with the time of its queries.
 * `Incremental.numExtReads l`: the number of external reads of the input.
@@ -47,6 +48,7 @@ Thus the total is not a time bound for the checker.
   implementations.
 * `Incremental.totalQueries_checker`: **the closed form** for `fullRule`, for `I ≤ cc` and an input
   that satisfies `prefixResolved`.
+* `Incremental.queryRun_ret`: the result of the run with times is the state of the checker.
 * `Incremental.time_queryRun_le`: if each query uses at most `c` time units, the queries of the run
   use at most `c * totalQueries R M l` time units.
 * `Incremental.ncard_wr_le`: `W` is at most the number of external reads.

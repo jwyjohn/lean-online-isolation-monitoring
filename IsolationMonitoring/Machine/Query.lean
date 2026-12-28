@@ -26,9 +26,11 @@ makes queries. A data structure is an implementation of the queries with costs.
 
 ## Main statements
 
-* `ReachImpl.run_eq`: two correct implementations give the same result for each program.
-  Thus the correctness of a checker does not depend on the data structure.
-* `ReachImpl.numQueries_eq`: two correct implementations get the same number of queries.
+* `ReachImpl.run_eq`: let two correct implementations run the same program from states that
+  represent the same relation. Then they return the same value, and their last states represent
+  the same relation. Thus the correctness of a checker does not depend on the data structure.
+* `ReachImpl.numQueries_eq`: under the same conditions, the two runs have the same number of
+  queries.
 * `ReachImpl.run_time_le`: if each operation uses at most `c` time units, the run uses at most
   `c * numQueries` time units.
 * `ReachImpl.run_bind`, `ReachImpl.numQueries_bind`: the run and the number of queries of a
@@ -105,8 +107,9 @@ def numQueries (M : ReachImpl α) : ReachProg α β → M.State → ℕ
 variable {M M₁ M₂ : ReachImpl α}
 
 /--
-**Independence of the data structure.** Two correct implementations give the same result for
-each program, and the last states represent the same relation.
+**Independence of the data structure.** Let two correct implementations run the same program from
+states that represent the same relation. Then they return the same value, and the last states
+represent the same relation.
 -/
 theorem run_eq (h₁ : M₁.Correct) (h₂ : M₂.Correct) (p : ReachProg α β) (s₁ : M₁.State)
     (s₂ : M₂.State) (hrel : M₁.rel s₁ = M₂.rel s₂) :
@@ -125,7 +128,8 @@ theorem run_eq (h₁ : M₁.Correct) (h₂ : M₂.Correct) (p : ReachProg α β)
       simp only [run, TimeM.ret_bind, hb]
       exact ih _ _ _ hrel
 
-/-- Two correct implementations get the same number of queries. -/
+/-- From states that represent the same relation, two correct implementations of the same program
+use the same number of queries. -/
 theorem numQueries_eq (h₁ : M₁.Correct) (h₂ : M₂.Correct) (p : ReachProg α β) (s₁ : M₁.State)
     (s₂ : M₂.State) (hrel : M₁.rel s₁ = M₂.rel s₂) :
     M₁.numQueries p s₁ = M₂.numQueries p s₂ := by

@@ -15,23 +15,31 @@ to prove statements about small histories.
 
 ## Main definitions
 
-* `AbsHistory.edges H ids`: the edges of `so ∪ wr` as a list.
-* `AbsHistory.inferredEdges H ids I`: the inferred edges of a weak level as a list.
-* `Level.premiseFin`, `AxiomHoldsFin`, `SatWithFin`: the premise, the axiom, and the commit
-  order conditions with quantifiers over finite lists. Thus they are decidable.
-* `AbsHistory.satB H ids I`: search through all permutations of `ids` for a commit order.
-  This works for all six levels. The time is exponential.
-* `AbsHistory.saturationB H ids I`: saturation and an acyclicity test. This works for
-  `I ≤ cc`. The time is polynomial.
-* `Reference.search I`, `Reference.saturation I`: the two offline checkers.
+The procedures on an abstract history `H` get a list `ids` of identifiers. Their correctness needs
+`H.Support ids`: each transaction with a read, a write, or a session order edge is in `ids`.
+
+* `AbsHistory.edges H ids`: the list of the edges of `so ∪ wr`.
+* `AbsHistory.inferredEdges H ids I`: the list of the inferred edges for the level `I`.
+* `Level.premiseFin`, `AxiomHoldsFin`, `SatWithFin`: the premise, the axiom, and the conditions of
+  `SatWith` with quantifiers over finite lists. Thus they are decidable.
+* `AbsHistory.satB H ids I`: search through the permutations of `ids`. If `ids` also has no
+  duplicate, the search decides satisfaction for all six levels.
+* `AbsHistory.saturationB H ids I`: saturation and an acyclicity test. For RC, RA, and CC, this
+  test decides satisfaction.
+* `Reference.search I`, `Reference.saturation I`: the two offline checkers. They use `H.ids`.
 
 ## Main statements
 
-* `AbsHistory.satB_iff`, `AbsHistory.saturationB_iff`: the two procedures are correct.
+* `AbsHistory.toRel_edges`, `AbsHistory.toRel_inferredEdges`: with `H.Support ids`, the two lists
+  give the relations `so ∪ wr` and `inferred`.
+* `AbsHistory.toRel_saturationEdges`: with `H.Support ids`, the two lists together give the
+  saturated relation.
+* `AbsHistory.satB_iff`, `AbsHistory.saturationB_iff`: the two procedures are correct under the
+  conditions above.
 * `Reference.search_decides`: the search checker decides each level.
 * `Reference.saturation_decides`: the saturation checker decides each level `I ≤ cc`.
+* `Reference.saturation_eq_search`: for `I ≤ cc`, the two checkers give the same verdict.
 * The instance `Decidable (H ⊨ I)` for concrete histories.
-* `AbsHistory.toRel_saturationEdges` gives the saturated relation from the two edge lists.
 * The instances for the relation `so ∪ wr`, the inferred edges, and the saturated relation of a
   concrete history.
 -/
@@ -44,7 +52,7 @@ open Relation
 
 variable {τ κ : Type} [DecidableEq τ] [DecidableEq κ]
 
-/-- The edges of `so ∪ wr` as a list. -/
+/-- The edges of `so ∪ wr` as a list. With `H.Support ids`, the list represents this relation. -/
 def AbsHistory.edges (H : AbsHistory τ κ) [DecidableRel H.so] (ids : List τ) : FinRel τ :=
   (ids.flatMap fun a => (ids.filter fun b => H.so a b).map fun b => (a, b)) ++
     ids.flatMap fun t => (H.reads t).map fun x => (x.2, t)
@@ -88,7 +96,7 @@ instance (I : Level) (H : AbsHistory τ κ) [DecidableRel H.so] (ids : List τ)
   inferInstanceAs (Decidable (∀ t₃ ∈ ids, ∀ r ∈ (H.reads t₃).zipIdx, ∀ t₂ ∈ ids,
     t₂ ≠ r.1.2 → r.1.1 ∈ H.writeKeys t₂ → I.premiseFin H ids co t₂ t₃ r.2 → co t₂ r.1.2))
 
-/-- The position order of `p` is a commit order for level `I`, in decidable form. -/
+/-- The position order of `p` contains the listed edges and satisfies the finite axiom for `I`. -/
 def SatWithFin (I : Level) (H : AbsHistory τ κ) [DecidableRel H.so] (ids p : List τ) : Prop :=
   (∀ e ∈ H.edges ids, ltOf p e.1 e.2) ∧ AxiomHoldsFin I H ids (ltOf p)
 
@@ -96,20 +104,23 @@ instance (I : Level) (H : AbsHistory τ κ) [DecidableRel H.so] (ids p : List τ
     Decidable (SatWithFin I H ids p) :=
   inferInstanceAs (Decidable (_ ∧ _))
 
-/-- Search through all permutations of `ids` for a commit order. -/
+/-- Search through the permutations of `ids` for an order that satisfies `SatWithFin`. With
+`H.Support ids` and `ids.Nodup`, the search decides satisfaction. -/
 def AbsHistory.satB (H : AbsHistory τ κ) [DecidableRel H.so] (ids : List τ) (I : Level) : Bool :=
   ids.permutations'.any fun p => decide (SatWithFin I H ids p)
 
 instance : IsTrans τ (fun _ _ : τ => False) := ⟨fun _ _ _ h _ => h⟩
 
-/-- The inferred edges of a level as a list. The level must be `rc`, `ra`, or `cc`. -/
+/-- The inferred edges of a level as a list. With `H.Support ids`, the list represents the inferred
+relation for `I`. The premise gets the empty relation as the commit order. -/
 def AbsHistory.inferredEdges (H : AbsHistory τ κ) [DecidableRel H.so] (ids : List τ)
     (I : Level) : FinRel τ :=
   ids.flatMap fun t₃ => (H.reads t₃).zipIdx.flatMap fun r =>
     (ids.filter fun t₂ => t₂ ≠ r.1.2 ∧ r.1.1 ∈ H.writeKeys t₂ ∧
       I.premiseFin H ids (fun _ _ => False) t₂ t₃ r.2).map fun t₂ => (t₂, r.1.2)
 
-/-- Saturation and an acyclicity test. The level must be `rc`, `ra`, or `cc`. -/
+/-- Saturation and an acyclicity test. With `H.Support ids`, the test decides satisfaction at RC,
+RA, and CC. -/
 def AbsHistory.saturationB (H : AbsHistory τ κ) [DecidableRel H.so] (ids : List τ)
     (I : Level) : Bool :=
   (H.edges ids ++ H.inferredEdges ids I).acyclicB
@@ -143,7 +154,8 @@ theorem reflTransGen_iff_eq_or [IsTrans τ co] {a b : τ} :
   rw [reflTransGen_iff_eq_or_transGen, transGen_eq_self, eq_comm]
 
 omit [DecidableEq τ] [DecidableEq κ] in
-/-- The premise with finite quantifiers is the premise of the level. -/
+/-- For a transitive relation `co` and `H.Support ids`, the premise with finite quantifiers is
+equivalent to the premise of the level. -/
 theorem Level.premiseFin_iff [IsTrans τ co] (hS : H.Support ids) :
     I.premiseFin H ids co t₂ t₃ j ↔ I.premise H co t₂ t₃ j := by
   have hpc : (∃ t' ∈ ids, (t₂ = t' ∨ co t₂ t') ∧ (t', t₃) ∈ H.edges ids) ↔
@@ -194,7 +206,8 @@ theorem satWithFin_iff (hS : H.Support ids) :
   · intro h e he
     exact h e.1 e.2 he
 
-/-- The search through all permutations is correct. -/
+/-- With `H.Support ids` and `ids.Nodup`, the search through the permutations of `ids` decides
+satisfaction. -/
 theorem AbsHistory.satB_iff (hS : H.Support ids) (hnd : ids.Nodup) :
     H.satB ids I = true ↔ H.Sat I := by
   rw [AbsHistory.sat_iff_exists_perm hS hnd, AbsHistory.satB, List.any_eq_true]
@@ -225,7 +238,8 @@ theorem AbsHistory.toRel_saturationEdges (hS : H.Support ids) (I : Level) :
   rw [FinRel.toRel_append, toRel_edges hS, toRel_inferredEdges hS]
   rfl
 
-/-- Saturation with an acyclicity test is correct for the weak levels. -/
+/-- With `H.Support ids`, saturation with an acyclicity test decides satisfaction at RC, RA, and
+CC. -/
 theorem AbsHistory.saturationB_iff (hS : H.Support ids) (h : I ≤ .cc) :
     H.saturationB ids I = true ↔ H.Sat I := by
   rw [saturationB, FinRel.acyclicB_iff, toRel_saturationEdges hS, AbsHistory.sat_iff_acyclic h]

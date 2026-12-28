@@ -39,7 +39,7 @@ Sets and lists:
 Natural numbers:
 
 * `two_pow_le_factorial_succ`: `2 ^ N ≤ (N + 1)!`.
-* `half_mul_log_le_of_factorial_le`: `N ! ≤ 2 ^ b` gives `(N / 2) * log₂ (N / 2) ≤ b`.
+* `half_mul_log_le_of_factorial_le`: `N ! ≤ 2 ^ b` gives `(N / 2) * Nat.log 2 (N / 2) ≤ b`.
 * `exists_pow_lt_two_pow`: for some `N`, the number `2 ^ N` is larger than a polynomial in `N`.
 * `exists_hash`: let a finite set of pairs have two different values in each pair. For each `q > 0`,
   a hash with `q` results gives the same result for at most the fraction `1 / q` of the pairs.
@@ -175,8 +175,8 @@ theorem two_pow_le_factorial_succ (N : ℕ) : 2 ^ N ≤ (N + 1)! := by
   simpa [Nat.add_comm] using @Nat.factorial_mul_pow_le_factorial 1 N
 
 /--
-The bound `N ! ≤ 2 ^ b` gives `(N / 2) * log₂ (N / 2) ≤ b`. The division and the logarithm give
-natural numbers.
+The bound `N ! ≤ 2 ^ b` gives `(N / 2) * Nat.log 2 (N / 2) ≤ b`. The division and the logarithm
+give natural numbers.
 -/
 theorem half_mul_log_le_of_factorial_le {N b : ℕ} (h : N ! ≤ 2 ^ b) :
     N / 2 * Nat.log 2 (N / 2) ≤ b := by

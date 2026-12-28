@@ -19,11 +19,13 @@ the tactic `decide` can prove statements about small examples.
 * `FinRel α`: a list of edges.
 * `FinRel.toRel E`: the relation of the edge list `E`.
 * `FinRel.reachable E a b`: `true` if `b` is reachable from `a` in zero or more steps.
+* `FinRel.reachable₁ E a b`: `true` if `b` is reachable from `a` in one or more steps.
 * `FinRel.acyclicB E`: `true` if `E` has no cycle.
 
 ## Main statements
 
 * `FinRel.reachable_iff`: `E.reachable a b = true ↔ ReflTransGen E.toRel a b`.
+* `FinRel.reachable₁_iff`: `E.reachable₁ a b = true ↔ TransGen E.toRel a b`.
 * `FinRel.acyclicB_iff`: `E.acyclicB = true ↔ Acyclic E.toRel`.
 
 ## Implementation

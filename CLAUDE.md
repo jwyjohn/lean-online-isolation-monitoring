@@ -6,7 +6,7 @@ This file gives the rules for work in this repository.
 
 `IsolationMonitoring` is a Lean 4 framework for black-box isolation checking of databases.
 It contains the data model, the isolation levels, the checker specifications, and the tools for
-time and space complexity. Later tasks use the framework to state and prove specific claims.
+time and space complexity. The monitoring modules state and prove results about online checking.
 
 ## Language rules
 
@@ -22,7 +22,8 @@ time and space complexity. Later tasks use the framework to state and prove spec
 - `lake exe cache get` gets the Mathlib build cache. Do this one time after `lake update`.
 - `lake build` builds the framework library.
 - `lake test` builds the test library. A test fails if its module does not compile.
-  `IsolationMonitoringTest/Audit.lean` examines the axioms of each declaration.
+  `IsolationMonitoringTest/Audit.lean` examines the axioms of each declaration of the library,
+  public or private. It does not examine the test modules.
   `IsolationMonitoringTest/Guards.lean` runs the executable definitions with `#guard`.
 
 ## Toolchain and dependencies
@@ -32,16 +33,26 @@ time and space complexity. Later tasks use the framework to state and prove spec
 
 ## Conventions
 
-- Each file uses the Lean module system: `module`, then `public import`, then
+- Start each library module with `module`, public imports, a module docstring, and
   `@[expose] public section`.
-- All declarations are in the namespace `IsolationMonitoring`.
-- Each file starts with a module docstring that lists the main definitions and statements.
+- Start each test module with `module`, imports, and a module docstring. A test module has no
+  public section. Thus its definitions are private to the module.
+- Mark a test definition `public` only if a different test module uses it. The shared public
+  helpers are `agreeAt`, `isStale` and `longInputs` in `IsolationMonitoringTest/Staleness.lean`.
+- Use the `IsolationMonitoring` namespace for project declarations.
+- Describe the main definitions and statements in the module docstring.
 - Do not use `sorry`. Do not add an `axiom`. The permitted axioms are `propext`,
   `Classical.choice`, and `Quot.sound`. Thus do not use `native_decide`.
-- An open claim is a named definition of type `Prop` in `IsolationMonitoring/Targets.lean`.
-  A later task proves it.
-- Executable definitions use structural recursion. Thus `decide` can evaluate them.
-- Add each new module to `IsolationMonitoring.lean`.
+- State an open claim as a named definition of type `Prop` in `IsolationMonitoring/Targets.lean`.
+  Keep the definition after the proof and name its proof in the docstring.
+- Use structural recursion for recursive executable definitions. Supply computable decision
+  procedures for predicates tested with `decide`.
+- Import each library module in `IsolationMonitoring.lean` and each test module in
+  `IsolationMonitoringTest.lean`. Also add an `import all` line for each library module to
+  `IsolationMonitoringTest/Audit.lean`. The audit fails if this line is absent.
+- Put a general lemma with the definitions it uses. Put shared monitoring results in a file
+  directly under `Monitoring/`. Keep base modules independent of monitoring modules. Keep shared
+  monitoring files independent of topic directories.
 - A test module that uses `#guard` needs `meta import IsolationMonitoring`. A definition of a
   command needs `meta section` and `public meta import` of the Lean modules that it uses.
 - Proofs by evaluation use `decide` or `decide +kernel`.
@@ -51,9 +62,10 @@ time and space complexity. Later tasks use the framework to state and prove spec
 
 ## Layout
 
-- `Foundations/`: relations, acyclicity, linear extension, finite relations, chains, list orders.
+- `Foundations/`: relations, acyclicity, linear extension, finite relations, restricted closure,
+  chains, list orders and counting.
 - `Model/`: operations, transactions, histories, abstract histories, streams.
-- `Isolation/`: axioms, levels, hierarchy, saturation, restriction, finite search.
+- `Isolation/`: axioms, levels, hierarchy, saturation, restriction and finite commit orders.
 - `Database/`: stores, serial execution, database systems.
 - `Checker/`: offline and online checkers, conversions, reference checkers.
 - `Machine/`: cost models, online algorithms with costs, queries, space.

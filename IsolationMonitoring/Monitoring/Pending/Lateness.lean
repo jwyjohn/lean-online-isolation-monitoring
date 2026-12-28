@@ -29,6 +29,8 @@ A property of the inputs:
 
 * `Expired.not_extendable`, `Expired.doomed`: **a lateness bound makes a verdict final.** An input
   with an expired read has no extension in `CleanWithin L`. Thus it is doomed for each level.
+* `resolved_or_expired`: after `L` or more arrivals, each external read of the old input has a
+  writer, or the new input has an expired read.
 * `resolved_or_doomed`: after `L` or more arrivals, each external read of the old input has a
   writer, or the new input is doomed for each level.
 
@@ -51,14 +53,16 @@ The extreme bounds:
 * `cleanWithin_zero_iff`: the clean inputs with the lateness bound 0 are the inputs that satisfy
   `Admissible.prefixResolved`. With this bound, a writer can arrive together with its reader, that
   is, the reader can be the writer.
+* `cleanWithin_of_prefixResolved`: an input that satisfies `Admissible.prefixResolved` is in
+  `CleanWithin L` for each `L`.
 * `writerFirst_iff_lt`: the writer-first inputs are the clean inputs in which the position of each
   writer is less than the position of each of its readers.
 * `clean_iff_exists_cleanWithin`: each clean input has some lateness bound.
 
 The example:
 
-* `expiredRead_expired`, `expiredRead_not_doomed`: with the bound 1, the example is doomed. With
-  no bound, the example is not doomed.
+* `expiredRead_expired`, `expiredRead_doomed`, `expiredRead_not_doomed`: with the bound 1, the read
+  is expired and the example is doomed. With no bound, the example is not doomed.
 * `expiredRead_before`: before the last arrival, the example has an extension in `CleanWithin 1`.
 -/
 

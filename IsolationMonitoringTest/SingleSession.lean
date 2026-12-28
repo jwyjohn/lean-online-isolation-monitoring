@@ -9,6 +9,9 @@ meta import IsolationMonitoring
 The checks compare `storeVerdict` with `raToSerVerdicts` on inputs with one session.
 They use `rcVerdict` to check the order of reads. They also check the inputs of the lower
 bounds with the search checker.
+
+The function `session` makes an input from the lists of operations of one session. The lists
+`oneReader` and `firstWrites` contain inputs for the checks.
 -/
 
 namespace IsolationMonitoring.SingleSession

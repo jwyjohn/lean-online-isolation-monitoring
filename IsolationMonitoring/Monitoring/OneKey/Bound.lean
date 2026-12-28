@@ -44,7 +44,9 @@ The number of states:
 
 * `OneKey.factorial_le_card_small`: a checker that is correct on the small inputs of `OneKey` has
   `N !` states or more. `OneKey.rc_factorial_le_card_small` is the statement for RC and session 0.
+* `OneKey.finite_oneKey_small`: the small inputs of `OneKey` are a finite set.
 * `OneKey.exists_finite_monitors_small`: such a checker with a finite number of states exists.
+  `OneKey.rc_exists_finite_monitors_small` is the statement for RC and session 0.
 * `OneKey.not_finite`: a checker that is correct on all inputs of `OneKey` does not have a finite
   number of states. `OneKey.rc_not_finite` is the statement for RC and session 0.
 
@@ -59,9 +61,11 @@ The number of bits:
 * `OneKey.usesBits_u_of_imp`: a bit bound for a set that contains the small inputs of
   `OneKey.OneSession` is a bit bound for the inputs `u π`.
 * `OneKey.usesBits_u`: each checker keeps its states on the inputs `u π` in `⌈log₂ (N !)⌉` bits.
+* `OneKey.exists_monitors_usesBits`: for each level and each set of admissible inputs, a correct
+  checker exists that keeps its states on the inputs `u π` in this number of bits.
 
 The general lemma `half_mul_log_le_of_factorial_le` (in `Foundations/Counting.lean`) changes the
-bound `N ! ≤ 2 ^ b` into `(N / 2) * log₂ (N / 2) ≤ b`.
+bound `N ! ≤ 2 ^ b` into `(N / 2) * Nat.log 2 (N / 2) ≤ b`.
 
 The claims of `Targets.lean`:
 

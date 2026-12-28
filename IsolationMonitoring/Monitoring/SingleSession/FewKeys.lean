@@ -52,7 +52,7 @@ the number of these other inputs is at most `(2 * m + 2) ^ K`.
 
 namespace IsolationMonitoring.SingleSession
 
-open History OnlineChecker
+open OnlineChecker
 
 variable {I : Level} {K : ℕ} {l₁ l₂ : List (Arrival ℕ ℕ)} {σ₁ σ₂ : Store ℕ ℕ}
 

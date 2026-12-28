@@ -31,6 +31,14 @@ the state of a correct checker must contain.
 
 ## Main statements
 
+General statements:
+
+* `Forget.Dead.mono_level`, `Forget.Dead.mono_inputs`: a dead value is dead for each stronger level
+  and for each smaller set of admissible inputs.
+* `Forget.Dead.append`: a dead value stays dead when the input grows.
+* `Forget.dead_of_not_sat`: let each admissible input be differentiated. Then each value is dead
+  after a violation.
+
 The part `clean`, `writerFirst`, or `prefixResolved` of a name gives the set of admissible inputs.
 The statement `Forget.exists_not_dead_of_writes` is about clean inputs.
 
@@ -47,7 +55,8 @@ The statement `Forget.exists_not_dead_of_writes` is about clean inputs.
 * `Forget.dead_oneSession_clean_iff`, `Forget.dead_oneSession_writerFirst_iff`,
   `Forget.dead_oneSession_prefixResolved_iff`: let the history of an admissible input with one
   session satisfy the level. Then a written value is dead if and only if the level is RA or
-  stronger and the value is overwritten.
+  stronger and the value is overwritten. `Forget.dead_oneSession_iff` is the general statement for a
+  set `A` of differentiated inputs that contains each reader of the value after the input.
 * `Forget.exists_dead_oneSession`: on inputs with one session, a written value can be dead although
   the history satisfies each level.
 -/

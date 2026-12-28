@@ -17,6 +17,7 @@ module.
 * `agreeAt I d l`: the checker and the reference checker give the same verdicts for the level `I`.
   The comparison examines each prefix of the input `l`.
 * `agree d l`: the same comparison for RC, RA, and CC.
+* `stateAfter I d l`: the state of the checker after an input. The size tests use it.
 * `randomInput K k d m n s`: a pseudo-random input with `n` transactions and arrival staleness `d`.
 * `randomInputs n seeds`, `longInputs n m seeds`: pseudo-random inputs for some values of the
   parameters.
@@ -25,6 +26,10 @@ module.
 namespace IsolationMonitoring.Staleness
 
 open Incremental (arrivalIds)
+
+-- The definitions `agreeAt`, `isStale` and `longInputs` are public because the modules in
+-- `StalenessLong/` and the module `StalenessLowerBound` import this file and use them. The other
+-- definitions of this file are private to it.
 
 /-- The weak levels. -/
 def weakLevels : List Level := [.rc, .ra, .cc]

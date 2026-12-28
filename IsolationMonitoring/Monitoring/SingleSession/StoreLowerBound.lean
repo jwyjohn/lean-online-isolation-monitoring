@@ -18,7 +18,8 @@ and let the other prefix also have a writer for `v`. Then the two prefixes are d
 bound for the number of states of a correct checker.
 
 The bounds count states. They do not say that a state contains the store. The theorem
-`exists_checker_same_state` gives a correct checker with one state for two different stores.
+`exists_checker_same_state` in `SharedState.lean` gives a correct checker with one state for two
+different stores.
 
 ## Main definitions
 
@@ -43,25 +44,30 @@ The number of values, with one key. The checker is correct on the inputs `OneSes
 * `value_bound_writes`: let the checker keep its states on the inputs `OneOrTwoWrites V` in `b`
   bits. Then `V ≤ 2 ^ (2 * b)`.
 * `storeChecker_usesBits_writes`: the store checker keeps its states on these inputs in
-  `⌈log₂ V⌉` bits. Thus the hypotheses of `value_bound_writes` can be true.
+  `Nat.clog 2 V` bits. Thus the hypotheses of `value_bound_writes` can be true.
+* `finite_smallInput`: the set `SmallInput V n` is finite.
 * `value_bound`: the same bound for a code on the larger set `SmallInput V 2`.
 * `not_usesBits`: if the values have no bound, no number of bits is sufficient. This is also true
   for the inputs with at most two transactions and at most two operations.
 
 The number of keys:
 
+* `distinguishable_keyFamily`: two inputs of the key family with different indices below `2 ^ N` are
+  distinguishable for each level from RA to SER.
 * `spaceLowerBound_anyKeys_of_ra_le`: each level from RA to SER has the space lower bound on
   writer-first inputs with one session and no bound on the keys.
 * `spaceLowerBound_anyKeys`: the same statement for all levels.
 
 The two numbers together. The checker is correct on the inputs `OneSessionAnyKeys`:
 
+* `distinguishable_storeFamily`: two different functions from the keys below `K` to the values below
+  `V` give distinguishable inputs of the store family for each level from RA to SER.
 * `pow_le_two_pow`: the store family for the functions from the keys below `K` to the values below
   `V` has `V ^ K` inputs. Let the checker keep its states on these inputs in `b` bits. Then
   `V ^ K ≤ 2 ^ b`.
 * `store_memory`: the bits for the states on inputs with keys below `K` and values below `V`. The
-  store checker uses `K * ⌈log₂ (V + 1)⌉ + 1` bits. Each correct checker needs `K * ⌊log₂ V⌋`
-  bits.
+  store checker uses `K * Nat.clog 2 (V + 1) + 1` bits. Each correct checker needs
+  `K * Nat.log 2 V` bits.
 -/
 
 @[expose] public section
@@ -224,8 +230,8 @@ theorem writeOnly_writes (xs : List ℕ) : WriteOnly (writes xs) := by
   obtain ⟨v, -, rfl⟩ := List.mem_map.mp ha
   exact ⟨rfl, rfl, rfl⟩
 
-/-- Let two transactions write two different values to key 0. The two orders of these transactions
-are distinguishable for each level from RA to SER. -/
+/-- Session 0 writes two different values to key 0. Each transaction consists of one write. The two
+orders are distinguishable on `OneSessionOneKey` for each level from RA to SER. -/
 theorem distinguishable_swap (hI : .ra ≤ I) {x y : ℕ} (hne : x ≠ y) :
     Distinguishable I OneSessionOneKey (writes [x, y]) (writes [y, x]) := by
   have hxy : [x, y].Nodup := by simp [hne]
@@ -286,9 +292,9 @@ theorem value_bound_writes (hI : .ra ≤ I) (hC : C.Monitors I OneSessionOneKey)
   simpa [Nat.two_mul, Nat.pow_add] using Fintype.card_le_of_injective code hinj
 
 /--
-The store checker keeps its states on the inputs `OneOrTwoWrites V` in `⌈log₂ V⌉` bits. The state
-after two writes is the state after the second write. Thus the hypotheses of `value_bound_writes`
-can be true.
+The store checker keeps its states on the inputs `OneOrTwoWrites V` in `Nat.clog 2 V` bits. The
+state after two writes is the state after the second write. Thus the hypotheses of
+`value_bound_writes` can be true.
 -/
 theorem storeChecker_usesBits_writes (V : ℕ) :
     (storeChecker ℕ ℕ).UsesBits (OneOrTwoWrites V) (Nat.clog 2 V) := by
@@ -312,7 +318,7 @@ theorem storeChecker_usesBits_writes (V : ℕ) :
 The bound of `value_bound_writes` for a code on the larger set `SmallInput V 2`.
 This set contains the empty input. It contains inputs with reads if and only if `0 < V`.
 
-The store checker keeps its states on this set in `⌈log₂ (V + 1)⌉ + 1` bits
+The store checker keeps its states on this set in `Nat.clog 2 (V + 1) + 1` bits
 (`storeChecker_usesBits`).
 -/
 theorem value_bound (hI : .ra ≤ I) (hC : C.Monitors I OneSessionOneKey)
@@ -502,7 +508,8 @@ level from RA to SER on the inputs `OneSessionAnyKeys`. Let it keep its states o
 `b` bits. Then `V ^ K ≤ 2 ^ b`.
 
 The theorem counts states. It does not say that a state contains the store. The theorem
-`exists_checker_same_state` gives a correct checker with one state for two different stores.
+`exists_checker_same_state` in `SharedState.lean` gives a correct checker with one state for two
+different stores.
 -/
 theorem pow_le_two_pow (hI : .ra ≤ I) (hC : C.Monitors I OneSessionAnyKeys)
     (hb : C.UsesBits (fun l => ∃ f : Fin K → Fin V, l = storeFamily K V (extendFun f)) b) :
@@ -517,9 +524,9 @@ theorem pow_le_two_pow (hI : .ra ≤ I) (hC : C.Monitors I OneSessionAnyKeys)
 level from RA to SER on all inputs `OneSessionAnyKeys`. The bits are for its states on the inputs
 `BoundedInput K V`: the keys are below `K` and the values are below `V`.
 
-* The store checker is correct and uses `K * ⌈log₂ (V + 1)⌉ + 1` bits.
-* Each correct checker needs `K * ⌊log₂ V⌋` bits. The bound comes from the number of states on the
-  store family (`pow_le_two_pow`).
+* The store checker is correct and uses `K * Nat.clog 2 (V + 1) + 1` bits.
+* Each correct checker needs `K * Nat.log 2 V` bits. The bound comes from the number of states on
+  the store family (`pow_le_two_pow`).
 
 The first part shows that the conditions of the second part can be true.
 -/

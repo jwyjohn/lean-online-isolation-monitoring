@@ -26,6 +26,7 @@ Two values are not sufficient:
 * `lateRead_satisfied`, `lateRead_violated`: the same transaction `lateWriter` completes
   `lateRead` in two ways. In a new session, it gives a clean input that satisfies all six levels.
   In the session of the reader, it gives a clean input that violates all six levels.
+* `lateRead_open`: `lateRead` is open for each level.
 * `lateRead_not_exists_bool`: no verdict with two values on `lateRead` is correct for all clean
   extensions.
 * `lateRead_not_exists_bool_writer`: the same is true if the only extensions are the arrivals of
@@ -36,9 +37,11 @@ Two values are not sufficient:
 The simple rule is not complete:
 
 * `hiddenRa_satisfied`, `hiddenRa_doomed`: the history of `hiddenRa` satisfies all six levels, but
-  the input is doomed for RA and each stronger level.
+  the input is doomed for RA and each stronger level. It is not doomed for RC
+  (`hiddenRa_not_doomed_rc`).
 * `hiddenRc_satisfied`, `hiddenRc_doomed`: the history of `hiddenRc` satisfies all six levels,
   but the input is doomed for all six levels.
+* `hiddenRa_extendable`, `hiddenRc_extendable`: the two inputs have a clean extension.
 * `simpleChecker_not_exact`: for each level, the simple checker is not exact.
 
 `Open` and `pending` are different notions:
@@ -68,10 +71,11 @@ Prefixes with no unresolved read:
 
 ## The closed core
 
-The closed core of an input is the largest set of arrived transactions that is closed under
-session predecessors and under writers. A set that is closed under session predecessors is a
-prefix `H₀` of the history. A set that is closed under writers has no unresolved read. A violation
-in such a prefix is a violation in the history if the history is differentiated
+The closed core of an input is the largest set of arrived transactions with two properties. The set
+contains each session predecessor of its members. For each external read of a member, the set
+contains a writer: a transaction whose last write of the key has the value of the read. Such a set
+is a prefix `H₀` of the history, and `H₀` has no unresolved read. A violation in such a prefix is a
+violation in the history if the history is differentiated
 (`History.not_sat_of_le`). Thus a rule that examines the closed core reports no input that the
 simple rule does not report. The input `openSession` shows that the simple rule reports more inputs.
 The exact rule (`doomed_clean_iff`) reports all doomed inputs. For this reason the module does not

@@ -6,16 +6,18 @@ public import Mathlib.Data.List.NodupEquivFin
 /-!
 # Sub-histories and prefixes
 
-A sub-history of a history that satisfies a level also satisfies the level. Thus a violation in
-a prefix of a history stays a violation when the history grows. An online checker can report a
-violation at the time when it finds the violation.
+A sub-history of an abstract history that satisfies a level also satisfies the level. For
+concrete histories, this theorem applies if the longer history is differentiated. Then a
+violation in a prefix stays a violation in the longer history. Thus an online checker can
+report a violation at the time when it finds the violation.
 
 ## Main statements
 
 * `Level.premise_mono_history`: the premise of each level is monotone in the history.
 * `AbsHistory.Sat.of_le`: if `H₁ ≤ H₂` and `H₂` satisfies `I`, then `H₁` satisfies `I`.
 * `History.Sat.of_le`: the same statement for a prefix of a differentiated concrete history.
-* `History.not_sat_of_le`: a violation in a prefix is a violation of the full history.
+* `History.not_sat_of_le`: a violation in a prefix is a violation of the full history if the full
+  history is differentiated.
 -/
 
 @[expose] public section
@@ -69,7 +71,8 @@ variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {H₁ H₂ : History �
 theorem Sat.of_le (h : H₁ ≤ H₂) (hd : H₂.Differentiated) (hs : H₂ ⊨ I) : H₁ ⊨ I :=
   AbsHistory.Sat.of_le (toAbs_mono h hd) hs
 
-/-- A violation in a prefix is a violation of the full history. -/
+/-- A violation in a prefix is a violation of the full history if the full history is
+differentiated. -/
 theorem not_sat_of_le (h : H₁ ≤ H₂) (hd : H₂.Differentiated) (hv : ¬ H₁ ⊨ I) : ¬ H₂ ⊨ I :=
   fun hs => hv (hs.of_le h hd)
 

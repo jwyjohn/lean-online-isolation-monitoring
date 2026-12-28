@@ -20,14 +20,16 @@ each commit order is the arrival order. This file shows two results.
 ## Main definitions
 
 * `SingleSession l` in `Model/Stream.lean` requires one session index for all arrivals.
-* `SingleSession.OneSessionAnyKeys l`: the input `l` is writer-first and has one session. The
-  number of keys has no bound.
+* `SingleSession.OneSessionAnyKeys l`: the input `l` is writer-first, and at most one session index
+  occurs in its arrivals. The definition gives no bound on the keys.
 
 The arrival order is the list `Incremental.arrivalIds l` of `Monitoring/ArrivalOrder.lean`.
 
 ## Main statements
 
 * `ltOf_arrivalOrder_iff`: with one session, the arrival order is the session order.
+* `satWith_ser_of_sat_ra`: with one session, RA implies `SatWith` for SER with the finite arrival
+  order.
 * `sat_ra_iff_sat_ser`: with one session, RA and SER are equivalent.
 * `sat_iff_sat`: with one session, all levels from RA to SER are equivalent. This statement
   does not need a clean input.
@@ -82,9 +84,9 @@ variable [DecidableEq κ] [DecidableEq ν]
 /-! ### The levels from RA to SER agree -/
 
 /--
-With one session, a history that satisfies RA has the arrival order as a commit order for SER.
-Each earlier writer of a key is a session predecessor of the reader. Thus the RA axiom puts it
-at or before the writer that the read returns.
+With one session, RA implies `SatWith` for SER with the finite arrival order. Each earlier writer
+of a key is a session predecessor of the reader. Thus the RA axiom puts it at or before the writer
+that the read returns.
 -/
 theorem satWith_ser_of_sat_ra (hs : SingleSession l) (h : ofTrace l ⊨ .ra) :
     SatWith .ser (ofTrace l).toAbs (ltOf (arrivalIds l)) := by
@@ -142,7 +144,8 @@ theorem sat_iff_execAll (hs : SingleSession l) (hd : (ofTrace l).Differentiated)
 
 /-! ### Clean inputs and writer-first inputs -/
 
-/-- The writer-first inputs with one session. The number of keys has no bound. -/
+/-- The writer-first inputs with at most one session index in the arrivals. The definition gives no
+bound on the keys. -/
 def OneSessionAnyKeys (l : List (Arrival κ ν)) : Prop := Admissible.writerFirst l ∧ SingleSession l
 
 /--

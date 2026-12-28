@@ -22,12 +22,14 @@ statements start from a stable equivalence relation.
 
 * `Forget.quotientChecker r hr V`: the checker whose states are the classes of the stable
   equivalence relation `r` on inputs, with the verdict function `V`.
-* `Forget.SameShape a b`: the arrivals `a` and `b` have the same session, the same written keys,
-  and the same external reads.
+* `Forget.SameShape a b`: the arrivals `a` and `b` have the same session index, equal lists of
+  written keys, and equal lists of external reads. The order and the repetitions count.
 * `Forget.twoWrites x y`: one session writes `x` and then `y` to the key `0`.
 
 ## Main statements
 
+* `Forget.run_quotientChecker`: the state of `quotientChecker` after an input is the class of the
+  input.
 * `Forget.not_distinguishable_of_run_eq`: if a correct checker is in the same state after two
   inputs, the two inputs are not distinguishable.
 * `Forget.not_distinguishable_of_state_map`: let the state of a correct checker `D` be a function
@@ -39,6 +41,9 @@ statements start from a stable equivalence relation.
   checker that agrees with the steps of the checker.
 * `Forget.exists_monitors_run_eq_iff`: let two inputs have the same length. A correct checker that
   joins the two inputs exists if and only if they are not distinguishable.
+* `Forget.toAbs_eq_of_sameShape`: let two inputs have the same shape and no last write in common.
+  Let the two longer inputs with a continuation be differentiated, and let each of their external
+  reads have a writer. Then the two longer inputs have the same abstract history.
 * `Forget.not_distinguishable_of_sameShape`: let two inputs have the same shape and no last write
   in common. Then they are not distinguishable on clean inputs.
 * `Forget.not_distinguishable_not_transitive`: let `A` contain each writer-first input, and let each
@@ -194,8 +199,9 @@ theorem exists_monitors_run_eq_iff (hlen : l₁.length = l₂.length) :
 /-! ### Inputs with the same shape -/
 
 omit [DecidableEq ν] in
-/-- The two arrivals have the same session, the same written keys, and the same external reads.
-The written values can be different. -/
+/-- The two arrivals have the same session index, equal lists of written keys, and equal lists of
+external reads. The order and the repetitions in the lists count. The written values can be
+different. -/
 def SameShape (a b : Arrival κ ν) : Prop :=
   a.sid = b.sid ∧ a.txn.writeKeys = b.txn.writeKeys ∧ a.txn.extReads = b.txn.extReads
 
@@ -212,8 +218,8 @@ theorem length_session_of_sameShape (h : List.Forall₂ SameShape l₁ l₂) (s 
     split <;> simp [ih]
 
 omit [DecidableEq ν] in
-/-- Let two inputs have the same shape. Then each transaction has the same written keys and the
-same external reads in the two histories. -/
+/-- Let two inputs have the same shape. Then each transaction has equal lists of written keys and
+equal lists of external reads in the two histories. -/
 theorem txn_of_sameShape (h : List.Forall₂ SameShape l₁ l₂) (t : TxnId) :
     ((ofTrace l₁).txn t).writeKeys = ((ofTrace l₂).txn t).writeKeys ∧
       ((ofTrace l₁).txn t).extReads = ((ofTrace l₂).txn t).extReads := by

@@ -26,11 +26,15 @@ For RC it selects `OneKey.writerPrefixes d`. For RA through SER it selects
 
 * `Sessions.exists_finite_monitors_threeSessionInputs` gives a correct finite checker
   on `threeSessionInputs d`. For `1 ≤ d`, `Sessions.factorial_le_card_threeSessionInputs`
-  gives at least `d !` states for each such checker.
+  gives at least `d !` states for each such checker. For RA through SER,
+  `Sessions.factorial_succ_le_card_of_ra_le` gives at least `(N + 1)!` states for a checker with a
+  finite number of states that is correct on `threeSessionInputs (N + 1)`.
 * For `1 ≤ d`, `Sessions.ncard_run_distinguishingPrefixes` counts exactly `d !` states on
   `distinguishingPrefixes I d` for each checker correct on `Admissible.stale d`.
   For `2 ≤ d`, the checker reaches infinitely many states on the full set.
   See `Staleness.infinite_image_stale`.
+* For `1 ≤ d` and such a checker, `Sessions.factorial_le_ncard_of_distinguishingPrefixes_subset`
+  gives at least `d !` members for each finite set that contains these states.
 
 ## Bits
 
@@ -149,7 +153,8 @@ theorem stale_sessionPrefix (p : prefixIndex N) : Admissible.stale (N + 1) (sess
     rw [reader, stale_append_read_iff, Window.versions_u, mem_take_reverse_order_iff]
     exact ⟨Window.stale_u π _, by omega⟩
 
-/-- The writer prefix uses only session 0 and one operation in each transaction. -/
+/-- The writer prefix is in `threeSessionInputs d`. It uses only session 0 and one operation in each
+transaction. -/
 theorem threeSessionInputs_u (π : Equiv.Perm (Fin d)) : threeSessionInputs d (u π) := by
   refine ⟨⟨by simp, fun a ha => ?_⟩, Window.stale_u π d⟩
   obtain ⟨v, hv, rfl⟩ := List.mem_map.mp ha
@@ -173,7 +178,7 @@ theorem threeSessionInputs_sessionPrefix (p : prefixIndex N) :
       obtain rfl : a = reader 2 0 x.val := by simpa [h, optionalRead] using ha
       simp [x.isLt.le]
 
-/-- All prefixes that occur in the bit bound belong to the finite set. -/
+/-- For `1 ≤ d`, each input in `distinguishingPrefixes I d` is in `threeSessionInputs d`. -/
 theorem threeSessionInputs_of_distinguishingPrefixes (hd : 1 ≤ d) {l : List (Arrival ℕ ℕ)}
     (hl : distinguishingPrefixes I d l) : threeSessionInputs d l := by
   unfold distinguishingPrefixes at hl
@@ -204,7 +209,8 @@ theorem lastWrite_probeWriter (z : Option (Fin N)) (k : ℕ) :
     (probeWriter z).lastWrite k = (writeTxn N).lastWrite k := by
   cases z <;> rfl
 
-/-- The probe writes a new value and can read any of the old values before that write. -/
+/-- After each prefix, the input with `probeWriter z` in some session has arrival staleness `N + 1`.
+The transaction writes a new value and can read any of the old values before that write. -/
 theorem stale_probeWriter (p : prefixIndex N) (z : Option (Fin N)) (s : ℕ) :
     Admissible.stale (N + 1) (sessionPrefix p ++ [⟨s, probeWriter z⟩]) := by
   have h := stale_sessionPrefix p
@@ -226,7 +232,9 @@ theorem stale_probeWriter (p : prefixIndex N) (z : Option (Fin N)) (s : ℕ) :
         mem_take_reverse_order_iff]
       omega
 
-/-- Both probes write `N` and then read one of the `N` old versions in the same session. -/
+/-- After each prefix, the input with either probe in session 0, 1 or 2 is in
+`threeSessionInputs (N + 1)`. Both probes write `N` and then read one of the `N` old versions in the
+same session. -/
 theorem threeSessionInputs_probe (p : prefixIndex N) (z : Option (Fin N)) (y : Fin N)
     {s : ℕ} (hs : s < 3) :
     threeSessionInputs (N + 1) (sessionPrefix p ++ [⟨s, probeWriter z⟩, reader s 0 y.val]) := by
@@ -247,12 +255,14 @@ theorem threeSessionInputs_probe (p : prefixIndex N) (z : Option (Fin N)) (y : F
     simp [versions_concat, lastWrite_probeWriter, versions_sessionPrefix,
       List.take_of_length_le hlen, mem_order]
 
-/-- Session 1 can test the writer order after each prefix. -/
+/-- After each prefix, the input with the test of the writer order in session 1 is in
+`threeSessionInputs (N + 1)`. -/
 theorem threeSessionInputs_raCont (p : prefixIndex N) (x y : Fin N) :
     threeSessionInputs (N + 1) (sessionPrefix p ++ raCont x y N) :=
   threeSessionInputs_probe p (some x) y (s := 1) (by omega)
 
-/-- Session 2 can test the optional read after each prefix. -/
+/-- After each prefix, the input with the test of the optional read in session 2 is in
+`threeSessionInputs (N + 1)`. -/
 theorem threeSessionInputs_readAfterWrite (p : prefixIndex N) (y : Fin N) :
     threeSessionInputs (N + 1) (sessionPrefix p ++ readAfterWrite y) :=
   threeSessionInputs_probe p none y (s := 2) (Nat.lt_succ_self 2)
@@ -260,8 +270,9 @@ theorem threeSessionInputs_readAfterWrite (p : prefixIndex N) (y : Fin N) :
 /-! ### Verdicts for RA through SER -/
 
 /--
-The optional read in session 2 preserves the test of the writer order in session 1.
-The read can move to the end of the input because it has a separate session.
+For RA through SER, the optional read in session 2 preserves the test of the writer order in
+session 1: the history satisfies the level exactly when `x` is before `y`. The read can move to the
+end of the input because it has a separate session.
 -/
 theorem sat_raCont_iff_of_optionalRead (hi : .ra ≤ I) (π : Equiv.Perm (Fin N))
     (z : Option (Fin N)) (x y : Fin N) :
@@ -280,7 +291,8 @@ theorem sat_raCont_iff_of_optionalRead (hi : .ra ≤ I) (π : Equiv.Perm (Fin N)
       rcases eq_or_ne 2 s with rfl | h <;>
       simp [session_ofTrace, sessionPrefix, optionalRead, raCont, u, List.filter_cons, *]
 
-/-- Without an initial read, the new writer can run before all writers of session 0. -/
+/-- Without an initial read, the new writer can run before all writers of session 0. Thus the
+history satisfies SER. -/
 theorem ser_readAfterWrite_none (π : Equiv.Perm (Fin N)) (y : Fin N) :
     ofTrace (sessionPrefix (none, π) ++ readAfterWrite y) ⊨ .ser := by
   have hd := (threeSessionInputs_readAfterWrite (none, π) y).2.1.1
@@ -298,7 +310,8 @@ theorem ser_readAfterWrite_none (π : Equiv.Perm (Fin N)) (y : Fin N) :
       Txn.exec, writeTxn, reader, runOps, Function.update_self, ite_true, Option.bind_some,
       Option.isSome_some]
 
-/-- If `x` is before `y`, the read of `x` and the new writer can run between the two writers. -/
+/-- If `x` is before `y`, the read of `x` and the new writer can run between the two writers. Thus
+the history satisfies SER. -/
 theorem ser_readAfterWrite_of_ltOf (π : Equiv.Perm (Fin N)) (x y : Fin N)
     (hxy : ltOf (order π) x y) :
     ofTrace (sessionPrefix (some x, π) ++ readAfterWrite y) ⊨ .ser := by
@@ -322,6 +335,7 @@ theorem ser_readAfterWrite_of_ltOf (π : Equiv.Perm (Fin N)) (x y : Fin N)
 /--
 Two reads of `y` in session 2 force a cycle. The first read puts the writer of `y` before
 the new writer. For the second read, RA requires the new writer to precede the writer of `y`.
+Thus the history violates RA.
 -/
 theorem not_ra_readAfterWrite_same (π : Equiv.Perm (Fin N)) (y : Fin N) :
     ¬ ofTrace (sessionPrefix (some y, π) ++ readAfterWrite y) ⊨ .ra := by
@@ -354,7 +368,8 @@ theorem not_ra_readAfterWrite_same (π : Equiv.Perm (Fin N)) (y : Fin N) :
 
 /-! ### Distinguishability and the count for RA through SER -/
 
-/-- A serial schedule for the probe distinguishes a choice from an initial read of `y`. -/
+/-- Let the history of a choice `z` with the probe `readAfterWrite y` satisfy SER. Then, for RA
+through SER, the choice `z` and an initial read of `y` give distinguishable prefixes. -/
 theorem distinguishable_of_ser_readAfterWrite (hi : .ra ≤ I) (π : Equiv.Perm (Fin N))
     (z : Option (Fin N)) (y : Fin N)
     (hs : ofTrace (sessionPrefix (z, π) ++ readAfterWrite y) ⊨ .ser) :
@@ -365,8 +380,9 @@ theorem distinguishable_of_ser_readAfterWrite (hi : .ra ≤ I) (π : Equiv.Perm 
   exact not_ra_readAfterWrite_same π y ((he.mp (hs.mono (Level.le_ser I))).mono hi)
 
 /--
-Different orders or different choices of the optional read give distinguishable prefixes.
-For two different initial reads, the probe reads the value that session 0 wrote later.
+For RA through SER, different orders or different choices of the optional read give prefixes that
+are distinguishable on `threeSessionInputs (N + 1)`. For two different initial reads, the probe
+reads the value that session 0 wrote later.
 -/
 theorem distinguishable_sessionPrefix (hi : .ra ≤ I) (p q : prefixIndex N) (hne : p ≠ q) :
     Distinguishable I (threeSessionInputs (N + 1)) (sessionPrefix p) (sessionPrefix q) := by
@@ -404,20 +420,23 @@ theorem distinguishable_sessionPrefix (hi : .ra ≤ I) (p q : prefixIndex N) (hn
 theorem card_prefixIndex (N : ℕ) : Fintype.card (prefixIndex N) = (N + 1)! := by
   simp [prefixIndex, Fintype.card_perm, Nat.factorial_succ]
 
-/-- A correct checker reaches a different state for each choice of order and optional read. -/
+/-- For RA through SER, a checker that is correct on `threeSessionInputs (N + 1)` reaches a
+different state for each choice of order and optional read. -/
 theorem injective_run_sessionPrefix (hi : .ra ≤ I)
     (hC : C.Monitors I (threeSessionInputs (N + 1))) :
     Function.Injective (fun p : prefixIndex N => C.run (sessionPrefix p)) :=
   hC.injective_run_of_distinguishable sessionPrefix (distinguishable_sessionPrefix hi)
 
-/-- For RA through SER, the prefixes with an optional read require at least `(N + 1)!` states. -/
+/-- For RA through SER, a checker with a finite number of states that is correct on
+`threeSessionInputs (N + 1)` has at least `(N + 1)!` states. -/
 theorem factorial_succ_le_card_of_ra_le [Fintype C.State] (hi : .ra ≤ I)
     (hC : C.Monitors I (threeSessionInputs (N + 1))) : (N + 1)! ≤ Fintype.card C.State := by
   rw [← card_prefixIndex]
   exact Fintype.card_le_of_injective _ (injective_run_sessionPrefix hi hC)
 
 /--
-For RA through SER, this is the exact threshold in bits on `optionalReadPrefixes N`.
+For RA through SER, let a checker be correct on `threeSessionInputs (N + 1)`. Then `b` bits suffice
+on `optionalReadPrefixes N` exactly when `(N + 1)! ≤ 2 ^ b`. The theorems
 `injective_run_sessionPrefix` and `card_prefixIndex` give the exact number of states
 on these prefixes, namely `(N + 1)!`.
 -/
@@ -428,7 +447,8 @@ theorem usesBits_optionalReadPrefixes_iff (hi : .ra ≤ I)
   exact ⟨fun hb => hC.card_le_two_pow_of_distinguishable sessionPrefix (fun p => ⟨p, rfl⟩)
     (distinguishable_sessionPrefix hi) hb, C.usesBits_of_card_le sessionPrefix⟩
 
-/-- The same bound holds on these prefixes for correctness on all inputs with staleness `N + 1`. -/
+/-- For RA through SER, let a checker be correct on `Admissible.stale (N + 1)`. If it keeps its
+states on `optionalReadPrefixes N` in `b` bits, then `(N + 1)! ≤ 2 ^ b`. -/
 theorem factorial_succ_le_two_pow_of_monitors_stale (hi : .ra ≤ I)
     (hC : C.Monitors I (Admissible.stale (N + 1))) (hb : C.UsesBits (optionalReadPrefixes N) b) :
     (N + 1)! ≤ 2 ^ b :=
@@ -436,7 +456,8 @@ theorem factorial_succ_le_two_pow_of_monitors_stale (hi : .ra ≤ I)
 
 /-! ### The probe for RC -/
 
-/-- The RC probe after `d` writers uses one session and two operations in its reader. -/
+/-- After `d` writers, the input with the RC probe is in `threeSessionInputs d`. The probe uses one
+session and two operations in its reader. -/
 theorem threeSessionInputs_rcCont (π : Equiv.Perm (Fin d)) (x y : Fin d) :
     threeSessionInputs d (u π ++ rcCont x y) := by
   refine ⟨⟨by simp [rcCont], fun a ha => ?_⟩, (Window.stale_rcCont_iff π x y).mpr (by omega)⟩
@@ -449,7 +470,7 @@ theorem threeSessionInputs_rcCont (π : Equiv.Perm (Fin d)) (x y : Fin d) :
 def oneSessionInputs (d : ℕ) (l : List (Arrival ℕ ℕ)) : Prop :=
   threeSessionInputs d l ∧ ∀ a ∈ l, a.sid = 0
 
-/-- Each RC probe after the writers uses only session 0. -/
+/-- After `d` writers, the input with the RC probe is in `oneSessionInputs d`. -/
 theorem oneSessionInputs_rcCont (π : Equiv.Perm (Fin d)) (x y : Fin d) :
     oneSessionInputs d (u π ++ rcCont x y) := by
   have hs := oneSession_rcCont (nodup_order π) ((mem_order π).mpr x.isLt)
@@ -476,7 +497,8 @@ theorem exists_finite_monitors_threeSessionInputs (I : Level) (d : ℕ) :
   exists_finite_monitors I (fun _ _ hp hl => threeSessionInputs_of_prefix hp hl)
     (finite_threeSessionInputs d)
 
-/-- On the finite set of inputs, each level requires at least `d !` states. -/
+/-- Let `1 ≤ d`. For each level, a checker with a finite number of states that is correct on
+`threeSessionInputs d` has at least `d !` states. -/
 theorem factorial_le_card_threeSessionInputs [Fintype C.State] (hd : 1 ≤ d)
     (hC : C.Monitors I (threeSessionInputs d)) : d ! ≤ Fintype.card C.State := by
   obtain _ | n := d
@@ -487,7 +509,8 @@ theorem factorial_le_card_threeSessionInputs [Fintype C.State] (hd : 1 ≤ d)
   · exact factorial_succ_le_card_of_ra_le (Level.ra_le_of_ne_rc h) hC
 
 /--
-For each level, a correct checker reaches exactly `d !` states on `distinguishingPrefixes I d`.
+Let `1 ≤ d`. For each level, a checker that is correct on `Admissible.stale d` reaches exactly `d !`
+states on `distinguishingPrefixes I d`.
 For `2 ≤ d`, it reaches infinitely many states on all of `Admissible.stale d`.
 Thus the finite count applies only to the family. See `Staleness.infinite_image_stale`.
 -/
@@ -505,13 +528,15 @@ theorem ncard_run_distinguishingPrefixes (hd : 1 ≤ d) (hC : C.Monitors I (Admi
     rw [Set.range_comp', Nat.card_eq_fintype_card, card_prefixIndex] at hc
     simpa [optionalReadPrefixes, Set.range, eq_comm] using hc
 
-/-- Each finite set that contains the states on the selected prefixes has at least `d !` members. -/
+/-- Let `1 ≤ d`, and let a checker be correct on `Admissible.stale d`. Then each finite set that
+contains its states on `distinguishingPrefixes I d` has at least `d !` members. -/
 theorem factorial_le_ncard_of_distinguishingPrefixes_subset (hd : 1 ≤ d)
     (hC : C.Monitors I (Admissible.stale d)) {S : Set C.State} (hS : S.Finite)
     (h : C.run '' {l | distinguishingPrefixes I d l} ⊆ S) : d ! ≤ S.ncard :=
   (ncard_run_distinguishingPrefixes hd hC).symm.trans_le (Set.ncard_le_ncard h hS)
 
-/-- For all six levels, the states on the prefixes fit in `b` bits exactly when `d ! ≤ 2 ^ b`. -/
+/-- Let `1 ≤ d`, and let a checker be correct for one of the six levels on `threeSessionInputs d`.
+Then its states on `distinguishingPrefixes I d` fit in `b` bits exactly when `d ! ≤ 2 ^ b`. -/
 theorem usesBits_distinguishingPrefixes_iff (hd : 1 ≤ d)
     (hC : C.Monitors I (threeSessionInputs d)) :
     C.UsesBits (distinguishingPrefixes I d) b ↔ d ! ≤ 2 ^ b := by
@@ -524,26 +549,31 @@ theorem usesBits_distinguishingPrefixes_iff (hd : 1 ≤ d)
   · rw [distinguishingPrefixes, ite_eq_right h]
     exact usesBits_optionalReadPrefixes_iff (Level.ra_le_of_ne_rc h) hC
 
-/-- On the full finite set, a correct checker requires at least `d !` codes. -/
+/-- Let `1 ≤ d`, and let a checker be correct on `threeSessionInputs d`. If it keeps its states on
+this full finite set in `b` bits, then `d ! ≤ 2 ^ b`. -/
 theorem factorial_le_two_pow_threeSessionInputs (hd : 1 ≤ d)
     (hC : C.Monitors I (threeSessionInputs d)) (hb : C.UsesBits (threeSessionInputs d) b) :
     d ! ≤ 2 ^ b :=
   (usesBits_distinguishingPrefixes_iff hd hC).mp
     (hb.mono fun _ h => threeSessionInputs_of_distinguishingPrefixes hd h)
 
-/-- The bound on codes for a checker that is correct on all inputs with arrival staleness `d`. -/
+/-- Let `1 ≤ d`, and let a checker be correct on `Admissible.stale d`. If it keeps its states on
+`distinguishingPrefixes I d` in `b` bits, then `d ! ≤ 2 ^ b`. -/
 theorem factorial_le_two_pow_distinguishingPrefixes_of_monitors_stale (hd : 1 ≤ d)
     (hC : C.Monitors I (Admissible.stale d)) (hb : C.UsesBits (distinguishingPrefixes I d) b) :
     d ! ≤ 2 ^ b :=
   (usesBits_distinguishingPrefixes_iff hd (hC.mono fun _ h => h.2)).mp hb
 
-/-- With `m = d / 2`, the states on the prefixes require at least `m * Nat.log 2 m` bits. -/
+/-- Let `1 ≤ d`, and let a checker be correct on `threeSessionInputs d`. With `m = d / 2`, its
+states on `distinguishingPrefixes I d` require at least `m * Nat.log 2 m` bits. -/
 theorem half_mul_log_le_bits_distinguishingPrefixes (hd : 1 ≤ d)
     (hC : C.Monitors I (threeSessionInputs d)) (hb : C.UsesBits (distinguishingPrefixes I d) b) :
     d / 2 * Nat.log 2 (d / 2) ≤ b :=
   half_mul_log_le_of_factorial_le ((usesBits_distinguishingPrefixes_iff hd hC).mp hb)
 
-/-- With values below `V`, the smaller of the window and the value range gives the bound. -/
+/-- Let `k = min d V` and `1 ≤ k`. Let a checker be correct on the inputs of `Admissible.stale d`
+with key 0 and values below `V`. If it keeps its states on `distinguishingPrefixes I k` in `b` bits,
+then `k ! ≤ 2 ^ b`. -/
 theorem factorial_min_le_two_pow (hm : 1 ≤ min d V)
     (hC : C.Monitors I (fun l => Admissible.stale d l ∧ SingleSession.BoundedInput 1 V l))
     (hb : C.UsesBits (distinguishingPrefixes I (min d V)) b) : (min d V)! ≤ 2 ^ b := by
@@ -561,17 +591,20 @@ theorem exists_finite_monitors_oneSessionInputs (d : ℕ) :
   obtain ⟨C, hf, hC⟩ := exists_finite_monitors_threeSessionInputs .rc d
   exact ⟨C, hf, hC.mono fun _ h => h.1⟩
 
-/-- RC correctness with session 0 alone gives the exact bit threshold on the writer prefixes. -/
+/-- Let a checker be correct for RC on `oneSessionInputs d`. Then `b` bits suffice on
+`writerPrefixes d` exactly when `d ! ≤ 2 ^ b`. -/
 theorem rc_usesBits_writerPrefixes_iff (hC : C.Monitors .rc (oneSessionInputs d)) :
     C.UsesBits (writerPrefixes d) b ↔ d ! ≤ 2 ^ b :=
   Window.usesBits_writerPrefixes_iff_of_distinguishable hC fun _ _ h =>
     distinguishable_oneSessionInputs h
 
-/-- Only sessions 0 and 1 can occur. Each transaction has at most one operation. -/
+/-- The inputs in `threeSessionInputs d` that use only sessions 0 and 1. Each transaction has at
+most one operation. -/
 def atMostOneOperationInputs (d : ℕ) (l : List (Arrival ℕ ℕ)) : Prop :=
   threeSessionInputs d l ∧ ∀ a ∈ l, a.sid < 2 ∧ a.txn.ops.length ≤ 1
 
-/-- Only sessions 0 and 1 can occur. Each transaction has exactly one operation. -/
+/-- The inputs in `threeSessionInputs d` that use only sessions 0 and 1. Each transaction has
+exactly one operation. -/
 def oneOperationInputs (d : ℕ) (l : List (Arrival ℕ ℕ)) : Prop :=
   threeSessionInputs d l ∧ ∀ a ∈ l, a.sid < 2 ∧ a.txn.ops.length = 1
 
@@ -592,7 +625,7 @@ theorem exists_finite_monitors_oneOperationInputs (I : Level) (d : ℕ) :
   obtain ⟨C, hf, hC⟩ := exists_finite_monitors_atMostOneOperationInputs I d
   exact ⟨C, hf, hC.mono fun _ h => h.atMost⟩
 
-/-- Each writer and each reader in this probe has one operation. -/
+/-- After `d` writers, the input with the two separate reads is in `oneOperationInputs d`. -/
 theorem oneOperationInputs_separateReads (π : Equiv.Perm (Fin d)) (x y : Fin d) :
     oneOperationInputs d (u π ++ Window.separateReads x y) := by
   have h := Window.twoSessionInputs_separateReads π x y le_rfl le_rfl
@@ -605,13 +638,15 @@ theorem oneOperationInputs_separateReads (π : Equiv.Perm (Fin d)) (x y : Fin d)
   obtain ⟨hsid, hlen⟩ := hs a ha
   exact ⟨by omega, by omega, fun o ho => ⟨(h.1.2 a ha).2 o ho, (h.2.2.2 a ha o ho).2⟩⟩
 
-/-- For CC through SER, one operation per transaction gives the exact bit threshold. -/
+/-- For CC through SER, let a checker be correct on `oneOperationInputs d`. Then `b` bits suffice on
+`writerPrefixes d` exactly when `d ! ≤ 2 ^ b`. -/
 theorem cc_usesBits_writerPrefixes_iff (hi : .cc ≤ I) (hC : C.Monitors I (oneOperationInputs d)) :
     C.UsesBits (writerPrefixes d) b ↔ d ! ≤ 2 ^ b :=
   Window.usesBits_writerPrefixes_iff_of_distinguishable hC fun _ _ h =>
     Window.distinguishable_of_separateReads hi oneOperationInputs_separateReads h
 
-/-- For CC through SER, the same threshold holds if correctness also covers empty transactions. -/
+/-- For CC through SER, the threshold of `cc_usesBits_writerPrefixes_iff` holds for a checker that
+is correct on `atMostOneOperationInputs d`. This set also permits empty transactions. -/
 theorem cc_usesBits_writerPrefixes_iff_of_le_one (hi : .cc ≤ I)
     (hC : C.Monitors I (atMostOneOperationInputs d)) :
     C.UsesBits (writerPrefixes d) b ↔ d ! ≤ 2 ^ b :=

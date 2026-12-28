@@ -1,8 +1,8 @@
 # IsolationMonitoring
 
 `IsolationMonitoring` is a Lean 4 framework for black-box isolation checking of databases.
-A black-box checker gets only the operations that the clients see. It decides if the history
-of these operations satisfies an isolation level.
+A black-box checker gets the session index and the operations of each transaction as the client
+sees them. It tests whether the history satisfies an isolation level.
 
 An online checker gets one transaction at a time. The framework specifies its verdict on a
 given set of inputs. The proofs cover six isolation levels, the memory that a checker needs,
@@ -36,7 +36,7 @@ The library is in `IsolationMonitoring/`. The root `IsolationMonitoring.lean` im
 |---|---|
 | `Foundations/` | Relations, orders, restricted transitive closure and counting |
 | `Model/` | Operations, transactions, histories, abstract histories and streams |
-| `Isolation/` | Axioms, levels, hierarchy, saturation, restriction and finite search |
+| `Isolation/` | Axioms, levels, hierarchy, saturation, restriction and finite commit orders |
 | `Database/` | Stores, serial execution and database systems |
 | `Checker/` | Offline and online checkers, conversions and reference checkers |
 | `Machine/` | Costs, reruns, query programs and state size |
@@ -55,11 +55,12 @@ The library is in `IsolationMonitoring/`. The root `IsolationMonitoring.lean` im
 | `Monitoring/VectorTime/` | Explicit vector times and changes to old entries |
 
 `IsolationMonitoringTest.lean` imports the executable checks and the axiom audit from
-`IsolationMonitoringTest/`. Each module docstring lists the main definitions and statements.
+`IsolationMonitoringTest/`. Module docstrings describe the main results.
 
 ## From paper concepts to Lean names
 
-All names are in the namespace `IsolationMonitoring`.
+Project names are relative to `IsolationMonitoring`. The name `Cslib.Algorithms.Lean.TimeM` is
+absolute.
 
 | Concept | Lean name |
 |---|---|
@@ -68,10 +69,11 @@ All names are in the namespace `IsolationMonitoring`.
 | Transaction identifier (session, position) | `TxnId` |
 | History (a list of sessions) | `History` |
 | Session order `so` | `History.so` |
-| Abstract history `(T, so, wr)` | `AbsHistory`, `History.toAbs` |
+| Abstract history: session order, written keys and ordered reads with writers | `AbsHistory` |
+| Abstract history of a history | `History.toAbs` |
 | Write-read relation `wr` | `AbsHistory.wr`, `AbsHistory.wrK` |
 | Unique last write of each key and value across transactions | `History.Differentiated` |
-| No thin-air read | `History.ReadsResolved` |
+| Each external read has a matching last write in the history | `History.ReadsResolved` |
 | Internal consistency | `Txn.IntConsistent`, `History.IntConsistent` |
 | Prefix of a history | `H₁ ≤ H₂` |
 | Arrival of one transaction | `Arrival`, `History.ofTrace` |
@@ -97,12 +99,12 @@ All names are in the namespace `IsolationMonitoring`.
 | Time cost | `Cslib.Algorithms.Lean.TimeM`, `foldlT` |
 | Online algorithm with costs | `OnlineAlg` |
 | Incremental reachability | `ReachQuery`, `ReachProg`, `ReachImpl` |
-| Number of reachability queries and edge insertions | `Incremental.totalQueries` |
+| Number of reachability tests plus the number of edge insertions | `Incremental.totalQueries` |
 | Number of changes to old vector time entries | `VectorTime.totalChanges` |
 | Distinguishable inputs | `OnlineChecker.Distinguishable` |
-| State size in bits | `OnlineChecker.UsesBits` |
-| Size parameters `n`, `k` | `Params`, `History.params` |
-| Bound `O(g)` with many parameters | `BoundedBy` |
+| Bit bound for a code of the states reached on a specified set | `OnlineChecker.UsesBits` |
+| Counts of operations, transactions, session slots and distinct keys | `Params`, `History.params` |
+| One constant `c` gives `f p ≤ c * (g p + 1)` for every `p` | `BoundedBy f g` |
 
 ## Main theorems
 
@@ -116,16 +118,21 @@ All names are in the namespace `IsolationMonitoring`.
 | Acyclicity of saturation characterizes RC, RA and CC | `History.sat_iff_acyclic` |
 | Prefixes of differentiated histories preserve satisfaction | `History.Sat.of_le` |
 | Permutations suffice for the search for a commit order | `History.sat_iff_exists_perm` |
-| Serial schedules and SER for differentiated histories | `History.serializable_iff` |
+| For a differentiated history: serializable ⇔ well-formed and SER | `History.serializable_iff` |
 | The serial database provides SER | `serialDb_provides_ser` |
-| The reference checkers are correct | `Reference.search_decides`, `Reference.saturation_decides` |
-| Satisfaction is decidable | instance `Decidable (H ⊨ I)` |
+| Search decides all six levels | `Reference.search_decides` |
+| Saturation decides RC, RA and CC | `Reference.saturation_decides` |
+| Satisfaction is decidable if key and value equality is decidable | instance `Decidable (H ⊨ I)` |
 | Reruns preserve correctness | `OfflineChecker.Decides.rerun_monitors` |
-| Correct checkers agree on common inputs | `OnlineChecker.Monitors.verdictAfter_eq_of_decides` |
+| Correct online and offline checkers agree | `OnlineChecker.Monitors.verdictAfter_eq_of_decides` |
 | Rerun time sums offline times on nonempty prefixes | `OfflineAlg.rerun_totalTime` |
 | Correct queries agree from equal relations | `ReachImpl.run_eq`, `ReachImpl.numQueries_eq` |
 | Distinguishable inputs force state bits | `OnlineChecker.Monitors.le_bits_of_distinguishable` |
-| `BoundedBy` agrees with `=O[⊤]` of Mathlib | `boundedBy_iff_isBigO` |
+| In the real numbers, `BoundedBy f g` ⇔ `f =O[⊤] (g + 1)` | `boundedBy_iff_isBigO` |
+
+A history is well-formed if each transaction is internally consistent and each external read has a
+matching last write. The agreement of an online and an offline checker is for the same level. The
+trace must be admissible for the online checker, and its history for the offline checker.
 
 ## Proved claims
 
@@ -161,8 +168,9 @@ The results apply to all six levels unless the row specifies a level.
 * `TwoKeys.Small` restricts writer-first inputs to keys and sessions 0 and 1 and at most
   two operations per transaction. `OneKey` restricts writer-first inputs to key 0
   and sessions 0 and 1. `OneKey.OneSession` further restricts the session to 0.
-* `SingleSession.OneSessionAnyKeys` requires a writer-first input with one session.
-  `SingleSession.BoundedInput K V` requires each key to be below `K` and each value below `V`.
+* `SingleSession.OneSessionAnyKeys` requires a writer-first input with at most one session index
+  among the arrivals. `SingleSession.BoundedInput K V` requires each key to be below `K` and each
+  value below `V`.
 
 <table>
 <thead>
@@ -239,24 +247,27 @@ to any fixed positive initial range it holds exactly at RC.</td>
 <td>SingleSession<br>Natural</td>
 <td><code>value_bound_writes</code><br><code>not_usesBits</code></td>
 <td>Fix a level from RA to SER. Let a checker be correct at this level on writer-first inputs
-with key 0 and session 0. A b-bit code on one or two single-write arrivals with distinct
-values below V requires V ≤ 2<sup>2b</sup>. With unrestricted values, no fixed bit count
-suffices for the states on these inputs with at most two arrivals and two operations.</td>
+with key 0 and session 0 (<code>OneSessionOneKey</code>). A b-bit code on all of
+<code>OneOrTwoWrites V</code> requires V ≤ 2<sup>2b</sup>. Each input of this set has one or
+two single-write transactions with distinct values below V. With unrestricted values, no fixed
+code length suffices on <code>OneSessionOneKey</code> with at most two arrivals and two
+operations.</td>
 </tr>
 <tr>
 <td>SingleSession<br>Natural</td>
 <td><code>store_memory</code><br><code>exists_checker_same_state</code></td>
 <td>From RA to SER, correctness on <code>OneSessionAnyKeys</code> requires at least
 <code>K * Nat.log 2 V</code> bits on <code>BoundedInput K V</code>, and the correct store
-checker uses at most <code>K * Nat.clog 2 (V + 1) + 1</code> bits there. A checker correct
-on <code>OneSessionAnyKeys</code> can reach the same state on two inputs in this set that
+checker uses at most <code>K * Nat.clog 2 (V + 1) + 1</code> bits there. Some checker correct
+on <code>OneSessionAnyKeys</code> reaches the same state on two inputs in this set that
 produce different stores.</td>
 </tr>
 <tr>
 <td>OneKey<br>Natural</td>
 <td><code>distinguishable_of_ne</code><br><code>rc_distinguishable_of_ne</code><br>
 <code>spaceLowerBound_oneKey</code></td>
-<td>Different permutations of N writes are distinguishable on <code>OneKey</code>.
+<td>Session 0 writes each natural value below N once to key 0, with one write per transaction.
+Different permutations of these writes give distinguishable inputs on <code>OneKey</code>.
 For RC, they are distinguishable even on <code>OneSession</code>.
 The space lower bound holds on <code>OneKey</code> at every level.</td>
 </tr>
@@ -462,9 +473,10 @@ each matching writer has a smaller arrival index than its reader.</td>
 <tr>
 <td>Staleness<br>General</td>
 <td><code>kept_run_le</code><br><code>entries_run_le</code></td>
-<td>For every input with K keys and k sessions, the checker keeps at most
-M = (K d + k)(1 + k K) transactions. The lists of versions, last transactions, anchors and
-reachability pairs have at most M + M² entries in total.</td>
+<td>For every input, let K count the distinct keys and k the session slots. The list
+<code>State.kept</code> has at most M = (K d + k)(1 + k K) identifiers, with repetitions.
+The lists of versions, last transactions, anchors and reachability pairs have at most
+M + M² entries in total.</td>
 </tr>
 <tr>
 <td>Staleness<br>General</td>
@@ -512,7 +524,7 @@ of <code>Nat.clog 2 (N!)</code> bits on the same prefixes.</td>
 <td><code>factorial_le_card_twoSessionInputs</code><br>
 <code>factorial_le_card_of_cc_le</code><br>
 <code>exists_finite_monitors_twoSessionInputs</code></td>
-<td>A correct finite checker exists on <code>twoSessionInputs d V N</code>.
+<td>A correct finite checker exists on <code>twoSessionInputs d V N</code> at each level.
 Each such checker needs at least N! states if N ≤ min(d, V) for RC or CC through SER,
 or if N &lt; min(d, V) for RA.</td>
 </tr>
@@ -556,8 +568,8 @@ For a checker correct on the respective set, b bits suffice on
 <td>VectorTime<br>General</td>
 <td><code>transGen_saturation_iff_lt_satTime</code><br>
 <code>satTime_le_of_prefix</code></td>
-<td>In the saturated relation, a transaction in the history reaches a target exactly when
-its index is below the corresponding session entry of the target. Entries never decrease
+<td>A transaction in the history reaches a target by one or more saturation edges exactly
+when its index is below the corresponding session entry of the target. Entries never decrease
 on an extension with a differentiated history.</td>
 </tr>
 <tr>
@@ -585,22 +597,23 @@ changes on all satisfying writer-first inputs with at most three sessions and tw
 </tbody>
 </table>
 
-## How to add a proof task
+## How to add a proof
 
 1. State the claim with the framework vocabulary. If the claim is open, add it to
    `Targets.lean` as a definition of type `Prop`.
-2. Add a module for the proof. Add the module to `IsolationMonitoring.lean`.
+2. Add a module for the proof. Add the module to `IsolationMonitoring.lean` and to the imports of
+   `IsolationMonitoringTest/Audit.lean`.
 3. Test the definitions on small histories with `decide` or with `#guard` in the test library.
 4. Run `lake build` and `lake test`. The axiom audit must pass.
 
 ## Scope of the model
 
-- All transactions are committed. Serial execution starts from an empty store.
+- All transactions are committed. A serial schedule starts from an empty store.
   An input can supply initial values with explicit writes.
 - A transaction can overwrite an intermediate value. A prefix can have unresolved reads.
 - The cost model charges the operations that an algorithm specifies. Query counts alone
   give no bound on the time for local computations.
-- The size bounds for `staleChecker` count stored transactions and list entries.
+- The size bounds for `staleChecker` count stored identifiers, with repetitions, and list entries.
   Identifiers and values can need more bits as the input grows.
 - The vector time counts apply to a table that keeps all rows current after each arrival.
   Each change to an old entry counts once at that arrival. Other representations of

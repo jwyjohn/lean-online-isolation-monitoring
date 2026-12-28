@@ -8,9 +8,8 @@ public import Mathlib.Data.Fintype.EquivFin
 # Claims of the project
 
 This file contains the claims of the project. A claim is a definition of type `Prop`. An open
-claim has no proof. A later task proves it or disproves it. The definition of a proved claim stays
-in this file, and its docstring names the proof. The theorems in this file show what each claim
-gives. They take the claim as a hypothesis.
+claim has no proof. The definition of a proved claim stays in this file, and its docstring names the
+proof. The theorems in this file show what each claim gives. They take the claim as a hypothesis.
 
 ## The space lower bound
 
@@ -20,16 +19,16 @@ in each input is at most linear in `N`. Such a checker is in a different state a
 the family. Thus it needs `N` bits to keep its states on the family. The bound is about the set of
 these states. It is not about the state after one input.
 
-In a self-contained stream, each read has a writer. The two claims speak about self-contained
-streams. The module `IsolationMonitoring/Monitoring/TwoKeys/LowerBound.lean` proves the two
-claims. It proves the bound for each level on a smaller set of inputs. In these inputs, each
+At each batch boundary of a self-contained stream, each external read has a matching writer. The two
+claims use clean inputs. The module `IsolationMonitoring/Monitoring/TwoKeys/LowerBound.lean` proves
+the two claims. It proves the bound for each level on a smaller set of inputs. In these inputs, each
 writer arrives before its readers. The inputs have at most two keys, at most two sessions, and at
 most two operations in each transaction.
 
 ## Main definitions
 
-* `Targets.Clean`: the inputs with a differentiated, self-contained, and internally consistent
-  history.
+* `Targets.Clean`: the inputs with natural keys and values and a differentiated, well-formed
+  history. A well-formed history is internally consistent, and each external read has a writer.
 * `Targets.SpaceLowerBound I A`: the space lower bound for the level `I` on the admissible inputs
   `A`. For each `N`, `2 ^ N` inputs are distinguishable in pairs for `I` and `A`. Each of these
   inputs has at most `c * (N + 1)` operations. The constant `c` is the same for each `N`.

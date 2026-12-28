@@ -17,7 +17,14 @@ Let `A` be the set of final inputs. An extension can have an empty suffix.
 
 ## Main statements
 
+* `Pending.not_doomed_iff`: an input is not doomed exactly when some extension in `A` satisfies `I`.
+* `Pending.doomed_of_not_extendable` shows that an input with no extension in `A` is doomed.
 * `Pending.Doomed.append` shows that each extension of a doomed input is doomed.
+* `Pending.Doomed.mono_level`, `Pending.Doomed.mono_inputs`: a doomed input stays doomed for each
+  stronger level and for each smaller set of final inputs.
+* `Pending.not_sat_append`: each differentiated extension preserves a violation.
+* `Pending.doomed_of_not_sat`: let all histories in `A` be differentiated. Then an input with a
+  violation is doomed.
 * `Pending.doomed_iff_of_admissible` applies when all histories in `A` are differentiated.
   An input in `A` is doomed exactly when its history violates the level.
 * `Pending.Open.not_exists_bool` excludes a single Boolean verdict for all admissible

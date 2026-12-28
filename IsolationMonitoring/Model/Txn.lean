@@ -13,13 +13,19 @@ framework contains committed transactions only.
 
 * `Txn κ ν`: a transaction.
 * `Txn.writeKeys`, `Txn.Writes`: the keys that the transaction writes.
-* `Txn.lastWrite t k`: the value of the last write of key `k`. Other transactions can read only
-  this value.
-* `Txn.extReads t`: the external reads, in program order. A read is external if the transaction
-  did not write the key before the read. An external read gets its value from a different
-  transaction.
+* `Txn.size t`: the number of operations.
+* `Txn.lastWrite t k`: the last value that `t` writes to key `k`, if there is one. The search for
+  the writer of a read uses this value.
+* `Txn.extReads t`: the external reads, in program order. A read is external if `t` has no earlier
+  write of the key.
 * `Txn.IntConsistent t`: internal consistency. A read of a key after a write of that key in the
   same transaction returns the value of the latest such write.
+
+## Main statements
+
+* `Txn.mem_ops_of_mem_extReads`, `Txn.mem_ops_of_lastWrite`: an external read and a last write are
+  operations of the transaction.
+* `Txn.length_extReads_le_size`: a transaction has at most as many external reads as operations.
 
 ## Implementation
 

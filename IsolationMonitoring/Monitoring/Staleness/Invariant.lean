@@ -27,6 +27,10 @@ list `rs` contains the external reads of the new transaction with their writers.
 * `Staleness.Inv.sources_complete`: let the writers in `rs` be live. Let a transaction write the key
   and satisfy the premise of the level. Then it is a candidate, or a later transaction of its
   session is a candidate.
+* `Staleness.Inv.mem_newEdges`: the members of `newEdges`. This statement does not need the
+  invariant.
+* `Staleness.Inv.sources_kept`: each candidate in `sources` is a kept transaction. This statement
+  does not need the invariant.
 * `Staleness.Inv.transGen_newEdges`: let the writers in `rs` be live. Then the edges in `newEdges`
   and the edges in `NewEdge` give the same transitive closure with the old saturated relation.
 * `Staleness.Inv.newEdges_kept`: let the writers in `rs` be live. Then each edge in `newEdges` joins

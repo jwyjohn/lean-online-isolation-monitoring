@@ -23,6 +23,10 @@ value that the store has at that time.
   internally consistent and each external read returns the value of the store before the
   transaction.
 * `eq_applyAll_of_execAll`: the result of a serial execution is the store after the last writes.
+* `applyAll_eq_or`: the value of a key after some transactions is the last write, or the value
+  before them.
+* `History.serialOrder_iff`: the relation between a serial schedule `p` of a differentiated history
+  and the condition `SatWith .ser` for the position order of `p`.
 * `History.serializable_iff`: **adequacy of the axiom of Serializability.** A differentiated
   history is operationally serializable if and only if it is well-formed and satisfies the level
   `ser`.
@@ -178,9 +182,8 @@ def SerialOrder (H : History κ ν) (p : List TxnId) : Prop :=
 def Serializable (H : History κ ν) : Prop := ∃ p, H.SerialOrder p
 
 /--
-For a permutation `p` of the transactions of a differentiated history: `p` is a serial schedule
-if and only if the history is well-formed and the position order of `p` is a commit order for
-Serializability.
+Let `p` be a permutation of the identifiers of a differentiated history `H`. Then `p` is a serial
+schedule if and only if `H` is well-formed and `SatWith .ser H.toAbs (ltOf p)` holds.
 -/
 theorem serialOrder_iff (hd : H.Differentiated) (hp : p.Perm H.ids) :
     ((∀ a b, H.so a b → ltOf p a b) ∧ (execAll Store.empty (p.map H.txn)).isSome) ↔

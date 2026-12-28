@@ -17,6 +17,9 @@ before it adds each edge. By `acyclic_sup_edge_iff`, the answers show if an edge
 
 ## Main statements
 
+The statements about the relation and about acyclicity need a correct implementation
+(`M.Correct`). The numbers of queries do not need this condition.
+
 * `Incremental.rel_addEdges`, `Incremental.rel_addChecked`: the two programs add the relation of
   the list `E`.
 * `Incremental.addChecked_iff`: from an acyclic relation, the result of `addChecked ok E` is
@@ -33,7 +36,7 @@ before it adds each edge. By `acyclic_sup_edge_iff`, the answers show if an edge
 
 namespace IsolationMonitoring.Incremental
 
-open Cslib Cslib.Algorithms.Lean Relation
+open Cslib Relation
 
 variable {α : Type} {M : ReachImpl α}
 

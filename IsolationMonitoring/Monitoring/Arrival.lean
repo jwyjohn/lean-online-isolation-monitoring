@@ -53,6 +53,8 @@ edge leaves `t`.
 * `Incremental.push_reads_of_mem`, `Incremental.push_rel_of_ne`,
   `Incremental.push_transGen_of_ne`: a new transaction does not change the reads and the
   predecessors of an old transaction.
+* `Incremental.saturation_push_iff`: **locality** for a new transaction at the end of one session of
+  a history. The new history must be differentiated, and the old external reads must have writers.
 * `Incremental.saturation_concat_iff`: **locality.** The edges after the arrival are the old edges
   and the edges of the three kinds above.
 * `Incremental.saturation_concat_cases`: the same statement as a list of cases for one edge.

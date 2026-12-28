@@ -25,11 +25,12 @@ The count is about one type of checker only. This checker has a table with the v
 transaction, and it keeps the table current after each arrival. A checker of a different type does
 not always need this data. For example, a checker can stop after the first violation.
 
-At each arrival, a checker of this type writes each entry that the arrival changes. Thus it makes
-at least `totalChanges I l` writes to the table on the input `l`. One entry can change at many
-arrivals, and `totalChanges` counts each of these changes. The set `allChangedEntries I l` contains
-each such entry one time. The two counts exclude the vector time of the new transaction. They do
-not apply to a different representation of reachability.
+The number `totalChanges I l` counts one change for each old entry whose value changes at an
+arrival. One entry can change at many arrivals, and each of these changes counts. The set
+`allChangedEntries I l` contains each changed entry one time. The two counts exclude the vector time
+of the new transaction. If a table updates each changed entry with a separate write, the total is a
+lower bound on the number of these writes. The counts do not apply to a different representation of
+reachability.
 
 ## Main definitions
 
@@ -42,13 +43,19 @@ not apply to a different representation of reachability.
 * `totalChanges I l`: the sum of `changes` for all arrivals of `l`.
 * `allChangedEntries I l`: the different entries that change at one or more arrivals of `l`.
 * `satEdges`, `vtimeFin`, `changesFin`, `totalChangesFin`: the executable versions.
+* `diffCount`: the number of positions at which two executable tables differ.
 
 ## Main statements
 
 * `transGen_iff_lt_vtime`: let `r` contain the session order. The transaction `(s, i)` of `H`
   reaches `t` if and only if `i < vtime r H t s`.
+* `mem_and_transGen_iff_lt_vtime`: the same result without the condition that `(s, i)` is in `H`.
+  Here `i < vtime r H t s` if and only if `(s, i)` is in `H` and reaches `t`.
+* `transGen_saturation_iff_lt_satTime`: the result for the saturated relation. The transaction
+  `(s, i)` of `H` reaches `t` if and only if `i < satTime I H t s`.
 * `totalChanges_nil`, `totalChanges_concat`: the total for the empty input and for one more
   arrival.
+* `totalChanges_le_append`: the total for a prefix is at most the total for the full input.
 * `ncard_allChangedEntries_le`: the number of different entries that change is at most the total
   number of entry changes.
 * `changes_le`, `totalChanges_le`: the upper bounds for all inputs.
@@ -59,8 +66,9 @@ not apply to a different representation of reachability.
   when the input grows. Then each change is an increase.
 * `satTime_lt_of_not_differentiated`: an entry can decrease if the history of the longer input is
   not differentiated.
-* `vtime_toRel`, `changesFin_eq`, `totalChangesFin_eq`: the executable versions are correct.
-
+* `toRel_satEdges`: the edge list `satEdges I H` gives the saturated relation of level `I`.
+* `vtime_toRel`, `satTime_eq`, `changesFin_eq`, `totalChangesFin_eq`: the executable versions are
+  correct.
 -/
 
 @[expose] public section

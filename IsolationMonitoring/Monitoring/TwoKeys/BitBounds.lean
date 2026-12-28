@@ -30,6 +30,8 @@ The finite set:
 * `TwoKeys.finite_small_bounded`: the set of the small and bounded inputs is finite.
 * `TwoKeys.le_bits_bounded`: a checker that is correct on this set needs `N` bits for its states on
   this set.
+* `TwoKeys.exists_usesBits_bounded`: for each checker, some number of bits is sufficient for its
+  states on this set.
 * `TwoKeys.rerun_search_bounded`: the rerun of the search checker is correct on this set. Some
   number of bits is sufficient for its states on this set.
 * `TwoKeys.exists_finite_monitors_bounded`: a checker with a finite number of states is correct on
@@ -39,6 +41,8 @@ The infinite set:
 
 * `TwoKeys.distinguishable_twoWriters`: the inputs `twoWriters a c` and `twoWriters c d` are
   distinguishable for `a ≠ c` and `c ≠ d`.
+* `TwoKeys.not_usesBits_of_twoWriters`: let a checker be correct on the small inputs. No number of
+  bits is sufficient for its states on a set that contains `twoWriters a c` for all `a ≠ c`.
 * `TwoKeys.not_usesBits_small_ops_le`: let `m ≥ 2`, and let a checker be correct on a set that
   contains the small inputs. No number of bits is sufficient for its states on the small inputs with
   at most `m` operations.

@@ -45,6 +45,9 @@ The writer of a value:
 * `NotFinal.Unwritten` excludes a last write of a given value for one key.
   `NotFinal.exists_unwritten` gives two such values when the value type is infinite.
 * `History.exists_unused_value` also excludes external reads of the value on all keys.
+* `History.writer?_ofTrace_isSome_iff`: a value has a writer if and only if an arrival has it as a
+  last write.
+* `History.writer?_ofTrace_concat_isSome_iff`: the same condition after one more arrival.
 * `History.writer?_ofTrace_split`: in a differentiated history, the writer of a value is the
   arrival whose last write has this value.
 * `History.writer?_ofTrace_concat`: the writer of a value after one more arrival, if the new history
@@ -78,6 +81,8 @@ Assumptions about the input:
   on the arrivals.
 * `Admissible.prefixResolved_concat_iff`, `Admissible.writerFirst_concat_iff`: the two assumptions
   after one more arrival.
+* `Admissible.writerFirst_of_extReads_eq_nil`: a differentiated input of internally consistent
+  transactions with no external read is writer-first.
 * `Admissible.prefixResolved.of_prefix`, `Admissible.writerFirst.of_prefix`: each prefix of an
   input satisfies the same assumption.
 * `Admissible.prefixResolved.clean`, `Admissible.writerFirst.clean`: an input of natural numbers

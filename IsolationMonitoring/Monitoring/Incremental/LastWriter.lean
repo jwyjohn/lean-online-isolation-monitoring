@@ -6,10 +6,11 @@ public import IsolationMonitoring.Monitoring.Incremental.Count
 # The incremental checker with the last writer of each session
 
 Let a new transaction `t` read key `k` from `t₁`. A transaction is an eligible writer for this
-read if it writes `k` and the premise of the level holds for it and the read. For Causal
-Consistency, the premise says that the writer is a predecessor of `t` by session order and
-write-read. The axiom gives an inferred edge `(t₂, t₁)` for each eligible writer `t₂` with
-`t₂ ≠ t₁`. The transaction `t₁` can be an eligible writer, but it gives no edge.
+read if it writes `k` and the premise of the level holds for it and the read. The order argument of
+the premise is the empty relation. For Causal Consistency, the premise says that the writer is a
+predecessor of `t` by session order and write-read. The axiom gives an inferred edge `(t₂, t₁)` for
+each eligible writer `t₂` with `t₂ ≠ t₁`. The transaction `t₁` can be an eligible writer, but it
+gives no edge.
 
 The checker of this file uses the last eligible writer of each session. A session with no
 eligible writer gives no edge.
@@ -38,6 +39,7 @@ in this model (see `Monitoring/Incremental/Count.lean`).
 
 ## Main definitions
 
+* `Incremental.writerTest I H t₃ k j t₂`: the test for an eligible writer `t₂`.
 * `Incremental.lastWriter? I H t₃ k j s`: the last eligible writer of key `k` in session `s` for
   the read `j` of `t₃`.
 * `Incremental.readEdges I H t₃ r`: the edges for one external read `r` of `t₃`.
@@ -47,10 +49,14 @@ in this model (see `Monitoring/Incremental/Count.lean`).
 
 ## Main statements
 
+* `Incremental.lastWriterRule_adequate`: the rule `lastWriterRule I` is adequate for each level.
 * `Incremental.lastWriterChecker_monitors`: for each `I ≤ cc` and each correct implementation
   `M`, this checker monitors `I` on `prefixResolved` inputs.
+* `Incremental.lastWriterChecker_verdictAfter_eq`: under the same hypotheses, this checker and the
+  checker `checker I` give the same verdict.
 * `Incremental.length_readEdges_le`: the checker adds at most `k - 1` inferred edges for each
   external read.
+* `Incremental.length_newEdges_lastWriter_le`: the bound on the number of pairs that one step adds.
 * `Incremental.stepQueries_lastWriterChecker_le`: the bound on the number of queries of one step.
 
 The names with `_of_writerFirst` give the same statements for writer-first inputs.
@@ -60,14 +66,15 @@ The names with `_of_writerFirst` give the same statements for writer-first input
 
 namespace IsolationMonitoring.Incremental
 
-open History Relation Cslib.Algorithms.Lean
+open History Relation
 
 /-! ### The rule of the last eligible writers -/
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν]
 
-/-- The test for an eligible writer `t₂` of the read `j` of `t₃`. It is `true` if `t₂` writes key
-`k` and the premise of the level `I` holds for `t₂` and the read. -/
+/-- The test for an eligible writer `t₂` of the read `j` of `t₃`. It uses `H.ids` and the empty
+relation as the order argument of the premise. It is `true` if `t₂` writes key `k` and the premise
+of the level `I` holds for `t₂` and the read. -/
 def writerTest (I : Level) (H : History κ ν) (t₃ : TxnId) (k : κ) (j : ℕ) (t₂ : TxnId) : Bool :=
   decide (k ∈ H.toAbs.writeKeys t₂ ∧ I.premiseFin H.toAbs H.ids (fun _ _ => False) t₂ t₃ j)
 

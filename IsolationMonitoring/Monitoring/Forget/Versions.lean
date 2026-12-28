@@ -44,14 +44,16 @@ correct on all differentiated inputs:
   inputs, the same values have a writer in the two inputs.
 * `Forget.exists_run_eq_of_writer_not_sat`: `Forget.run_ne_of_writer` is not true if the second
   history can violate the level. The two inputs of the example are writer-first.
+* `Forget.sat_append_of_subsingleton`: let the type of the values have at most one value. Then a
+  continuation with no write keeps each level, if the longer input is differentiated.
 * `Forget.exists_run_eq_of_writer_unit`: `Forget.run_ne_of_writer` is not true for a type with one
   value. The two inputs of the example are writer-first.
 
 Clean inputs:
 
-* `Forget.not_distinguishable_write_clean`: let two inputs have one transaction each. Let the two
-  transactions write one value to the same key in the same session. Then the two inputs are not
-  distinguishable.
+* `Forget.not_distinguishable_write_clean`: let two inputs have one transaction each. Let each of
+  the two transactions have one operation only: a write to the same key in the same session. Then
+  the two inputs are not distinguishable.
 * `Forget.exists_monitors_run_eq_clean`, `Forget.exists_monitors_run_eq_prefixResolved`,
   `Forget.exists_monitors_run_eq_writerFirst`: a correct checker exists that is in the same state
   after these two inputs.
@@ -361,9 +363,9 @@ section Clean
 
 /--
 **Clean inputs do not separate two written values.** Two inputs have one transaction each, in the
-same session. The transactions write the values `v₁` and `v₂` to the same key. For each level, no
-clean continuation gives different verdicts. If `v₁ ≠ v₂`, the value `v₁` has a writer in the first
-input only.
+same session. Each transaction has one operation only: the write of the value `v₁` or of the value
+`v₂` to the same key. For each level, no clean continuation gives different verdicts. If `v₁ ≠ v₂`,
+the value `v₁` has a writer in the first input only.
 -/
 theorem not_distinguishable_write_clean (I : Level) (s k v₁ v₂ : ℕ) :
     ¬ Distinguishable I Targets.Clean [⟨s, ⟨[Op.write k v₁]⟩⟩] [⟨s, ⟨[Op.write k v₂]⟩⟩] := by
@@ -376,10 +378,10 @@ theorem not_distinguishable_write_clean (I : Level) (s k v₁ v₂ : ℕ) :
 
 /--
 **On clean inputs, a correct checker can forget which value a transaction writes.** A checker exists
-that is correct on clean inputs and that is in the same state after two inputs. Each input has one
-transaction, and the two transactions write to the same key in the same session. Thus the state of a
-correct checker on clean inputs does not always determine the set of the written values. A later
-external read of the value in a clean input shows that the value has a writer.
+that is correct on clean inputs and that is in the same state after two inputs. Each input consists
+of one write only, to the same key in the same session. Thus the state of a correct checker on clean
+inputs does not always determine the set of the written values. A later external read of the value
+in a clean input shows that the value has a writer.
 -/
 theorem exists_monitors_run_eq_clean (I : Level) (s k v₁ v₂ : ℕ) :
     ∃ C : OnlineChecker ℕ ℕ, C.Monitors I Targets.Clean ∧

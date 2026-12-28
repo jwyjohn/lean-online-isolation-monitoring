@@ -12,8 +12,9 @@ public import IsolationMonitoring.Isolation.Hierarchy
 Let each external read return the latest version of its key that arrived before the reader. This
 file gives two statements about the arrival order.
 
-* The first statement is about the abstract history. If the input is differentiated, the arrival
-  order is a commit order for Serializability. Thus the history satisfies each isolation level.
+* The first statement is about the abstract history. If the input is differentiated, the finite
+  arrival order satisfies `SatWith` for Serializability. Thus the history satisfies each isolation
+  level.
 * The second statement is about serial execution. A serial database can run the transactions in the
   arrival order. This statement also needs internal consistency, because the abstract history does
   not contain the internal reads. The inputs of `Admissible.stale 1` satisfy all the conditions.
@@ -71,9 +72,9 @@ theorem exists_latest_writer {k : κ} {v : ν} (h : (versions l k).head? = some 
 variable [DecidableEq ν]
 
 /--
-**The arrival order is a commit order.** Let an input be differentiated, and let each external read
-return the latest version of its key that arrived before the reader. Then the abstract history
-satisfies the axiom of Serializability with the arrival order.
+**The finite arrival order is a witness for SER.** Let an input be differentiated, and let each
+external read return the latest version of its key that arrived before the reader. Then the abstract
+history satisfies `SatWith` for Serializability with the arrival order.
 
 This statement does not speak about internal reads. See `serialOrder_arrivalIds` for the statement
 about serial execution.

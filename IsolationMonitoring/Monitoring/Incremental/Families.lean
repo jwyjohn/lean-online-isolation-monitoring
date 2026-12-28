@@ -16,8 +16,8 @@ that satisfies the level. This file gives two families of writer-first inputs th
   level.
 
 The family for RC has one large transaction. Let the input satisfy `prefixResolved`, and let the
-number of external reads in each transaction have a fixed bound. Then the total for RC is linear in
-the number of transactions (`Incremental.totalQueries_rc_le`).
+number of external reads in each transaction have a fixed bound. Then the total for RC has a linear
+upper bound in the number of transactions (`Incremental.totalQueries_rc_le`).
 
 ## Main definitions
 
@@ -30,6 +30,8 @@ subtraction is the subtraction of `ℕ`.
 
 * `Incremental.rectangle_writerFirst`, `Incremental.rectangle_sat`: the input `rectangle m` is
   writer-first and satisfies each level.
+* `Incremental.size_rectangle`, `Incremental.ops_rectangle`, `Incremental.ops_denseRC`: the sizes of
+  the two families. Each transaction of `rectangle m` has one operation.
 * `Incremental.totalQueries_rectangle_ra`, `Incremental.totalQueries_rectangle_cc`: the exact
   totals `2 * m ^ 2 + 4 * m - 2` for RA and `3 * m ^ 2 + 3 * m - 2` for CC, for each `m`.
 * `Incremental.denseRC_writerFirst`, `Incremental.denseRC_sat_iff`: the input `denseRC m` is

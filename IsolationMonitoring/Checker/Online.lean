@@ -24,8 +24,13 @@ only arrivals, and an arrival contains only the data that a client sees.
 
 ## Main statements
 
-* `OnlineChecker.Monitors.verdict_false_of_prefix`: a correct checker does not take back a
-  reported violation.
+* `OnlineChecker.monitors_iff`: a checker is correct on `A` if and only if it is sound and
+  complete on `A`.
+* `OnlineChecker.Monitors.mono`: a checker that is correct on `A` is correct on each subset of
+  `A`.
+* `OnlineChecker.Monitors.verdict_false_of_prefix`: let the checker be correct on `A`, and let a
+  prefix and its extension be in `A`. If the longer history is differentiated, a `false` verdict
+  on the prefix stays `false`.
 -/
 
 @[expose] public section
@@ -73,14 +78,13 @@ end Run
 variable [DecidableEq κ] [DecidableEq ν] (C : OnlineChecker κ ν) (I : Level)
   (A A' : List (Arrival κ ν) → Prop)
 
-/-- Each reported violation is a violation. -/
+/-- On the inputs in `A`, each reported violation is a violation. -/
 def Sound : Prop := ∀ l, A l → C.verdictAfter l = false → ¬ ofTrace l ⊨ I
 
-/-- The checker reports each violation. -/
+/-- On the inputs in `A`, the checker reports each violation. -/
 def Complete : Prop := ∀ l, A l → ¬ ofTrace l ⊨ I → C.verdictAfter l = false
 
-/-- After each list of arrivals, the verdict is `true` if and only if the history satisfies the
-level. -/
+/-- On the inputs in `A`, the verdict is `true` if and only if the history satisfies `I`. -/
 def Monitors : Prop := ∀ l, A l → (C.verdictAfter l = true ↔ ofTrace l ⊨ I)
 
 variable {C I A A'}
@@ -112,7 +116,8 @@ theorem Monitors.complete (h : C.Monitors I A) : C.Complete I A := (monitors_iff
 theorem Monitors.mono (h : C.Monitors I A) (hA : ∀ l, A' l → A l) : C.Monitors I A' :=
   fun l hl => h l (hA l hl)
 
-/-- A correct checker does not take back a reported violation. -/
+/-- Let the checker be correct on `A`, and let a prefix and its extension be in `A`. If the longer
+history is differentiated, a `false` verdict on the prefix stays `false`. -/
 theorem Monitors.verdict_false_of_prefix (h : C.Monitors I A) {l₁ l₂ : List (Arrival κ ν)}
     (hpre : l₁ <+: l₂) (h₁ : A l₁) (h₂ : A l₂) (hd : (ofTrace l₂).Differentiated)
     (hf : C.verdictAfter l₁ = false) : C.verdictAfter l₂ = false :=

@@ -10,10 +10,10 @@ This file defines an online checker that forgets transactions. The number of tra
 entries that the checker keeps has a bound. The bound depends on the staleness bound `d`, the number
 of keys, and the number of sessions. It does not depend on the length of the input.
 
-This is not a bound on the number of bits. The state contains transaction identifiers and values. An
-identifier contains a position in a session, and it needs more bits when the session becomes longer.
-A value also needs more bits when more values occur. The file `Limits.lean` gives a condition on the
-set of inputs. If the condition holds, no fixed number of bits is sufficient for the states.
+This is not a bound on the number of bits. The state contains transaction identifiers and values. If
+the sets of possible identifiers and values grow, a code for these sets can need more bits. The file
+`Limits.lean` gives a condition on the set of inputs. If the condition holds, no fixed number of
+bits is sufficient for the states that the checker reaches.
 
 ## The kept transactions
 
@@ -35,10 +35,16 @@ checker keeps the transitive closure of the saturated relation on the kept trans
 ## Main definitions
 
 * `Staleness.Version`, `Staleness.Anchor`, `Staleness.State`: the data of a state.
+* `Staleness.State.init`: the state before the first arrival.
 * `Staleness.State.live`, `Staleness.State.kept`: the live and the kept transactions of a state.
 * `Staleness.trim d`: keep the first `d` versions of each key.
+* `Staleness.newVersions`, `Staleness.lookup`, `Staleness.newId`: the versions that a transaction
+  writes, the writer for an external read, and the next identifier of a session.
 * `Staleness.sources`: the candidates for the source of an inferred edge, for one external read.
 * `Staleness.newEdges`: the edges that the checker adds for one arrival.
+* `Staleness.candidates`, `Staleness.newAnchors`: the anchors of the new transaction.
+* `Staleness.update I d`: the state after a new transaction whose external reads have a version in
+  the state.
 * `Staleness.step I d`: the step for one arrival.
 * `Staleness.staleChecker I d`: the online checker.
 
@@ -100,10 +106,12 @@ namespace State
 /-- The state before the first arrival. -/
 def init : State κ ν := ⟨[], [], [], [], false, false⟩
 
-/-- The live transactions: the writers of the kept versions and the last transactions. -/
+/-- The live transactions: the list of the writers of the kept versions, and then the list `lasts`.
+An identifier can occur more than one time. -/
 def live (σ : State κ ν) : List TxnId := σ.versions.map Version.writer ++ σ.lasts
 
-/-- The kept transactions: the live transactions and the writers of the anchors. -/
+/-- The kept transactions: the list `live`, and then the writers of the anchors. An identifier can
+occur more than one time. -/
 def kept (σ : State κ ν) : List TxnId := σ.live ++ σ.anchors.map Anchor.writer
 
 /-- The members of `σ.lasts` in session `s`. If the invariant holds, the list contains only the last

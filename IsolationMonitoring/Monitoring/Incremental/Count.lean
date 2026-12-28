@@ -48,7 +48,7 @@ The names with `_of_writerFirst` give the same statements for writer-first input
 
 namespace IsolationMonitoring.Incremental
 
-open History Relation Cslib.Algorithms.Lean
+open History
 
 /-! ### The count from an arbitrary state -/
 
@@ -63,8 +63,8 @@ theorem length_sessionEdges (H : History κ ν) (s : ℕ) :
   · have hne : H.session s ≠ [] := fun e => by simp [e] at h
     simp [hne]
 
-variable [DecidableEq κ] [DecidableEq ν] {R : EdgeRule κ ν} {M : ReachImpl TxnId}
-  {I : Level} {l : List (Arrival κ ν)} {a : Arrival κ ν}
+variable [DecidableEq κ] [DecidableEq ν] {M : ReachImpl TxnId} {I : Level}
+  {l : List (Arrival κ ν)} {a : Arrival κ ν}
 
 /-- The number of write-read edges is the number of transactions that the new transaction
 reads. -/

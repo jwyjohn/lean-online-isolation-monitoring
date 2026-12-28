@@ -12,6 +12,7 @@ public import Mathlib.Order.Basic
 * `Level`: the six isolation levels `rc` (Read Committed), `ra` (Read Atomic), `cc` (Causal
   Consistency), `pc` (Prefix Consistency), `si` (Snapshot Isolation), `ser` (Serializability).
   The order `I ≤ J` means that `J` is the stronger level.
+* `Level.all`: the list of the six levels, from RC to SER.
 * `Level.premise I`: the premise of the axiom of level `I`.
 * `IsCommitOrder I H co`: `co` is a strict total order, contains `so ∪ wr`, and satisfies the
   axiom of level `I`.
@@ -19,6 +20,11 @@ public import Mathlib.Order.Basic
 * `History.Sat H I`, notation `H ⊨ I`: the abstract history of the concrete history `H`
   satisfies level `I`. This statement speaks about the reads that have a writer in `H`.
 * `History.Consistent H I`: `H` is well-formed and `H ⊨ I`.
+
+## Main statements
+
+* `Level.rc_le`, `Level.le_ser`: RC is the weakest level, and SER is the strongest level.
+* `Level.premise_static`: for `I ≤ cc`, the premise does not depend on the commit order.
 * `Level.ra_le_of_ne_rc` gives the lower bound RA for each level other than RC.
 -/
 

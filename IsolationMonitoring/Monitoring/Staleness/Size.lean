@@ -13,11 +13,10 @@ This file gives a bound on the number of transactions and list entries in a stat
 The bound depends on the staleness bound `d`, the number of keys, and the number of sessions. It
 does not depend on the length of the input. The bound holds for each input, also without `Fresh d`.
 
-**The bounds do not count bits.** An entry contains transaction identifiers, a key, or a value. An
-identifier needs a number of bits that grows with the length of its session. A value needs a number
-of bits that grows with the number of different values. Thus the results do not give a fixed number
-of bits or a finite number of states. The file `Limits.lean` contains two negative results and their
-conditions.
+**The bounds count list entries and not bits.** An entry contains transaction identifiers, a key, or
+a value. The sets of possible identifiers and values can grow. Thus the results do not give a fixed
+number of bits or a finite number of states. The file `Limits.lean` contains two negative results
+and their conditions.
 
 ## Main definitions
 
@@ -28,10 +27,15 @@ conditions.
 
 ## Main statements
 
+* `Staleness.sizeInv_run`, `Staleness.sizeInv_run_params`: the size invariant holds after each
+  input, for a set of written keys and a set of sessions, and for the parameters of the input.
+* `Staleness.SizeInv.length_kept_le`, `Staleness.SizeInv.entries_le`: the bounds for a state that
+  satisfies the size invariant.
 * `Staleness.length_kept_run_le`: the bound for the inputs with their written keys in a finite set
   and their sessions in a finite set.
-* `Staleness.kept_run_le`: after each input with `K` keys and `k` sessions, the state contains at
-  most `keptBound d K k` transactions. The number `k` is `Params.sessions`, see the theorem.
+* `Staleness.kept_run_le`: let an input have `K` different keys and `k` session slots. Then the
+  length of the list `State.kept`, with repetitions, is at most `keptBound d K k`. The number `k` is
+  `Params.sessions`, see the theorem.
 * `Staleness.entries_run_le`: the number of entries of the state is at most `M + M ^ 2` with
   `M = keptBound d K k`.
 -/
@@ -290,15 +294,16 @@ theorem sizeInv_run_params (I : Level) (d : ℕ) (l : List (Arrival κ ν)) :
     fun _ ha _ hx => List.mem_toFinset.mpr (writeKey_mem_keys ha hx)
 
 /--
-**The number of stored transactions.** After each input with `K` keys and `k` sessions, the state
-contains at most `(K * d + k) * (1 + k * K)` transactions. The formula does not contain the length
-of the input. The input is arbitrary.
+**The number of stored transactions.** Let an input have `K` different keys and `k` session slots.
+Then the length of the list `State.kept` after the input, with repetitions, is at most
+`(K * d + k) * (1 + k * K)`. The formula does not contain the length of the input. The input is
+arbitrary.
 
 The number `k` is `Params.sessions`. It also counts an empty session, if a session with a larger
 number is not empty. The theorem `length_kept_run_le` counts only the sessions in a given set.
 
-The theorem does not give a bound on the number of bits. An identifier and a value still need a
-number of bits that grows. See `Limits.lean`.
+The theorem counts list entries and not bits. The sets of possible identifiers and values can grow.
+See `Limits.lean` for the number of bits.
 -/
 theorem kept_run_le (I : Level) (d : ℕ) (l : List (Arrival κ ν)) :
     ((staleChecker I d).run l).kept.length ≤
@@ -312,8 +317,8 @@ theorem kept_run_le (I : Level) (d : ℕ) (l : List (Arrival κ ν)) :
 transactions. After each input, all lists of the state together contain at most `M + M ^ 2` entries.
 The formula does not contain the length of the input.
 
-The theorem does not give a bound on the number of bits. An entry contains identifiers or a value,
-and they still need a number of bits that grows. See `Limits.lean`.
+The theorem counts list entries and not bits. The sets of possible identifiers and values can grow.
+See `Limits.lean` for the number of bits.
 -/
 theorem entries_run_le (I : Level) (d : ℕ) (l : List (Arrival κ ν)) :
     ((staleChecker I d).run l).entries ≤

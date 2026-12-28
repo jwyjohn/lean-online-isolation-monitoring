@@ -30,7 +30,10 @@ no cycle. The algorithm AWDIT and the online checkers use this statement.
 * `AbsHistory.inferred_ra_iff`, `AbsHistory.inferred_cc_iff`: the inferred edges of RA and CC do not
   depend on the index of the read.
 * `Level.transGen_of_premise`: for `I ≤ cc`, the premise gives a path of `so ∪ wr` to the reader.
-* `History.mem_of_saturation`: the two ends of an edge of the saturated relation are in the history.
+* `IsCommitOrder.saturation_le`: for `I ≤ cc`, a commit order contains the saturated relation.
+* `History.so_le_saturation`: the saturated relation contains the session order.
+* `History.mem_of_saturation`, `History.mem_of_inferred`: the two ends of an edge of the saturated
+  relation, and of an inferred edge, are in the history.
 -/
 
 @[expose] public section

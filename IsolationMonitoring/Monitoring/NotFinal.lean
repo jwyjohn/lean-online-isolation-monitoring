@@ -29,6 +29,7 @@ the input or new sessions, and they can be equal.
 ## Main definitions
 
 * `NotFinal.Unwritten H k v` in `Monitoring/Trace.lean` excludes a last write of `v` to `k`.
+* `NotFinal.txnA`, `NotFinal.txnB`, `NotFinal.txnR`: the three transactions.
 * `NotFinal.extension x a b s s'`: the three arrivals `A`, `B`, and `R`.
 
 `Monitoring/Prefix.lean` defines `NotFinal.IsBadPrefix` and `NotFinal.IsGoodPrefix`.
@@ -84,7 +85,8 @@ The three arrivals of the extension. `A = [w(x, a)]` and `B = [r(x, a), w(x, b)]
 
 The definition has no condition on the values. The list is a violating extension of a differentiated
 input if `a` and `b` are different and `Unwritten` for `x`. Without these conditions, a violation
-is not certain. For example, if `a = b`, then the extension of the empty input satisfies each level.
+is not certain. For example, the input `extension 0 0 0 0 1` with natural keys and values satisfies
+each level.
 -/
 def extension (x : κ) (a b : ν) (s s' : ℕ) : List (Arrival κ ν) :=
   [⟨s, txnA x a⟩, ⟨s, txnB x a b⟩, ⟨s', txnR x a b⟩]

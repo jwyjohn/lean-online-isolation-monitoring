@@ -22,11 +22,16 @@ the transaction that writes the missing value in the extension.
   transaction of `H` has an external read of the value `v` of key `k`. The value `v` is not the last
   write of `k` in any transaction of `H`. The list has no duplicate.
 * `writerOf kv`: the transaction that writes one value and has no other operation.
+* `fill n L`: one arrival `writerOf kv` for each element `kv` of the list `L`, each in one session,
+  from the session index `n`.
 * `fillers H`: the new transactions as arrivals, each in one new session.
 * `completion H`: the history `H` with the new transactions.
 
 ## Main statements
 
+* `missing_eq_nil_iff`: a history has no missing value if and only if each external read has a
+  writer. Then the completion is the history (`completion_eq_self`).
+* `le_completion`: each history is a prefix of its completion.
 * `completion_differentiated`, `completion_intConsistent`, `completion_readsResolved`: the
   completion of a differentiated and internally consistent history is differentiated and
   well-formed.

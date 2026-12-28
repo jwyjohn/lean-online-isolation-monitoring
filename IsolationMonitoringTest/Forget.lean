@@ -8,13 +8,14 @@ meta import IsolationMonitoring
 
 ## Main definitions
 
-* `Forget.Test.verdicts l`: the verdicts of the search checker for the six levels, from RC to SER.
-* `Forget.Test.written l`: the pairs of a key and a value that have a writer after the input `l`.
-* `Forget.Test.readerReads l a`: the reads of the new arrival `a` in the abstract history.
-* `Forget.Test.keepsVerdicts l s`: a reader of each written value in session `s` gives a
-  writer-first input with the same verdicts.
-* `Forget.Test.threeWrites`: one session writes the key `x` three times.
-* `Forget.Test.orderProbe`: two transactions that find the order of the writes `0` and `1`.
+* `Forget.verdicts l`: the verdicts of the search checker for the six levels, from RC to SER.
+* `Forget.written l`: the pairs of a key and a value that have a writer after the input `l`.
+* `Forget.readerReads l a`: the reads of the new arrival `a` in the abstract history.
+* `Forget.keepsVerdicts l s`: at least one written value exists. For each written pair, the added
+  reader in session `s` has one resolved read. The extension is writer-first and preserves all six
+  verdicts.
+* `Forget.threeWrites`: one session writes the key `x` three times.
+* `Forget.orderProbe`: two transactions that find the order of the writes `0` and `1`.
 
 ## Kinds of checks
 

@@ -24,6 +24,9 @@ that a black-box checker gets.
 
 ## Main statements
 
+* `History.idsFrom_append`, `History.map_sid_idsFrom`, `History.map_txn_idsFrom`: the identifiers of
+  a joined list of arrivals, their session indices, and their transactions.
+* `History.so_idsFrom`: the arrival order agrees with the session order.
 * `serialDb_mtr_iff`: the traces of the serial database are the serial executions.
 * `serialDb_provides_ser`: the serial database provides Serializability.
 -/

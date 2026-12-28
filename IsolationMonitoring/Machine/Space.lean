@@ -21,7 +21,8 @@ states, and thus a large number of bits.
 
 ## Main statements
 
-* `OnlineChecker.verdictAfter_append_of_run_eq`: the same state gives the same future verdicts.
+* `OnlineChecker.run_append_of_run_eq`, `OnlineChecker.verdictAfter_append_of_run_eq`: the same
+  state gives the same future states and the same future verdicts.
 * `OnlineChecker.not_distinguishable_self`, `OnlineChecker.distinguishable_symm`: no input is
   distinguishable from itself, and the relation "distinguishable" is symmetric.
 * `OnlineChecker.distinguishable_of_append`: two inputs are distinguishable if they are
