@@ -57,11 +57,6 @@ Clean inputs:
   after these two inputs.
 * `Forget.exists_run_eq_of_writer_clean`: thus `Forget.run_ne_of_writer` is not true for clean
   inputs.
-
-## General lemmas
-
-* `Forget.exists_unused_value`: let the type of the values be infinite. For each input and each
-  value, a different value exists that no external read returns and that is not a last write.
 -/
 
 @[expose] public section
@@ -69,25 +64,7 @@ Clean inputs:
 namespace IsolationMonitoring.Forget
 
 open History OnlineChecker
-
-/-! ### General lemmas -/
-
-/--
-Let the type of the values be infinite. For each input `l` and each value `v`, a value `c` exists
-that is different from `v` and that has two properties. No external read returns `c`, and `c` is
-not the last write of a key in a transaction. A transaction of `l` can write `c` and then overwrite
-it.
--/
-theorem exists_unused_value {κ ν : Type} [DecidableEq κ] [Infinite ν] (l : List (Arrival κ ν))
-    (v : ν) :
-    ∃ c, c ≠ v ∧ ∀ a ∈ l, ∀ k, (k, c) ∉ a.txn.extReads ∧ a.txn.lastWrite k ≠ some c := by
-  classical
-  obtain ⟨c, hc⟩ := Infinite.exists_notMem_finset (v :: l.flatMap fun a =>
-    a.txn.extReads.map Prod.snd ++ a.txn.writeKeys.filterMap a.txn.lastWrite).toFinset
-  simp only [List.mem_toFinset, List.mem_cons, List.mem_flatMap, List.mem_append, List.mem_map,
-    List.mem_filterMap, not_or, not_exists, not_and] at hc
-  exact ⟨c, hc.1, fun a ha k => ⟨fun h => (hc.2 a ha).1 (k, c) h rfl,
-    fun h => (hc.2 a ha).2 k (Txn.writes_of_lastWrite h) h⟩⟩
+open Level (rc_le le_ser)
 
 /-! ### The verdict after a new reader -/
 

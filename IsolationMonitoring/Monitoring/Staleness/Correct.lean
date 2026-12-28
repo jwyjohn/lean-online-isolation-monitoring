@@ -182,9 +182,9 @@ theorem broken_run_eq_false_iff : ((staleChecker I d).run l).broken = false ↔ 
 
 theorem inv_init : Inv I (∅ : History κ ν) State.init := by
   have hrel : ∀ a b, ¬ (∅ : History κ ν).toAbs.rel a b := fun a b h =>
-    notMem_empty a (rel_mem_left h)
+    notMem_empty a (mem_of_rel h).1
   have hsat : ∀ a b, ¬ (∅ : History κ ν).toAbs.saturation I a b := fun a b h =>
-    notMem_empty a (saturation_mem h).1
+    notMem_empty a (mem_of_saturation h).1
   have hac : ∀ r : TxnId → TxnId → Prop, (∀ a b, ¬ r a b) → Acyclic r := fun r hr =>
     acyclic_iff.mpr fun a ha => by
       obtain ⟨b, hab, -⟩ := TransGen.head'_iff.mp ha

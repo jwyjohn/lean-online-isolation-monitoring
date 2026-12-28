@@ -1,6 +1,7 @@
 module
 
-public import IsolationMonitoring.Monitoring.Staleness.Arrival
+public import IsolationMonitoring.Monitoring.ArrivalOrder
+public import IsolationMonitoring.Monitoring.GoodArrival
 public import IsolationMonitoring.Monitoring.Staleness.Basic
 public import IsolationMonitoring.Database.Serial
 public import IsolationMonitoring.Isolation.Hierarchy
@@ -32,6 +33,7 @@ file gives two statements about the arrival order.
 namespace IsolationMonitoring.Staleness
 
 open History
+open Incremental (arrivalIds mem_arrivalIds arrivalIds_concat arrivalIds_perm)
 
 variable {κ ν : Type} [DecidableEq κ] {l : List (Arrival κ ν)}
 
@@ -80,7 +82,7 @@ theorem satWith_ser_arrivalIds (hd : (ofTrace l).Differentiated) (hf : Fresh 1 l
     SatWith .ser (ofTrace l).toAbs (ltOf (arrivalIds l)) := by
   induction l using List.reverseRecOn with
   | nil =>
-    refine ⟨fun a b h => absurd (rel_mem_left h) (notMem_empty a), fun t₃ j k t₁ t₂ hr => ?_⟩
+    refine ⟨fun a b h => absurd (mem_of_rel h).1 (notMem_empty a), fun t₃ j k t₁ t₂ hr => ?_⟩
     exact absurd (mem_of_mem_reads (List.mem_of_getElem? hr)) (notMem_empty t₃)
   | append_singleton l a ih =>
     obtain ⟨hf', hreads⟩ := fresh_concat.mp hf
@@ -103,7 +105,7 @@ theorem satWith_ser_arrivalIds (hd : (ofTrace l).Differentiated) (hf : Fresh 1 l
       refine (ltOf_concat hnot).mpr (Or.inl ?_)
       have ht₂ : t₂ ∈ ofTrace l := mem_arrivalIds.mp
         (((ltOf_concat hnot).mp hp).elim ltOf.mem_left And.left)
-      rw [writes_push_of_ne (ne_nextId ht₂)] at hw
+      rw [writes_push_of_ne (ne_nextId_of_mem ht₂)] at hw
       by_cases ht₃ : t₃ = (ofTrace l).nextId a.sid
       · subst ht₃
         rw [reads_push_new h] at hr
@@ -129,7 +131,7 @@ theorem sat_of_fresh_one (I : Level) (hd : (ofTrace l).Differentiated) (hf : Fre
     ofTrace l ⊨ I := by
   have hser : ofTrace l ⊨ .ser :=
     sat_iff_exists_perm.mpr ⟨arrivalIds l, arrivalIds_perm l, satWith_ser_arrivalIds hd hf⟩
-  exact hser.mono (by cases I <;> decide)
+  exact hser.mono (Level.le_ser I)
 
 /--
 **The arrival order is a serial order.** For each input with arrival staleness 1, the arrival order

@@ -24,10 +24,6 @@ can be old: other transactions can have a later write of the same key.
   `I`.
 * `Forget.writerFirst_sat_reader`, `Forget.prefixResolved_sat_reader`: the same statement for the
   two assumptions about the arrival order.
-
-## General lemmas
-
-* `Forget.exists_unused_session`: for each input, a session index exists that no arrival uses.
 -/
 
 @[expose] public section
@@ -35,16 +31,6 @@ can be old: other transactions can have a later write of the same key.
 namespace IsolationMonitoring.Forget
 
 open History
-
-/-! ### General lemmas -/
-
-/-- For each input, a session index exists that no arrival uses. -/
-theorem exists_unused_session {κ ν : Type} (l : List (Arrival κ ν)) :
-    ∃ s, ∀ a ∈ l, a.sid ≠ s := by
-  obtain ⟨s, hs⟩ := Infinite.exists_notMem_finset (l.map Arrival.sid).toFinset
-  refine ⟨s, fun a ha e => hs ?_⟩
-  rw [List.mem_toFinset]
-  exact List.mem_map.mpr ⟨a, ha, e⟩
 
 /-! ### The reader -/
 

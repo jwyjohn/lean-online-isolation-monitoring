@@ -27,6 +27,12 @@ history.
 * `History.writer?_eq_some_iff`: in a differentiated history, the writer of a value is the
   transaction in the history that has this value as its last write.
 * `History.toAbs_mono`: if `H₁ ≤ H₂` and `H₂` is differentiated, then `H₁.toAbs ≤ H₂.toAbs`.
+* `History.differentiated_iff`: a history is differentiated if and only if two transactions with the
+  same last write of a key are equal.
+* `History.writer?_eq_none_iff`: a value has no writer if and only if it is not the last write of
+  the key in any transaction.
+* `History.length_reads`: if each external read has a writer, a transaction has the same number of
+  abstract reads and external reads.
 -/
 
 @[expose] public section
@@ -202,6 +208,45 @@ theorem IntConsistent.of_le (h : H₁ ≤ H₂) (hc : H₂.IntConsistent) : H₁
   rw [mem_ids] at ht
   rw [← txn_of_le h ht]
   exact hc t (mem_ids.mpr (mem_of_le h ht))
+
+omit [DecidableEq ν] in
+/-- A history is differentiated if and only if two transactions with the same last write of a key
+are equal. -/
+theorem differentiated_iff : H.Differentiated ↔
+    ∀ a ∈ H, ∀ b ∈ H, ∀ k v, (H.txn a).lastWrite k = some v → (H.txn b).lastWrite k = some v →
+      a = b := by
+  classical
+  constructor
+  · intro h a ha b hb k v hav hbv
+    exact h.eq ha hb hav hbv
+  · intro h a ha b hb hne k hk heq
+    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (Txn.lastWrite_isSome.mpr hk)
+    exact hne (h a (mem_ids.mp ha) b (mem_ids.mp hb) k v hv (heq ▸ hv))
+
+omit [DecidableEq ν] in
+/-- A value has no writer if and only if it is not the last write of the key in any
+transaction. -/
+theorem writer?_eq_none_iff [DecidableEq ν] {k : κ} {v : ν} :
+    H.writer? k v = none ↔ ∀ t ∈ H, (H.txn t).lastWrite k ≠ some v := by
+  simp [writer?, List.find?_eq_none]
+
+omit [DecidableEq ν] in
+/-- In a differentiated history, each transaction that writes a key is the writer of a value. -/
+theorem exists_writer_of_writes {t : TxnId} {k : κ} [DecidableEq ν] {H : History κ ν}
+    (hd : H.Differentiated)
+    (hk : (H.txn t).Writes k) : ∃ v, H.writer? k v = some t := by
+  obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (Txn.lastWrite_isSome.mpr hk)
+  exact ⟨v, (writer?_eq_some_iff hd).mpr ⟨mem_of_toAbs_writes hk, hv⟩⟩
+
+/-- In a history in which each external read has a writer, the abstract reads of a transaction
+have the same number as its external reads. -/
+theorem length_reads (hr : H.ReadsResolved) (t : TxnId) :
+    (H.toAbs.reads t).length = (H.txn t).extReads.length := by
+  by_cases ht : t ∈ H
+  · rw [toAbs_reads, List.length_filterMap_eq_countP, List.countP_eq_length]
+    intro kv hkv
+    simpa [resolve] using hr t (mem_ids.mpr ht) kv hkv
+  · simp [toAbs_reads_of_notMem ht, txn_of_notMem ht]
 
 end History
 

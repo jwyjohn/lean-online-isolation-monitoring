@@ -24,9 +24,6 @@ The complete inputs:
 * `Incremental.crossedReadsInput`: two sessions write one key, and each session then reads the
   value of the other session.
 
-The file also contains `Decidable` instances for the relations `rel`, `inferred`, and
-`saturation` of a concrete history.
-
 ## Main statements
 
 Growth and locality:
@@ -57,28 +54,6 @@ The scope of the checkers. All these statements are for a correct implementation
 namespace IsolationMonitoring.Incremental
 
 open History
-
-/-! ### General lemmas -/
-
-section General
-
-variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν]
-
-/-- The relation `so ∪ wr` of a concrete history is decidable. -/
-instance (H : History κ ν) : DecidableRel H.toAbs.rel :=
-  fun u v => decidable_of_iff ((u, v) ∈ H.toAbs.edges H.ids)
-    (AbsHistory.mem_edges (toAbs_support H) u v)
-
-/-- The inferred edges of a concrete history are decidable. -/
-instance (H : History κ ν) (I : Level) : DecidableRel (H.toAbs.inferred I.premise) :=
-  fun u v => decidable_of_iff ((u, v) ∈ H.toAbs.inferredEdges H.ids I)
-    (iff_of_eq (congrFun (congrFun (AbsHistory.toRel_inferredEdges (toAbs_support H)) u) v))
-
-/-- The saturation relation of a concrete history is decidable. -/
-instance (H : History κ ν) (I : Level) : DecidableRel (H.toAbs.saturation I) :=
-  fun u v => inferInstanceAs (Decidable (H.toAbs.rel u v ∨ H.toAbs.inferred I.premise u v))
-
-end General
 
 /-! ### Growth needs a differentiated input -/
 
@@ -251,7 +226,7 @@ theorem checker_accepts_lateSession (hM : M.Correct) (hI : I ≤ .cc) :
       ¬ ofTrace lateSessionInput ⊨ I ∧
       (checker I M).verdictAfter lateSessionInput = true ∧
       (lastWriterChecker I M).verdictAfter lateSessionInput = true := by
-  have hrc : Level.rc ≤ I := by cases I <;> decide
+  have hrc : Level.rc ≤ I := Level.rc_le I
   have hv : ¬ ofTrace lateSessionInput ⊨ .rc := by decide +kernel
   refine ⟨by decide +kernel, by decide +kernel, fun hs => hv (hs.mono hrc), ?_, ?_⟩
   · rw [checker_verdictAfter_eq hM (ReachImpl.naive_correct TxnId)]

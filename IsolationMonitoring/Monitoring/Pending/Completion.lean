@@ -1,7 +1,7 @@
 module
 
 public import IsolationMonitoring.Monitoring.Pending.Embedding
-public import IsolationMonitoring.Monitoring.Pending.Trace
+public import IsolationMonitoring.Monitoring.Trace
 
 /-!
 # The completion of a history

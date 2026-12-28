@@ -31,6 +31,9 @@ to prove statements about small histories.
 * `Reference.search_decides`: the search checker decides each level.
 * `Reference.saturation_decides`: the saturation checker decides each level `I ≤ cc`.
 * The instance `Decidable (H ⊨ I)` for concrete histories.
+* `AbsHistory.toRel_saturationEdges` gives the saturated relation from the two edge lists.
+* The instances for the relation `so ∪ wr`, the inferred edges, and the saturated relation of a
+  concrete history.
 -/
 
 @[expose] public section
@@ -216,19 +219,36 @@ theorem AbsHistory.toRel_inferredEdges (hS : H.Support ids) :
       List.mem_zipIdx_iff_getElem?.mpr hr, t₂,
       ⟨hS.writes hw, hne, hw, (Level.premiseFin_iff hS).mpr hp⟩, rfl, rfl⟩
 
+/-- The two edge lists give the saturated relation on a supported abstract history. -/
+theorem AbsHistory.toRel_saturationEdges (hS : H.Support ids) (I : Level) :
+    (H.edges ids ++ H.inferredEdges ids I).toRel = H.saturation I := by
+  rw [FinRel.toRel_append, toRel_edges hS, toRel_inferredEdges hS]
+  rfl
+
 /-- Saturation with an acyclicity test is correct for the weak levels. -/
 theorem AbsHistory.saturationB_iff (hS : H.Support ids) (h : I ≤ .cc) :
     H.saturationB ids I = true ↔ H.Sat I := by
-  have e : (H.edges ids ++ H.inferredEdges ids I).toRel = H.saturation I := by
-    rw [FinRel.toRel_append, toRel_edges hS, toRel_inferredEdges hS]
-    rfl
-  exact (FinRel.acyclicB_iff _).trans (by rw [e, AbsHistory.sat_iff_acyclic h])
+  rw [saturationB, FinRel.acyclicB_iff, toRel_saturationEdges hS, AbsHistory.sat_iff_acyclic h]
 
 namespace History
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν]
 
 instance (H : History κ ν) : DecidableRel H.toAbs.so := inferInstanceAs (DecidableRel H.so)
+
+/-- The relation `so ∪ wr` of a concrete history is decidable. -/
+instance (H : History κ ν) : DecidableRel H.toAbs.rel :=
+  fun u v => decidable_of_iff ((u, v) ∈ H.toAbs.edges H.ids)
+    (AbsHistory.mem_edges (toAbs_support H) u v)
+
+/-- The inferred edges of a concrete history are decidable. -/
+instance (H : History κ ν) (I : Level) : DecidableRel (H.toAbs.inferred I.premise) :=
+  fun u v => decidable_of_iff ((u, v) ∈ H.toAbs.inferredEdges H.ids I)
+    (iff_of_eq (congrFun (congrFun (AbsHistory.toRel_inferredEdges (toAbs_support H)) u) v))
+
+/-- The saturated relation of a concrete history is decidable. -/
+instance (H : History κ ν) (I : Level) : DecidableRel (H.toAbs.saturation I) :=
+  fun u v => inferInstanceAs (Decidable (H.toAbs.rel u v ∨ H.toAbs.inferred I.premise u v))
 
 /-- `H ⊨ I` is decidable. The procedure is the search through all permutations. -/
 instance (H : History κ ν) (I : Level) : Decidable (H ⊨ I) :=

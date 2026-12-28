@@ -83,6 +83,7 @@ define the closed core.
 namespace IsolationMonitoring.Pending
 
 open History Targets
+open Level (rc_le le_ser)
 
 /-! ### Two values are not sufficient -/
 

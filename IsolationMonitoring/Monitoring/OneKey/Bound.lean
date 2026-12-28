@@ -1,10 +1,10 @@
 module
 
+public import IsolationMonitoring.Foundations.Counting
+public import IsolationMonitoring.Monitoring.Bits
 public import IsolationMonitoring.Monitoring.OneKey.Family
-public import IsolationMonitoring.Monitoring.OneKey.Trace
 public import IsolationMonitoring.Checker.Reference
 public import Mathlib.Data.Fintype.Perm
-public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.List.FinRange
 public import Mathlib.Order.Preorder.Finite
 
@@ -55,7 +55,9 @@ The number of bits:
 * `OneKey.usesBits_u_of_imp`: a bit bound for a set that contains the small inputs of
   `OneKey.OneSession` is a bit bound for the inputs `u π`.
 * `OneKey.usesBits_u`: each checker keeps its states on the inputs `u π` in `⌈log₂ (N !)⌉` bits.
-* `OneKey.half_mul_log_le_of_factorial_le`: `N ! ≤ 2 ^ b` gives `(N / 2) * log₂ (N / 2) ≤ b`.
+
+The general lemma `half_mul_log_le_of_factorial_le` (in `Foundations/Counting.lean`) changes the
+bound `N ! ≤ 2 ^ b` into `(N / 2) * log₂ (N / 2) ≤ b`.
 
 The claims of `Targets.lean`:
 
@@ -72,36 +74,6 @@ open History OnlineChecker
 open scoped Nat
 
 variable {N : ℕ} {π σ : Equiv.Perm (Fin N)}
-
-/-! ### General lemmas -/
-
-/-- The number of operations of `l₁ ++ l₂` is the number of operations of `l₁` plus the sizes of
-the transactions of `l₂`. -/
-theorem ops_append (l₁ l₂ : List (Arrival ℕ ℕ)) : (Params.ofTrace (l₁ ++ l₂)).ops =
-    (Params.ofTrace l₁).ops + (l₂.map fun a => a.txn.size).sum := by
-  change (ofTrace (l₁ ++ l₂)).numOps = (ofTrace l₁).numOps + _
-  rw [numOps_ofTrace, numOps_ofTrace, List.map_append, List.sum_append]
-
-/-- The number `2 ^ N` is at most `(N + 1)!`. -/
-theorem two_pow_le_factorial_succ (N : ℕ) : 2 ^ N ≤ (N + 1)! := by
-  simpa [Nat.add_comm] using @Nat.factorial_mul_pow_le_factorial 1 N
-
-/--
-The bound `N ! ≤ 2 ^ b` gives `(N / 2) * log₂ (N / 2) ≤ b`. The division and the logarithm give
-natural numbers.
--/
-theorem half_mul_log_le_of_factorial_le {b : ℕ} (h : N ! ≤ 2 ^ b) :
-    N / 2 * Nat.log 2 (N / 2) ≤ b := by
-  rcases Nat.eq_zero_or_pos (N / 2) with h₀ | h₀
-  · simp [h₀]
-  refine (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp (le_trans ?_ h)
-  calc 2 ^ (N / 2 * Nat.log 2 (N / 2))
-      = (2 ^ Nat.log 2 (N / 2)) ^ (N / 2) := by rw [Nat.mul_comm, Nat.pow_mul]
-    _ ≤ (N / 2 + 1) ^ (N / 2) := Nat.pow_le_pow_left
-        (Nat.le_succ_of_le (Nat.pow_log_le_self 2 (Nat.pos_iff_ne_zero.mp h₀))) _
-    _ ≤ (N / 2)! * (N / 2 + 1) ^ (N / 2) := Nat.le_mul_of_pos_left _ (Nat.factorial_pos _)
-    _ ≤ (N / 2 + N / 2)! := Nat.factorial_mul_pow_le_factorial
-    _ ≤ N ! := Nat.factorial_le (by omega)
 
 /-! ### The family -/
 
@@ -173,7 +145,7 @@ theorem Small.of_prefix {l₁ l₂ : List (Arrival ℕ ℕ)} (h : Small N l₂) 
   obtain ⟨hlen, hops, hval⟩ := h
   refine ⟨hp.length_le.trans hlen, ?_, fun a ha => hval a (hp.subset ha)⟩
   obtain ⟨r, rfl⟩ := hp
-  rw [ops_append] at hops
+  rw [Params.ops_append] at hops
   omega
 
 theorem val_le_of_mem_u {a : Arrival ℕ ℕ} (ha : a ∈ u π) : ∀ o ∈ a.txn.ops, o.val ≤ N := by
@@ -188,7 +160,7 @@ theorem small_u (π : Equiv.Perm (Fin N)) : Small N (u π) :=
 
 /-- For two values less than `N`, the input with the continuation for RC is small. -/
 theorem small_rcCont (π : Equiv.Perm (Fin N)) (v v' : Fin N) : Small N (u π ++ rcCont v v') := by
-  refine ⟨by simp [rcCont], by simp [ops_append, rcCont, Txn.size], fun a ha => ?_⟩
+  refine ⟨by simp [rcCont], by simp [Params.ops_append, rcCont, Txn.size], fun a ha => ?_⟩
   rcases List.mem_append.mp ha with ha | ha
   · exact val_le_of_mem_u ha
   · obtain rfl := List.mem_singleton.mp ha
@@ -198,7 +170,7 @@ theorem small_rcCont (π : Equiv.Perm (Fin N)) (v v' : Fin N) : Small N (u π ++
 levels from RA to SER is small. -/
 theorem small_raCont (π : Equiv.Perm (Fin N)) (v v' : Fin N) :
     Small N (u π ++ raCont v v' N) := by
-  refine ⟨by simp [raCont], by simp [ops_append, raCont, Txn.size], fun a ha => ?_⟩
+  refine ⟨by simp [raCont], by simp [Params.ops_append, raCont, Txn.size], fun a ha => ?_⟩
   rcases List.mem_append.mp ha with ha | ha
   · exact val_le_of_mem_u ha
   · simp only [raCont, List.mem_cons, List.not_mem_nil, or_false] at ha
@@ -211,7 +183,7 @@ theorem finite_oneKey_small (N : ℕ) : {l | OneKey l ∧ Small N l}.Finite := b
   rintro l ⟨hl, hlen, hops, hval⟩
   refine ⟨hlen, fun a ha => ⟨(hl.2 a ha).1, ?_, fun o ho => ⟨(hl.2 a ha).2 o ho, hval a ha o ho⟩⟩⟩
   obtain ⟨l₁, l₂, rfl⟩ := List.append_of_mem ha
-  rw [ops_append, List.map_cons, List.sum_cons] at hops
+  rw [Params.ops_append, List.map_cons, List.sum_cons] at hops
   change a.txn.size ≤ N + 3
   omega
 

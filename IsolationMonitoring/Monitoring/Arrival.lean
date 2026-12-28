@@ -1,11 +1,23 @@
 module
 
-public import IsolationMonitoring.Isolation.Finite
-public import IsolationMonitoring.Monitoring.Incremental.Growth
+public import IsolationMonitoring.Isolation.Saturation
 public import IsolationMonitoring.Monitoring.Trace
 
 /-!
-# Locality of the saturation relation
+# One more arrival: growth and locality of the saturation relation
+
+This file shows how the relation `so ∪ wr`, the inferred edges, and the saturation relation change
+when one more transaction arrives.
+
+## Growth
+
+If the history after the new arrivals is differentiated, the saturation relation only grows. Then
+an online checker can keep each edge that it added. If the history is not differentiated, a second
+writer of the same value can change the writer of an old read. The theorem
+`Incremental.growth_needs_differentiated` in `Monitoring/Incremental/Examples.lean` gives an
+example.
+
+## Locality
 
 Let a new transaction `t` arrive, and let the input satisfy `Admissible.prefixResolved`. Then each
 new edge of the saturation relation of a weak level is one of these edges:
@@ -29,11 +41,15 @@ edge leaves `t`.
 
 ## Main definitions
 
+* `Incremental.inferredBy I H t₃`: the inferred edges that the reader `t₃` gives.
 * `Incremental.newId l a`: the identifier of the transaction of the arrival `a` after the
   arrivals `l`.
 
 ## Main statements
 
+* `Incremental.saturation_ofTrace_mono`: **growth.** Let `l₁` be a prefix of `l₂`, and let the
+  history of `l₂` be differentiated. Then each saturation edge of `ofTrace l₁` is a saturation
+  edge of `ofTrace l₂`.
 * `Incremental.push_reads_of_mem`, `Incremental.push_rel_of_ne`,
   `Incremental.push_transGen_of_ne`: a new transaction does not change the reads and the
   predecessors of an old transaction.
@@ -48,8 +64,13 @@ edge leaves `t`.
 * `Incremental.not_saturation_new_of_not_wr_self`, `Incremental.not_saturation_new_of_sat`: no
   edge leaves `t` if `t` does not read from itself, or if the new history satisfies the level.
 
+* `Incremental.not_rel_nextId`, `Incremental.not_transGen_nextId` exclude outgoing edges of
+  `so ∪ wr` and paths of the saturated relation at weak levels on writer-first inputs.
+
 The names with `_of_writerFirst` give the same statements for writer-first inputs. The file
-`Monitoring/Incremental/Examples.lean` contains examples that need the conditions.
+`Monitoring/Incremental/Examples.lean` contains examples that need the conditions. The file
+`Monitoring/GoodArrival.lean` gives the new edges in an explicit form for a checker that does
+not keep the full history.
 -/
 
 @[expose] public section
@@ -58,41 +79,63 @@ namespace IsolationMonitoring.Incremental
 
 open History Relation
 
+/-! ### The inferred edges of one reader -/
+
+section Reader
+
+variable {τ κ : Type*} {H H₁ H₂ : AbsHistory τ κ} {I : Level} {t₁ t₂ t₃ : τ}
+
+/--
+The inferred edges `(t₂, t₁)` that the reader `t₃` gives. Such an edge has three conditions:
+
+* `t₃` reads a key from `t₁`;
+* the transaction `t₂ ≠ t₁` writes the key;
+* the premise of the level holds for `t₂` and this read.
+-/
+def inferredBy (I : Level) (H : AbsHistory τ κ) (t₃ t₂ t₁ : τ) : Prop :=
+  ∃ j k, (H.reads t₃)[j]? = some (k, t₁) ∧ t₂ ≠ t₁ ∧ H.Writes t₂ k ∧
+    I.premise H (fun _ _ => False) t₂ t₃ j
+
+/-- An inferred edge is an edge that some reader gives. -/
+theorem inferred_iff : H.inferred I.premise t₂ t₁ ↔ ∃ t₃, inferredBy I H t₃ t₂ t₁ := Iff.rfl
+
+/-- An edge that a reader gives is an edge of the saturation relation. -/
+theorem inferredBy.saturation (h : inferredBy I H t₃ t₂ t₁) : H.saturation I t₂ t₁ :=
+  Or.inr ⟨t₃, h⟩
+
+/-- The target of an edge that a reader gives is a writer that the reader reads. -/
+theorem inferredBy.wr (h : inferredBy I H t₃ t₂ t₁) : H.wr t₁ t₃ := by
+  obtain ⟨j, k, hr, -⟩ := h
+  exact AbsHistory.wr_of_getElem? hr
+
+/-- The edges that a reader gives are monotone in the history. -/
+theorem inferredBy.mono (h : H₁ ≤ H₂) (hi : inferredBy I H₁ t₃ t₂ t₁) :
+    inferredBy I H₂ t₃ t₂ t₁ := by
+  obtain ⟨j, k, hr, hne, hw, hp⟩ := hi
+  obtain ⟨f, hf⟩ := List.sublist_iff_exists_orderEmbedding_getElem?_eq.mp (h.2.2 t₃)
+  exact ⟨f j, k, by rw [← hf j]; exact hr, hne, hw.mono h,
+    Level.premise_mono_history h f hf hp⟩
+
+end Reader
+
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {I : Level}
 
-/-! ### General lemmas -/
+/-! ### Growth for the arrivals of an input -/
 
-section General
+/--
+**Growth.** Let `l₁` be a prefix of `l₂`, and let the history of `l₂` be differentiated. Then
+each saturation edge of `ofTrace l₁` is a saturation edge of `ofTrace l₂`.
+-/
+theorem saturation_ofTrace_mono {l₁ l₂ : List (Arrival κ ν)} {I : Level} (hpre : l₁ <+: l₂)
+    (hd : (ofTrace l₂).Differentiated) :
+    (ofTrace l₁).toAbs.saturation I ≤ (ofTrace l₂).toAbs.saturation I :=
+  AbsHistory.saturation_mono (toAbs_mono (ofTrace_le_of_prefix hpre) hd)
 
-variable {H : History κ ν} {s : ℕ} {T : Txn κ ν} {a b t₁ t₂ : TxnId}
+/-! ### Locality for one new transaction of a history -/
 
-omit [DecidableEq κ] [DecidableEq ν] in
-/-- An old transaction is not the new transaction. -/
-theorem ne_nextId_of_mem (h : a ∈ H) : a ≠ H.nextId s :=
-  fun e => nextId_notMem H s (e ▸ h)
+section Push
 
-omit [DecidableEq κ] [DecidableEq ν] in
-/-- A session edge to an old transaction is an old edge. -/
-theorem push_so_of_ne (hb : b ≠ H.nextId s) (h : (H.push s T).so a b) : H.so a b :=
-  ⟨h.1, h.2.1, (mem_push.mp h.2.2).resolve_right hb⟩
-
-omit [DecidableEq κ] [DecidableEq ν] in
-/-- No session edge leaves the new transaction. -/
-theorem not_push_so_nextId : ¬ (H.push s T).so (H.nextId s) b := by
-  intro h
-  rcases mem_push.mp h.2.2 with hb | rfl
-  · exact nextId_notMem H s (so.mem_left (H := H) ⟨h.1, h.2.1, hb⟩)
-  · exact so_irrefl _ h
-
-/-- In a history in which each external read has a writer, the abstract reads of a transaction
-have the same number as its external reads. -/
-theorem length_reads (hr : H.ReadsResolved) (t : TxnId) :
-    (H.toAbs.reads t).length = (H.txn t).extReads.length := by
-  by_cases ht : t ∈ H
-  · rw [toAbs_reads, List.length_filterMap_eq_countP, List.countP_eq_length]
-    intro kv hkv
-    simpa [resolve] using hr t (mem_ids.mpr ht) kv hkv
-  · simp [toAbs_reads_of_notMem ht, txn_of_notMem ht]
+variable {H : History κ ν} {s : ℕ} {T : Txn κ ν} {a b t₁ t₂ t₃ : TxnId}
 
 /-- The new transaction does not change the reads of an old transaction. -/
 theorem push_reads_of_mem (hd : (H.push s T).Differentiated) (hr : H.ReadsResolved)
@@ -112,17 +155,7 @@ theorem push_wr_of_ne (hd : (H.push s T).Differentiated) (hr : H.ReadsResolved)
 /-- An edge of `so ∪ wr` to an old transaction is an old edge. -/
 theorem push_rel_of_ne (hd : (H.push s T).Differentiated) (hr : H.ReadsResolved)
     (hb : b ≠ H.nextId s) (h : (H.push s T).toAbs.rel a b) : H.toAbs.rel a b :=
-  h.imp (push_so_of_ne hb) (push_wr_of_ne hd hr hb)
-
-/-- The two ends of an edge of `so ∪ wr` are in the history. -/
-theorem mem_of_rel (h : H.toAbs.rel a b) : a ∈ H ∧ b ∈ H :=
-  ⟨mem_ids.mp ((toAbs_support H).rel_left h), mem_ids.mp ((toAbs_support H).rel_right h)⟩
-
-/-- The two ends of a path of `so ∪ wr` are in the history. -/
-theorem mem_of_transGen_rel (h : TransGen H.toAbs.rel a b) : a ∈ H ∧ b ∈ H := by
-  obtain ⟨_, hac, -⟩ := TransGen.head'_iff.mp h
-  obtain ⟨_, -, hcb⟩ := TransGen.tail'_iff.mp h
-  exact ⟨(mem_of_rel hac).1, (mem_of_rel hcb).2⟩
+  h.imp (so_of_so_push hb) (push_wr_of_ne hd hr hb)
 
 /-- A path of `so ∪ wr` to an old transaction is an old path. -/
 theorem push_transGen_of_ne (hd : (H.push s T).Differentiated) (hr : H.ReadsResolved)
@@ -134,35 +167,13 @@ theorem push_transGen_of_ne (hd : (H.push s T).Differentiated) (hr : H.ReadsReso
     have hcb' := push_rel_of_ne hd hr hb hcb
     exact (ih (ne_nextId_of_mem (mem_of_rel hcb').1)).tail hcb'
 
-/-- The two ends of a saturation edge are in the history. -/
-theorem mem_of_saturation (h : H.toAbs.saturation I a b) : a ∈ H ∧ b ∈ H := by
-  rcases h with h | ⟨t₃, j, k, hj, -, hw, -⟩
-  · exact mem_of_rel h
-  · exact ⟨mem_of_toAbs_writes hw, writer_mem_of_mem_reads (List.mem_of_getElem? hj)⟩
-
-omit [DecidableEq κ] in
-/-- The source of a premise of a weak level is a predecessor of the reader by `so ∪ wr`. -/
-theorem transGen_of_premise (hI : I ≤ .cc) {τ : Type*} {G : AbsHistory τ κ}
-    {co : τ → τ → Prop} {u₂ u₃ : τ} {j : ℕ} (hp : I.premise G co u₂ u₃ j) :
-    TransGen G.rel u₂ u₃ :=
-  Level.premise_mono (co := TransGen G.rel) (j := j) (J := .cc)
-    (fun _ _ h => TransGen.single h) hI (Level.premise_static hI G co _ u₂ u₃ j hp)
-
-end General
-
-/-! ### Locality for one new transaction of a history -/
-
-section Push
-
-variable {H : History κ ν} {s : ℕ} {T : Txn κ ν} {a b t₁ t₂ t₃ : TxnId}
-
 /-- If an edge of `so ∪ wr` leaves the new transaction, the new transaction reads from itself. -/
 theorem wr_self_of_push_rel_nextId (hd : (H.push s T).Differentiated) (hr : H.ReadsResolved)
     (h : (H.push s T).toAbs.rel (H.nextId s) b) :
     (H.push s T).toAbs.wr (H.nextId s) (H.nextId s) := by
   by_cases hb : b = H.nextId s
   · subst hb
-    exact h.resolve_left not_push_so_nextId
+    exact h.resolve_left not_so_push_nextId
   · exact absurd (mem_of_rel (push_rel_of_ne hd hr hb h)).1 (nextId_notMem H s)
 
 /-- An old reader gives only old inferred edges. -/
@@ -174,7 +185,7 @@ theorem push_inferredBy_of_ne (hI : I ≤ .cc) (hd : (H.push s T).Differentiated
     (mem_push.mp (mem_of_mem_reads (List.mem_of_getElem? hj))).resolve_right h₃
   have hreads := push_reads_of_mem hd hr hmem₃
   have hmem₂ : t₂ ∈ H :=
-    (mem_of_transGen_rel (push_transGen_of_ne hd hr h₃ (transGen_of_premise hI hp))).1
+    (mem_of_transGen_rel (push_transGen_of_ne hd hr h₃ (Level.transGen_of_premise hI hp))).1
   refine ⟨j, k, hreads ▸ hj, hne, ?_, ?_⟩
   · rw [toAbs_writes_iff, txn_push_of_mem s T hmem₂] at hw
     exact hw
@@ -208,7 +219,7 @@ theorem saturation_push_iff (hI : I ≤ .cc) (hd : (H.push s T).Differentiated)
         exact Or.inr (Or.inr (Or.inr h))
       · exact Or.inl (Or.inr ⟨t₃, push_inferredBy_of_ne hI hd hr h₃ h⟩)
   · rintro (h | ⟨rfl, h⟩ | ⟨rfl, h⟩ | h)
-    · exact saturation_mono (toAbs_mono (le_push H s T) hd) _ _ h
+    · exact AbsHistory.saturation_mono (toAbs_mono (le_push H s T) hd) _ _ h
     · exact Or.inl (Or.inl h)
     · exact Or.inl (Or.inr h)
     · exact h.saturation
@@ -219,9 +230,9 @@ theorem wr_self_of_saturation_nextId (hI : I ≤ .cc) (hd : (H.push s T).Differe
     (H.push s T).toAbs.wr (H.nextId s) (H.nextId s) := by
   rcases (saturation_push_iff hI hd hr).mp h with h | ⟨-, h⟩ | ⟨-, h⟩ | ⟨j, k, -, -, -, hp⟩
   · exact absurd (mem_of_saturation h).1 (nextId_notMem H s)
-  · exact absurd h not_push_so_nextId
+  · exact absurd h not_so_push_nextId
   · exact h
-  · obtain ⟨c, hc, -⟩ := TransGen.head'_iff.mp (transGen_of_premise hI hp)
+  · obtain ⟨c, hc, -⟩ := TransGen.head'_iff.mp (Level.transGen_of_premise hI hp)
     exact wr_self_of_push_rel_nextId hd hr hc
 
 /-- If the new transaction reads from itself, one of its external reads has the value of its own
@@ -333,7 +344,7 @@ theorem inferred_concat_iff (hI : I ≤ .cc) (hw : Admissible.prefixResolved (l 
     · exact Or.inr (h₃ ▸ h)
     · exact Or.inl ⟨t₃, push_inferredBy_of_ne hI hd hr h₃ h⟩
   · rintro (h | h)
-    · exact inferred_mono (toAbs_mono (le_add _ _) hd) _ _ h
+    · exact AbsHistory.inferred_mono (toAbs_mono (le_add _ _) hd) _ _ h
     · exact ⟨_, h⟩
 
 /-- The inferred edges after one arrival (`inferred_concat_iff`) for writer-first inputs. -/
@@ -382,5 +393,18 @@ theorem not_saturation_new_of_sat (hI : I ≤ .cc) (hw : Admissible.prefixResolv
     (hs : ofTrace (l ++ [a]) ⊨ I) :
     ¬ (ofTrace (l ++ [a])).toAbs.saturation I (newId l a) v :=
   not_saturation_new hI (hw.writerFirst_of_sat hs)
+
+/-- In a writer-first input, no edge of `so ∪ wr` starts at the last transaction. -/
+theorem not_rel_nextId (h : Admissible.writerFirst (l ++ [a])) (u : TxnId) :
+    ¬ (ofTrace (l ++ [a])).toAbs.rel ((ofTrace l).nextId a.sid) u :=
+  fun he => not_saturation_new (le_refl Level.cc) h (Or.inl he)
+
+/-- In a writer-first input, the last transaction reaches no transaction in the saturated relation
+of a weak level. -/
+theorem not_transGen_nextId (hI : I ≤ .cc) (h : Admissible.writerFirst (l ++ [a])) (u : TxnId) :
+    ¬ TransGen ((ofTrace (l ++ [a])).toAbs.saturation I) ((ofTrace l).nextId a.sid) u := by
+  intro hu
+  obtain ⟨_, hw, -⟩ := TransGen.head'_iff.mp hu
+  exact not_saturation_new hI h hw
 
 end IsolationMonitoring.Incremental

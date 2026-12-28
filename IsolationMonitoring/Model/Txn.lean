@@ -134,6 +134,68 @@ theorem writes_of_lastWrite {t : Txn κ ν} {k : κ} {v : ν} (h : t.lastWrite k
     t.Writes k :=
   lastWrite_isSome.mp (by simp [h])
 
+/-- An external read of a transaction is an operation of the transaction. -/
+theorem mem_ops_of_mem_extReads {T : Txn κ ν} {k : κ} {v : ν} (h : (k, v) ∈ T.extReads) :
+    Op.read k v ∈ T.ops := by
+  have key : ∀ (ops : List (Op κ ν)) (w : κ → Option ν),
+      (k, v) ∈ Txn.extReadsAux w ops → Op.read k v ∈ ops := by
+    intro ops
+    induction ops with
+    | nil => intro w h; exact absurd h List.not_mem_nil
+    | cons o os ih =>
+      intro w h
+      cases o with
+      | read k' v' =>
+        rw [Txn.extReadsAux] at h
+        split at h
+        · exact List.mem_cons_of_mem _ (ih w h)
+        · rcases List.mem_cons.mp h with h | h
+          · cases h
+            exact List.mem_cons_self
+          · exact List.mem_cons_of_mem _ (ih w h)
+      | write k' v' => exact List.mem_cons_of_mem _ (ih _ h)
+  exact key T.ops _ h
+
+/-- The last write of a key is an operation of the transaction. -/
+theorem mem_ops_of_lastWrite {T : Txn κ ν} {k : κ} {v : ν} (h : T.lastWrite k = some v) :
+    Op.write k v ∈ T.ops := by
+  have key : ∀ (ops : List (Op κ ν)) (w : κ → Option ν),
+      Txn.bufAux w ops k = some v → w k = some v ∨ Op.write k v ∈ ops := by
+    intro ops
+    induction ops with
+    | nil => intro w h; exact Or.inl h
+    | cons o os ih =>
+      intro w h
+      cases o with
+      | read k' v' => exact (ih w h).imp_right (List.mem_cons_of_mem _)
+      | write k' v' =>
+        rcases ih _ h with h | h
+        · rw [Function.update_apply] at h
+          split at h
+          · rename_i heq
+            cases h
+            subst heq
+            exact Or.inr List.mem_cons_self
+          · exact Or.inl h
+        · exact Or.inr (List.mem_cons_of_mem _ h)
+  exact (key T.ops _ h).resolve_left (by simp)
+
+/-- A transaction has at most as many external reads as operations. -/
+theorem length_extReads_le_size (T : Txn κ ν) : T.extReads.length ≤ T.size := by
+  have h (w : κ → Option ν) (ops : List (Op κ ν)) :
+      (Txn.extReadsAux w ops).length ≤ ops.length := by
+    induction ops generalizing w with
+    | nil => exact Nat.le_refl _
+    | cons o ops ih =>
+      cases o with
+      | read k v =>
+        unfold Txn.extReadsAux
+        split
+        · exact Nat.le_trans (ih w) (Nat.le_succ _)
+        · exact Nat.succ_le_succ (ih w)
+      | write k v => exact Nat.le_trans (ih _) (Nat.le_succ _)
+  exact h _ _
+
 end Txn
 
 end IsolationMonitoring

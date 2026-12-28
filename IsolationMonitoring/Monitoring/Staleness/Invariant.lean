@@ -1,6 +1,6 @@
 module
 
-public import IsolationMonitoring.Monitoring.Staleness.Arrival
+public import IsolationMonitoring.Monitoring.GoodArrival
 public import IsolationMonitoring.Monitoring.Staleness.Checker
 
 /-!

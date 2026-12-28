@@ -1,6 +1,7 @@
 module
 
-public import IsolationMonitoring.Monitoring.Incremental.Locality
+public import IsolationMonitoring.Isolation.Saturation
+public import IsolationMonitoring.Monitoring.Trace
 public import Mathlib.Data.Set.Card
 
 /-!
@@ -12,13 +13,17 @@ the two.
 
 ## Main definitions
 
-* `Incremental.arrivalIds l`: the identifiers of the transactions in arrival order.
+* `Incremental.arrivalIds l`: the identifiers of the transactions in arrival order. This is
+  `History.idsFrom` for the empty history.
 * `Incremental.arrivalPos l t`: the arrival position of the transaction `t`. The first arrival has
   the position 0.
 * `Incremental.arrivalId l i`: the identifier of the transaction with the arrival position `i`.
 
 ## Main statements
 
+* `Incremental.arrivalIds_concat`: the arrival order after one more arrival.
+* `Incremental.arrivalIds_perm`: `arrivalIds l` contains each transaction of the history one time.
+* `Incremental.ltOf_arrivalIds_of_so`: the arrival order contains the session order.
 * `Incremental.so_arrivalId_iff`, `Incremental.wr_arrivalId_iff`,
   `Incremental.writes_arrivalId_iff`: the session order, the write-read relation, and the writes, as
   conditions on the arrivals of the list. The statement about the write-read relation is for a
@@ -56,23 +61,11 @@ def arrivalPos (l : List (Arrival κ ν)) (t : TxnId) : ℕ := (arrivalIds l).id
 `l`, the value is the default `⟨0, 0⟩`, and it has no meaning. -/
 def arrivalId (l : List (Arrival κ ν)) (i : ℕ) : TxnId := (arrivalIds l).getD i ⟨0, 0⟩
 
-/-! ### General lemmas -/
+/-! ### Identifiers, positions, and the session order -/
 
-section General
+section Order
 
 variable {l : List (Arrival κ ν)} {a b : Arrival κ ν} {t u v : TxnId} {i j : ℕ}
-
-theorem idsFrom_append (H : History κ ν) (l₁ l₂ : List (Arrival κ ν)) :
-    H.idsFrom (l₁ ++ l₂) = H.idsFrom l₁ ++ (l₁.foldl add H).idsFrom l₂ := by
-  induction l₁ generalizing H with
-  | nil => rfl
-  | cons a l₁ ih => simp only [List.cons_append, idsFrom, ih, List.foldl_cons]
-
-theorem map_sid_idsFrom (H : History κ ν) (l : List (Arrival κ ν)) :
-    (H.idsFrom l).map TxnId.sid = l.map Arrival.sid := by
-  induction l generalizing H with
-  | nil => rfl
-  | cons a l ih => simp only [idsFrom, List.map_cons, ih, nextId]
 
 theorem arrivalIds_concat (l : List (Arrival κ ν)) (a : Arrival κ ν) :
     arrivalIds (l ++ [a]) = arrivalIds l ++ [(ofTrace l).nextId a.sid] :=
@@ -83,6 +76,19 @@ theorem mem_arrivalIds : t ∈ arrivalIds l ↔ t ∈ ofTrace l := by
   simp [arrivalIds]
 
 theorem nodup_arrivalIds (l : List (Arrival κ ν)) : (arrivalIds l).Nodup := nodup_idsFrom ∅ l
+
+/-- The arrival order contains each transaction of the history one time. -/
+theorem arrivalIds_perm (l : List (Arrival κ ν)) : (arrivalIds l).Perm (ofTrace l).ids :=
+  (List.perm_ext_iff_of_nodup (nodup_arrivalIds l) (nodup_ids _)).mpr fun _ =>
+    mem_arrivalIds.trans mem_ids.symm
+
+/-- The transactions of the arrival order are the transactions of the input. -/
+theorem map_txn_arrivalIds (l : List (Arrival κ ν)) :
+    (arrivalIds l).map (ofTrace l).txn = l.map Arrival.txn := map_txn_idsFrom ∅ l
+
+/-- The arrival order contains the session order. -/
+theorem ltOf_arrivalIds_of_so (h : (ofTrace l).so u v) : ltOf (arrivalIds l) u v :=
+  (so_idsFrom ∅ l h (mem_arrivalIds.mpr h.mem_right)).resolve_left (notMem_empty u)
 
 theorem length_arrivalIds (l : List (Arrival κ ν)) : (arrivalIds l).length = l.length := by
   simpa [arrivalIds] using congrArg List.length (map_sid_idsFrom ∅ l)
@@ -126,8 +132,7 @@ theorem exists_arrivalId (h : t ∈ ofTrace l) : ∃ i < l.length, t = arrivalId
 
 theorem txn_arrivalId (h : l[i]? = some a) : (ofTrace l).txn (arrivalId l i) = a.txn := by
   have hi := (List.getElem?_eq_some_iff.mp h).1
-  have hmap : (arrivalIds l).map (ofTrace l).txn = l.map Arrival.txn := map_txn_idsFrom ∅ l
-  have h₁ := congrArg (·[i]?) hmap
+  have h₁ := congrArg (·[i]?) (map_txn_arrivalIds l)
   simpa [getElem?_arrivalIds hi, h] using h₁
 
 theorem sid_arrivalId (h : l[i]? = some a) : (arrivalId l i).sid = a.sid := by
@@ -137,10 +142,8 @@ theorem sid_arrivalId (h : l[i]? = some a) : (arrivalId l i).sid = a.sid := by
   simpa [getElem?_arrivalIds hi, h] using h₁
 
 /-- A session edge goes from an earlier arrival to a later arrival. -/
-theorem so_forward (h : (ofTrace l).so u v) : arrivalPos l u < arrivalPos l v := by
-  rcases so_idsFrom ∅ l h (mem_arrivalIds.mpr h.mem_right) with h | h
-  · exact absurd h (notMem_empty u)
-  · exact h.2.2
+theorem so_forward (h : (ofTrace l).so u v) : arrivalPos l u < arrivalPos l v :=
+  (ltOf_arrivalIds_of_so h).2.2
 
 /-- The session order as a condition on the arrivals `a` and `b` with the indices `i` and `j`. -/
 theorem so_arrivalId_iff (ha : l[i]? = some a) (hb : l[j]? = some b) :
@@ -161,10 +164,6 @@ theorem so_arrivalId_iff (ha : l[i]? = some a) (hb : l[j]? = some b) :
     · have h₁ := so_forward (l := l) ⟨hs.symm, h, arrivalId_mem hi⟩
       rw [arrivalPos_arrivalId hi, arrivalPos_arrivalId hj] at h₁
       omega
-
-/-- A session has a transaction if and only if an arrival has its index. -/
-theorem session_ofTrace_ne_nil_iff {s : ℕ} : (ofTrace l).session s ≠ [] ↔ ∃ a ∈ l, a.sid = s := by
-  simp [session_ofTrace, List.filter_eq_nil_iff]
 
 /-- Let the two ends of each pair of the relation `ρ` be transactions of the history. Then the
 number of pairs of `ρ` is the number of pairs of arrival positions whose transactions are
@@ -194,7 +193,7 @@ theorem ncard_pairs_eq {ρ : TxnId → TxnId → Prop}
   obtain ⟨h₁, h₂⟩ := Prod.mk.inj he
   exact Prod.ext ((arrivalId_inj hi hi').mp h₁) ((arrivalId_inj hj hj').mp h₂)
 
-end General
+end Order
 
 /-! ### Reads and writes of the arrivals -/
 

@@ -309,8 +309,8 @@ theorem storeChecker_usesBits_writes (V : ℕ) :
   exact henc _ _ ⟨x, rfl⟩ ⟨y, rfl⟩ h
 
 /--
-The bound of `value_bound_writes` for a code on the larger set `SmallInput V 2`. This set also
-contains the empty input and inputs with reads.
+The bound of `value_bound_writes` for a code on the larger set `SmallInput V 2`.
+This set contains the empty input. It contains inputs with reads if and only if `0 < V`.
 
 The store checker keeps its states on this set in `⌈log₂ (V + 1)⌉ + 1` bits
 (`storeChecker_usesBits`).

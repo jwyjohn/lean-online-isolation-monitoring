@@ -1,6 +1,7 @@
 module
 
 public import IsolationMonitoring.Checker.Reference
+public import IsolationMonitoring.Monitoring.NotFinal
 public import IsolationMonitoring.Monitoring.Pending.Completion
 public import IsolationMonitoring.Monitoring.Pending.Verdict
 
@@ -184,13 +185,8 @@ theorem exists_staleArrivals (hd : (ofTrace l).Differentiated) (hc : (ofTrace l)
       (ofTrace (l ++ staleArrivals a b)).IntConsistent ∧
         (∀ I : Level, ¬ ofTrace (l ++ staleArrivals a b) ⊨ I) ∧
           (Admissible.writerFirst l → Admissible.writerFirst (l ++ staleArrivals a b)) := by
-  -- Two values that no arrival writes to key 0.
-  obtain ⟨a, ha⟩ := Infinite.exists_notMem_finset
-    (l.filterMap fun x => x.txn.lastWrite 0).toFinset
-  obtain ⟨b, hb⟩ := Infinite.exists_notMem_finset
-    (insert a (l.filterMap fun x => x.txn.lastWrite 0).toFinset)
-  simp only [Finset.mem_insert, List.mem_toFinset, List.mem_filterMap, not_or, not_exists,
-    not_and] at ha hb
+  obtain ⟨a, b, hab, ha, hb⟩ := NotFinal.exists_unwritten (ofTrace l) 0
+  rw [NotFinal.unwritten_ofTrace_iff] at ha hb
   have hr : ∀ k, (⟨[.read 0 b, .read 0 a]⟩ : Txn ℕ ℕ).lastWrite k = none := fun _ => rfl
   have hdm : (ofTrace (l ++ staleArrivals a b)).Differentiated := by
     rw [differentiated_ofTrace_iff] at hd ⊢
@@ -199,7 +195,7 @@ theorem exists_staleArrivals (hd : (ofTrace l).Differentiated) (hc : (ofTrace l)
         forall_eq_or_imp, forall_eq, hr, ne_eq, lastWrite_writerOf, Prod.mk.injEq]
       refine ⟨⟨?_, by simp⟩, by simp, by simp⟩
       intro k v hav hbv
-      exact hb.1 (hbv.2.trans hav.2.symm)
+      exact hab (hav.2.trans hbv.2.symm)
     · simp only [staleArrivals, List.mem_cons, List.not_mem_nil, or_false] at hy
       rcases hy with rfl | rfl | rfl
       · rw [Ne, lastWrite_writerOf, Prod.mk.injEq]
@@ -207,7 +203,7 @@ theorem exists_staleArrivals (hd : (ofTrace l).Differentiated) (hc : (ofTrace l)
         exact ha x hx hxv
       · rw [Ne, lastWrite_writerOf, Prod.mk.injEq]
         rintro ⟨rfl, rfl⟩
-        exact hb.2 x hx hxv
+        exact hb x hx hxv
       · simp [hr]
   refine ⟨a, b, hdm, ?_, fun I => ?_, fun h => ?_⟩
   · rw [intConsistent_ofTrace_iff, List.forall_mem_append]
@@ -234,14 +230,9 @@ extension that violates all six levels.
 -/
 theorem exists_violating_extension (h : Extendable Clean l) :
     ∃ w, Clean (l ++ w) ∧ ∀ I : Level, ¬ ofTrace (l ++ w) ⊨ I := by
-  obtain ⟨hd, hc⟩ := extendable_clean_iff.mp h
-  obtain ⟨a, b, hdm, hcm, hv, -⟩ := exists_staleArrivals hd hc
-  have hclean := clean_complete hdm hcm
-  refine ⟨staleArrivals a b ++ fillers (ofTrace (l ++ staleArrivals a b)), ?_, fun I => ?_⟩
-  · rw [← List.append_assoc]
-    exact hclean
-  · rw [← List.append_assoc]
-    exact not_sat_append (hv I) hclean.1.differentiated
+  obtain ⟨w, hw⟩ := h
+  obtain ⟨v, -, hc, hv⟩ := NotFinal.exists_violating_extension hw
+  exact ⟨w ++ v, by rw [← List.append_assoc]; exact ⟨hc, hv⟩⟩
 
 /--
 **A final verdict `satisfied` does not exist for the `prefixResolved` inputs.** Each input that
@@ -250,8 +241,8 @@ levels. The input is possibly not writer-first.
 -/
 theorem exists_violating_extension_prefixResolved (h : Admissible.prefixResolved l) :
     ∃ w, Admissible.prefixResolved (l ++ w) ∧ ∀ I : Level, ¬ ofTrace (l ++ w) ⊨ I := by
-  obtain ⟨a, b, hd, -, hv, -⟩ := exists_staleArrivals h.differentiated h.intConsistent
-  exact ⟨_, prefixResolved_append_staleArrivals h hd, hv⟩
+  obtain ⟨w, -, hw, hv⟩ := NotFinal.exists_violating_extension_prefixResolved h
+  exact ⟨w, hw, hv⟩
 
 /--
 **A final verdict `satisfied` does not exist for writer-first inputs.** Each writer-first input has
@@ -259,8 +250,8 @@ a writer-first extension that violates all six levels.
 -/
 theorem exists_violating_extension_writerFirst (h : Admissible.writerFirst l) :
     ∃ w, Admissible.writerFirst (l ++ w) ∧ ∀ I : Level, ¬ ofTrace (l ++ w) ⊨ I := by
-  obtain ⟨a, b, -, -, hv, hw⟩ := exists_staleArrivals h.differentiated h.intConsistent
-  exact ⟨_, hw h, hv⟩
+  obtain ⟨w, -, hw, hv⟩ := NotFinal.exists_violating_extension_writerFirst h
+  exact ⟨w, hw, hv⟩
 
 /--
 Let a checker be correct for the final inputs `A` and the inputs `B`. Let `A` and `B` contain each

@@ -1,7 +1,6 @@
 module
 
-public import IsolationMonitoring.Isolation.Hierarchy
-public import IsolationMonitoring.Checker.Online
+public import IsolationMonitoring.Monitoring.Prefix
 
 /-!
 # Verdicts with three values
@@ -12,13 +11,10 @@ arrive before its writer. This file gives a meaning to a verdict on such an inpu
 
 The meaning uses the extensions of the input. Let `A` be the set of final inputs, for example
 `Targets.Clean`. The checker sees the input `l`. Later it possibly sees `l ++ w` with
-`A (l ++ w)`.
+`A (l ++ w)`. The module `Monitoring/Prefix.lean` defines `Extendable`, `Doomed` and `Open`.
 
 ## Main definitions
 
-* `Extendable A l`: some extension of `l` is in `A`.
-* `Doomed I A l`: no extension of `l` in `A` satisfies `I`.
-* `Open I A l`: some extension of `l` in `A` satisfies `I`, and some extension violates `I`.
 * `Verdict`: the three values `violated`, `satisfied`, and `pending`.
 * `Checker κ ν`: an online checker with three verdict values.
 * `Checker.Monitors C I A B`: the specification of a correct checker. The checker makes a
@@ -55,8 +51,6 @@ The meaning uses the extensions of the input. Let `A` be the set of final inputs
 
 ## Main statements
 
-* `doomed_of_not_sat`: let each input in `A` have a differentiated history. If the history of `l`
-  violates `I`, then `l` is doomed. The history of `l` can have unresolved reads.
 * `Checker.Monitors.toOnline_monitors`: let `B` contain `A`, and let no input in `A` have an
   unresolved read. Then a correct checker with three values gives a correct online checker with two
   values for the inputs in `A`.
@@ -79,10 +73,6 @@ namespace IsolationMonitoring.Pending
 open History
 
 variable {κ ν : Type}
-
-/-- Some extension of the input `l` is in `A`. -/
-def Extendable (A : List (Arrival κ ν) → Prop) (l : List (Arrival κ ν)) : Prop :=
-  ∃ w, A (l ++ w)
 
 /--
 The verdict values. The description of each value is the promise of a correct checker for an input
@@ -156,80 +146,6 @@ end Checker
 
 variable [DecidableEq κ] [DecidableEq ν] {I J : Level} {A A' B B' : List (Arrival κ ν) → Prop}
   {l w : List (Arrival κ ν)}
-
-/-- The input `l` is doomed: no extension of `l` in `A` satisfies `I`. -/
-def Doomed (I : Level) (A : List (Arrival κ ν) → Prop) (l : List (Arrival κ ν)) : Prop :=
-  ∀ w, A (l ++ w) → ¬ ofTrace (l ++ w) ⊨ I
-
-/--
-The input `l` is open: some extension of `l` in `A` satisfies `I`, and some extension of `l` in
-`A` violates `I`.
-
-This property is not the same as the verdict `pending`. Let `B` be the inputs for which a checker
-makes a promise. An open input in `B` can have no unresolved read. Then a correct checker does not
-give `pending` for it. In the other direction, a correct checker that is not exact can give
-`pending` for an input that is doomed, and thus not open.
--/
-def Open (I : Level) (A : List (Arrival κ ν) → Prop) (l : List (Arrival κ ν)) : Prop :=
-  (∃ w, A (l ++ w) ∧ ofTrace (l ++ w) ⊨ I) ∧ ∃ w, A (l ++ w) ∧ ¬ ofTrace (l ++ w) ⊨ I
-
-/-! ### Doomed inputs and open inputs -/
-
-theorem not_doomed_iff : ¬ Doomed I A l ↔ ∃ w, A (l ++ w) ∧ ofTrace (l ++ w) ⊨ I := by
-  simp [Doomed]
-
-theorem Open.not_doomed (h : Open I A l) : ¬ Doomed I A l := not_doomed_iff.mpr h.1
-
-theorem Open.extendable (h : Open I A l) : Extendable A l := h.1.imp fun _ hw => hw.1
-
-/-- An input with no extension in `A` is doomed. -/
-theorem doomed_of_not_extendable (h : ¬ Extendable A l) : Doomed I A l :=
-  fun w hw => absurd ⟨w, hw⟩ h
-
-/-- Each extension of a doomed input is doomed. -/
-theorem Doomed.append (h : Doomed I A l) (w : List (Arrival κ ν)) : Doomed I A (l ++ w) := by
-  intro w' hw'
-  rw [List.append_assoc] at hw' ⊢
-  exact h _ hw'
-
-/-- An input that is doomed for a level is doomed for each stronger level. -/
-theorem Doomed.mono_level (hIJ : I ≤ J) (h : Doomed I A l) : Doomed J A l :=
-  fun w hw hs => h w hw (hs.mono hIJ)
-
-/-- An input that is doomed for `A` is doomed for each smaller set of final inputs. -/
-theorem Doomed.mono_inputs (hA : ∀ l, A' l → A l) (h : Doomed I A l) : Doomed I A' l :=
-  fun w hw => h w (hA _ hw)
-
-/--
-**A violation without the missing writers is final.** If the history of `l` violates `I`, then
-each differentiated extension of `l` violates `I`. The abstract history of `l` does not contain
-the reads that have no writer in `l`. The input `l` can have such reads.
--/
-theorem not_sat_append (hv : ¬ ofTrace l ⊨ I) (hd : (ofTrace (l ++ w)).Differentiated) :
-    ¬ ofTrace (l ++ w) ⊨ I :=
-  not_sat_of_le (ofTrace_le_of_prefix (List.prefix_append l w)) hd hv
-
-/-- Let each input in `A` have a differentiated history. If the history of `l` violates `I`, then
-`l` is doomed. -/
-theorem doomed_of_not_sat (hA : ∀ l, A l → Admissible.differentiated l)
-    (hv : ¬ ofTrace l ⊨ I) : Doomed I A l :=
-  fun _ hw => not_sat_append hv (hA _ hw)
-
-/-- Let each input in `A` have a differentiated history. Then an input in `A` is doomed if and only
-if its history violates the level. -/
-theorem doomed_iff_of_admissible (hA : ∀ l, A l → Admissible.differentiated l) (hl : A l) :
-    Doomed I A l ↔ ¬ ofTrace l ⊨ I := by
-  refine ⟨fun h => ?_, doomed_of_not_sat hA⟩
-  have h' := h []
-  rw [List.append_nil] at h'
-  exact h' hl
-
-/-- For an open input, no verdict with two values is correct for all extensions in `A`. -/
-theorem Open.not_exists_bool (h : Open I A l) :
-    ¬ ∃ V : List (Arrival κ ν) → Bool, ∀ w, A (l ++ w) → (V l = true ↔ ofTrace (l ++ w) ⊨ I) := by
-  rintro ⟨V, hV⟩
-  obtain ⟨⟨w₁, h₁, hs⟩, w₂, h₂, hv⟩ := h
-  exact hv ((hV w₂ h₂).mp ((hV w₁ h₁).mpr hs))
 
 /-! ### The specification of a checker with three values -/
 

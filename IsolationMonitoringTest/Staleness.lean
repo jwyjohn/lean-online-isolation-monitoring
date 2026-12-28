@@ -11,7 +11,7 @@ inputs that a person wrote, and pseudo-random inputs. They also examine the size
 modules in `StalenessLong/` use the helpers of this file for longer inputs. Each level has one
 module.
 
-## Main helpers
+## Main definitions
 
 * `isStale d l`: a decision procedure for `Admissible.stale d l`. It does not use the checker.
 * `agreeAt I d l`: the checker and the reference checker give the same verdicts for the level `I`.
@@ -22,9 +22,9 @@ module.
   parameters.
 -/
 
-@[expose] public section
-
 namespace IsolationMonitoring.Staleness
+
+open Incremental (arrivalIds)
 
 /-- The weak levels. -/
 def weakLevels : List Level := [.rc, .ra, .cc]
@@ -41,7 +41,7 @@ def referenceVerdicts (l : List (Arrival ℕ ℕ)) : List Bool :=
   weakLevels.map fun I => Reference.saturation I (History.ofTrace l)
 
 /-- The checker and the reference checker agree after each arrival, for the level `I`. -/
-def agreeAt (I : Level) (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
+public def agreeAt (I : Level) (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
   (List.range (l.length + 1)).all fun n =>
     (staleChecker I d).verdictAfter (l.take n) = Reference.saturation I (History.ofTrace (l.take n))
 
@@ -55,7 +55,7 @@ def isFresh (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
     a.txn.extReads.all fun kv => decide (kv.2 ∈ (versions (l.take i) kv.1).take d)
 
 /-- The input satisfies the conditions of `Admissible.stale d`. -/
-def isStale (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
+public def isStale (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
   decide (History.ofTrace l).Differentiated && decide (History.ofTrace l).IntConsistent &&
     isFresh d l
 
@@ -173,7 +173,7 @@ def randomInputs (n seeds : ℕ) : List (ℕ × ℕ × ℕ × List (Arrival ℕ 
 
 /-- Longer pseudo-random inputs with `n` transactions, `m` operations in each transaction, and
 arrival staleness 2. -/
-def longInputs (n m seeds : ℕ) : List (List (Arrival ℕ ℕ)) :=
+public def longInputs (n m seeds : ℕ) : List (List (Arrival ℕ ℕ)) :=
   [(1, 2), (2, 3)].flatMap fun (K, k) =>
     (List.range seeds).map fun i => randomInput K k 2 m n (104729 * i + 7)
 

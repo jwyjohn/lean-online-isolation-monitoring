@@ -47,15 +47,6 @@ statements start from a stable equivalence relation.
 * `Forget.not_exists_monitors_join`: let `A` contain each writer-first input, and let each input in
   `A` be clean. Then no correct checker on `A` joins all pairs of inputs that are not
   distinguishable on `A`.
-
-## General lemmas
-
-* `Forget.not_distinguishable_self`, `Forget.distinguishable_symm`: no input is distinguishable from
-  itself, and the relation "distinguishable" is symmetric.
-* `Forget.distinguishable_of_append`: two inputs are distinguishable if they are distinguishable
-  after the same new arrivals.
-* `Forget.not_distinguishable_of_not_sat`: let each admissible input be differentiated. Then two
-  inputs with a violation are not distinguishable.
 -/
 
 @[expose] public section
@@ -66,34 +57,6 @@ open History OnlineChecker
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {I : Level}
   {A : List (Arrival κ ν) → Prop} {l₁ l₂ : List (Arrival κ ν)}
-
-/-! ### General lemmas -/
-
-/-- No input is distinguishable from itself. -/
-theorem not_distinguishable_self (l : List (Arrival κ ν)) : ¬ Distinguishable I A l l :=
-  fun ⟨_, _, _, hne⟩ => hne Iff.rfl
-
-/-- The relation "distinguishable" is symmetric. -/
-theorem distinguishable_symm (h : Distinguishable I A l₁ l₂) : Distinguishable I A l₂ l₁ := by
-  obtain ⟨w, h₁, h₂, hne⟩ := h
-  exact ⟨w, h₂, h₁, fun e => hne e.symm⟩
-
-/-- If two inputs are distinguishable after the same arrivals `w`, they are distinguishable. -/
-theorem distinguishable_of_append {w : List (Arrival κ ν)}
-    (h : Distinguishable I A (l₁ ++ w) (l₂ ++ w)) : Distinguishable I A l₁ l₂ := by
-  obtain ⟨w', h₁, h₂, hne⟩ := h
-  rw [List.append_assoc] at h₁ h₂
-  rw [List.append_assoc, List.append_assoc] at hne
-  exact ⟨w ++ w', h₁, h₂, hne⟩
-
-/-- Let each admissible input be differentiated. Then a violation is final, and two inputs with a
-violation are not distinguishable. -/
-theorem not_distinguishable_of_not_sat (hA : ∀ l, A l → (ofTrace l).Differentiated)
-    (h₁ : ¬ ofTrace l₁ ⊨ I) (h₂ : ¬ ofTrace l₂ ⊨ I) : ¬ Distinguishable I A l₁ l₂ := by
-  rintro ⟨w, hw₁, hw₂, hne⟩
-  have hp : ∀ l, l <+: l ++ w := fun l => List.prefix_append l w
-  exact hne (iff_of_false (not_sat_of_le (ofTrace_le_of_prefix (hp l₁)) (hA _ hw₁) h₁)
-    (not_sat_of_le (ofTrace_le_of_prefix (hp l₂)) (hA _ hw₂) h₂))
 
 /-! ### Functions of the state -/
 
@@ -364,7 +327,7 @@ theorem distinguishable_twoWrites (I : Level) :
     by decide +kernel, by decide +kernel, fun h => ?_⟩
   exact (by decide +kernel : ¬ ofTrace (twoWrites 1 0 ++
       [⟨1, ⟨[.read 0 0, .write 0 4, .write 1 4]⟩⟩, ⟨1, ⟨[.read 1 4, .read 0 1]⟩⟩]) ⊨ .rc)
-    ((h.mp (Sat.mono (le_ser I) (by decide +kernel))).mono (rc_le I))
+    ((h.mp (Sat.mono (Level.le_ser I) (by decide +kernel))).mono (Level.rc_le I))
 
 /--
 **The relation "not distinguishable" is not transitive.** Let `A` contain each writer-first input,

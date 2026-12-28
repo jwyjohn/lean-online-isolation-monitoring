@@ -2,6 +2,7 @@ module
 
 public import IsolationMonitoring.Monitoring.WriterFirst
 public import IsolationMonitoring.Checker.Convert
+public import IsolationMonitoring.Complexity.Params
 public import IsolationMonitoring.Database.System
 public import IsolationMonitoring.Targets
 
@@ -26,6 +27,9 @@ Identifiers and transactions:
   identifiers is a quantifier over the arrivals.
 * `History.so_ofTrace_split`, `History.exists_so_of_sublist`: two arrivals of one session give a
   pair of the session order.
+* `History.session_zero`, `History.mem_iff_of_session_zero` and `History.txn_of_session_zero`
+  give the identifiers and transactions when all arrivals use session 0.
+* `History.exists_unused_session` gives a session index that no arrival uses.
 
 Conditions on the history:
 
@@ -33,9 +37,14 @@ Conditions on the history:
   `History.readsResolved_ofTrace_iff`: the three conditions as conditions on the arrivals.
 * `History.differentiated_ofTrace_concat_iff`, `History.intConsistent_ofTrace_concat_iff`,
   `History.readsResolved_ofTrace_concat_iff`: the three conditions after one more arrival.
+* `History.differentiated_concat_of_not_writes` shows that an arrival with no write preserves
+  differentiation.
 
 The writer of a value:
 
+* `NotFinal.Unwritten` excludes a last write of a given value for one key.
+  `NotFinal.exists_unwritten` gives two such values when the value type is infinite.
+* `History.exists_unused_value` also excludes external reads of the value on all keys.
 * `History.writer?_ofTrace_split`: in a differentiated history, the writer of a value is the
   arrival whose last write has this value.
 * `History.writer?_ofTrace_concat`: the writer of a value after one more arrival, if the new history
@@ -57,11 +66,14 @@ Verdicts:
 * `History.sat_ser_of_exec`: a sufficient condition for Serializability. A serial database can run
   the arrivals of a differentiated history in an order that keeps each session order.
 * `History.sat_ser_of_insert`: the case in which the last arrival moves to an earlier position.
+* `SingleSession.exists_value_of_execAll` finds a key where two stores differ when only one
+  store permits a serial execution of the suffix.
 
 Assumptions about the input:
 
 * `Targets.clean_iff`: an input is clean if and only if its history is differentiated and
   well-formed.
+* `Targets.clean_readsResolved` gives a writer for each external read in a clean input.
 * `Admissible.prefixResolved_iff`, `Admissible.writerFirst_iff`: the two assumptions as conditions
   on the arrivals.
 * `Admissible.prefixResolved_concat_iff`, `Admissible.writerFirst_concat_iff`: the two assumptions
@@ -105,8 +117,7 @@ theorem AbsHistory.not_sat_of_rc_cycle {τ κ : Type*} {H : AbsHistory τ κ} {t
     {k k' : κ} (hreads : [(k', t₂), (k, t₁)].Sublist (H.reads t₃)) (hw : H.Writes t₂ k)
     (hpath : TransGen H.rel t₁ t₂) (I : Level) : ¬ H.Sat I := by
   intro hsat
-  have hrc : Level.rc ≤ I := by cases I <;> decide
-  obtain ⟨co, hco⟩ := hsat.mono hrc
+  obtain ⟨co, hco⟩ := hsat.mono (Level.rc_le I)
   have := hco.strictTotal
   have h₁₂ : co t₁ t₂ := by
     have h := TransGen.mono hco.rel_le _ _ hpath
@@ -233,6 +244,40 @@ theorem txn_ofTrace_of_getElem? (h : (l.filter fun x => x.sid = t.sid)[t.idx]? =
     exact (List.getElem?_eq_some_iff.mp h).1
   · simp [txn, session_ofTrace, List.getD_eq_getElem?_getD, h]
 
+/-- For each input, a session index exists that no arrival uses. -/
+theorem exists_unused_session (l : List (Arrival κ ν)) :
+    ∃ s, ∀ a ∈ l, a.sid ≠ s := by
+  obtain ⟨s, hs⟩ := Infinite.exists_notMem_finset (l.map Arrival.sid).toFinset
+  refine ⟨s, fun a ha e => hs ?_⟩
+  rw [List.mem_toFinset]
+  exact List.mem_map.mpr ⟨a, ha, e⟩
+
+/-- Session 0 contains all transactions of the input. -/
+theorem session_zero (h : ∀ a ∈ l, a.sid = 0) :
+    (ofTrace l).session 0 = l.map Arrival.txn := by
+  rw [session_ofTrace, List.filter_eq_self.mpr fun a ha => decide_eq_true (h a ha)]
+
+/-- The identifiers are the positions of the input in session 0. -/
+theorem mem_iff_of_session_zero (h : ∀ a ∈ l, a.sid = 0) {t : TxnId} :
+    t ∈ ofTrace l ↔ ∃ i < l.length, t = ⟨0, i⟩ := by
+  constructor
+  · intro ht
+    obtain ⟨a, ha, hs, -⟩ := exists_arrival_of_mem_ofTrace ht
+    obtain ⟨s, i⟩ := t
+    have hs' : s = 0 := hs.symm.trans (h a ha)
+    subst hs'
+    rw [mem_def, session_zero h, List.length_map] at ht
+    exact ⟨i, ht, rfl⟩
+  · rintro ⟨i, hi, rfl⟩
+    rw [mem_def, session_zero h, List.length_map]
+    exact hi
+
+/-- The transaction with position `i` is the transaction of the arrival with position `i`. -/
+theorem txn_of_session_zero (h : ∀ a ∈ l, a.sid = 0) {i : ℕ} (hi : i < l.length) :
+    (ofTrace l).txn ⟨0, i⟩ = l[i].txn := by
+  have hi' : i < (l.map Arrival.txn).length := by rwa [List.length_map]
+  rw [txn, session_zero h, List.getD_eq_getElem _ _ hi', List.getElem_map]
+
 end Ids
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {H : History κ ν}
@@ -325,6 +370,13 @@ theorem differentiated_ofTrace_concat_iff :
       ∀ b ∈ l, ∀ k v, b.txn.lastWrite k = some v → a.txn.lastWrite k ≠ some v := by
   simp only [differentiated_ofTrace_iff, List.pairwise_append, List.pairwise_singleton,
     List.forall_mem_singleton, true_and]
+
+omit [DecidableEq ν] in
+/-- An arrival with no write keeps the history differentiated. -/
+theorem differentiated_concat_of_not_writes (hd : (ofTrace l).Differentiated)
+    (hw : ∀ k, ¬ a.txn.Writes k) : (ofTrace (l ++ [a])).Differentiated :=
+  differentiated_ofTrace_concat_iff.mpr
+    ⟨hd, fun _ _ k _ _ h => hw k (Txn.writes_of_lastWrite h)⟩
 
 /-- The history with one more arrival `a` is internally consistent if and only if the old history
 and `a` are internally consistent. -/
@@ -432,7 +484,51 @@ theorem sat_ser_of_exec (hs : ∀ s, (l.filter fun a => a.sid = s) = l'.filter f
   exact (sat_congr h₁ h₂ (hd.of_le h₂)).mpr
     (serialDb_provides_ser l' ⟨σ, serialDb_mtr_iff.mpr hσ⟩ (hd.of_le h₂)).2
 
+omit [DecidableEq ν] in
+/-- With infinitely many values, some value differs from `v` and occurs in no external read
+or last write. A transaction can write the value and then overwrite it. -/
+theorem exists_unused_value [Infinite ν] (l : List (Arrival κ ν)) (v : ν) :
+    ∃ c, c ≠ v ∧ ∀ a ∈ l, ∀ k, (k, c) ∉ a.txn.extReads ∧ a.txn.lastWrite k ≠ some c := by
+  classical
+  obtain ⟨c, hc⟩ := Infinite.exists_notMem_finset (v :: l.flatMap fun a =>
+    a.txn.extReads.map Prod.snd ++ a.txn.writeKeys.filterMap a.txn.lastWrite).toFinset
+  simp only [List.mem_toFinset, List.mem_cons, List.mem_flatMap, List.mem_append, List.mem_map,
+    List.mem_filterMap, not_or, not_exists, not_and] at hc
+  exact ⟨c, hc.1, fun a ha k => ⟨fun h => (hc.2 a ha).1 (k, c) h rfl,
+    fun h => (hc.2 a ha).2 k (Txn.writes_of_lastWrite h) h⟩⟩
+
 end History
+
+namespace NotFinal
+
+open History
+
+variable {κ ν : Type} [DecidableEq κ] {l : List (Arrival κ ν)}
+
+/-- No transaction of `H` has the value `v` as its last write of key `k`. -/
+def Unwritten (H : History κ ν) (k : κ) (v : ν) : Prop :=
+  ∀ t ∈ H, (H.txn t).lastWrite k ≠ some v
+
+/-- A value is unwritten if and only if no arrival has it as its last write of the key. -/
+theorem unwritten_ofTrace_iff {k : κ} {v : ν} :
+    Unwritten (ofTrace l) k v ↔ ∀ c ∈ l, c.txn.lastWrite k ≠ some v := by
+  simpa only [Unwritten, mem_ids] using
+    forall_ids_ofTrace_iff (P := fun T => T.lastWrite k ≠ some v)
+
+/-- If the value type is infinite, two different values are unwritten for each key. -/
+theorem exists_unwritten [Infinite ν] (H : History κ ν) (k : κ) :
+    ∃ a b : ν, a ≠ b ∧ Unwritten H k a ∧ Unwritten H k b := by
+  classical
+  let used : Finset ν := (H.ids.filterMap fun t => (H.txn t).lastWrite k).toFinset
+  have key : ∀ v, v ∉ used → Unwritten H k v := by
+    intro v hv t ht heq
+    exact hv (List.mem_toFinset.mpr (List.mem_filterMap.mpr ⟨t, mem_ids.mpr ht, heq⟩))
+  obtain ⟨a, ha⟩ := Infinite.exists_notMem_finset used
+  obtain ⟨b, hb⟩ := Infinite.exists_notMem_finset (insert a used)
+  rw [Finset.mem_insert, not_or] at hb
+  exact ⟨a, b, fun h => hb.1 h.symm, key a ha, key b hb.2⟩
+
+end NotFinal
 
 /-- A serial execution of two lists is a serial execution of the first and then of the second. -/
 theorem execAll_append {κ ν : Type} [DecidableEq κ] [DecidableEq ν] (σ : Store κ ν)
@@ -492,6 +588,60 @@ theorem History.sat_ser_of_insert {κ ν : Type} [DecidableEq κ] [DecidableEq �
     rw [execAll_of_extReads_eq_nil _ _ h₂]
     rfl
 
+namespace SingleSession
+
+open History
+
+variable {K : ℕ} {l₁ l₂ w : List (Arrival ℕ ℕ)} {σ₁ σ₂ : Store ℕ ℕ}
+
+/--
+Let `l₁` give the store `σ₁`. A suffix with keys below `K` can run from `σ₁` and fails from `σ₂`.
+Let the first extended history be differentiated. Let all external reads of the second extended
+history have writers. Some key below `K` then has a value in `σ₁` that it does not have in `σ₂`.
+The input `l₂` writes that value to the key.
+-/
+theorem exists_value_of_execAll (hd : (ofTrace (l₁ ++ w)).Differentiated)
+    (hr : (ofTrace (l₂ ++ w)).ReadsResolved) (hk : KeysBelow K w)
+    (h₁ : execAll Store.empty (l₁.map Arrival.txn) = some σ₁)
+    (hw₁ : (execAll σ₁ (w.map Arrival.txn)).isSome)
+    (hw₂ : ¬ (execAll σ₂ (w.map Arrival.txn)).isSome) :
+    ∃ k < K, ∃ v, σ₁ k = some v ∧ σ₂ k ≠ some v ∧ Op.write k v ∈ inputOps l₂ := by
+  rw [execAll_map_isSome_iff] at hw₁ hw₂
+  obtain ⟨p₁, a, p₂, hsplit, hfail⟩ : ∃ p₁ a p₂, w = p₁ ++ a :: p₂ ∧ ¬ (a.txn.IntConsistent ∧
+      ∀ kv ∈ a.txn.extReads, applyAll σ₂ (p₁.map Arrival.txn) kv.1 = some kv.2) := by
+    by_contra hno
+    exact hw₂ fun p₁ a p₂ hsplit => by_contra fun hf => hno ⟨p₁, a, p₂, hsplit, hf⟩
+  obtain ⟨hic, hreads⟩ := hw₁ p₁ a p₂ hsplit
+  obtain ⟨⟨k, v⟩, hkv, hne⟩ : ∃ kv ∈ a.txn.extReads,
+      applyAll σ₂ (p₁.map Arrival.txn) kv.1 ≠ some kv.2 := by
+    by_contra hno
+    exact hfail ⟨hic, fun kv hkv => by_contra fun hf => hno ⟨kv, hkv, hf⟩⟩
+  have heq := hreads (k, v) hkv
+  have haw : a ∈ w := by rw [hsplit]; simp
+  simp only at heq hne
+  rw [applyAll_eq_or] at heq hne
+  have hσ : σ₁ k = some v ∧ σ₂ k ≠ some v := by
+    cases hX : applyAll Store.empty (p₁.map Arrival.txn) k with
+    | none =>
+      rw [hX, Option.none_or] at heq hne
+      exact ⟨heq, hne⟩
+    | some x =>
+      rw [hX, Option.some_or] at heq hne
+      exact absurd heq hne
+  refine ⟨k, hk a haw _ (Txn.mem_ops_of_mem_extReads hkv), v, hσ.1, hσ.2, ?_⟩
+  obtain ⟨x, hx, hxv⟩ :=
+    readsResolved_ofTrace_iff.mp hr a (List.mem_append_right l₂ haw) (k, v) hkv
+  rcases List.mem_append.mp hx with hx | hx
+  · exact List.mem_flatMap.mpr ⟨x, hx, Txn.mem_ops_of_lastWrite hxv⟩
+  · exfalso
+    have hσ₁ := hσ.1
+    rw [eq_applyAll_of_execAll h₁] at hσ₁
+    obtain ⟨q₁, y, q₂, hq, hyv, -⟩ := exists_split_of_applyAll Arrival.txn l₁ hσ₁
+    have hy : y ∈ l₁ := by rw [hq]; simp
+    exact (List.pairwise_append.mp (differentiated_ofTrace_iff.mp hd)).2.2 y hy x hx k v hyv hxv
+
+end SingleSession
+
 /-! ### Clean inputs and writer-first inputs -/
 
 /-- An input is clean if and only if its history is differentiated and well-formed. -/
@@ -508,6 +658,10 @@ theorem Targets.clean_iff {l : List (Arrival ℕ ℕ)} :
         intro t ht
         exact absurd (History.mem_ids.mp ht) (History.notMem_empty t)
     · simpa [Stream.history, Stream.trace] using hd
+
+/-- Each external read of a clean input has a writer. -/
+theorem Targets.clean_readsResolved {l : List (Arrival ℕ ℕ)} (h : Targets.Clean l) :
+    (History.ofTrace l).ReadsResolved := (Targets.clean_iff.mp h).2.2
 
 /-- `Targets.Clean l` is decidable. The test modules use this instance in `#guard`. -/
 instance (l : List (Arrival ℕ ℕ)) : Decidable (Targets.Clean l) :=

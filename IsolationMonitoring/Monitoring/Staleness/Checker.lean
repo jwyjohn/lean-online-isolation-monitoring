@@ -26,8 +26,8 @@ set of inputs. If the condition holds, no fixed number of bits is sufficient for
 
 For a new transaction, the checker uses the writers of its external reads and the last transaction
 of its session. These transactions are live, because the checker stops at an external read outside
-the staleness bound. The predicate `Parent` in `Arrival.lean` is different. It also contains all
-earlier transactions of the session, and the checker can forget some of them.
+the staleness bound. The predicate `Parent` in `Monitoring/GoodArrival.lean` also includes all
+earlier transactions of the session. The checker can forget some of them.
 
 Let the level be RC, RA, or CC, and let the input be differentiated and satisfy `Fresh d`. Then the
 checker keeps the transitive closure of the saturated relation on the kept transactions.

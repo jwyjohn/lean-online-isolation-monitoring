@@ -9,10 +9,8 @@ meta import IsolationMonitoring
 
 The checks compare `Staleness.staleChecker` with `Reference.saturation` after each arrival, for the
 level CC. They use two pseudo-random inputs with 24 transactions and six inputs with 20
-transactions. The helpers are in `IsolationMonitoringTest/Staleness.lean`.
+transactions. They use `longInputs`, `isStale` and `agreeAt` from the staleness tests.
 -/
-
-@[expose] public section
 
 namespace IsolationMonitoring.Staleness
 

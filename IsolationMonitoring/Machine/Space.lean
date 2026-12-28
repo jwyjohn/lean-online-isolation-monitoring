@@ -22,6 +22,12 @@ states, and thus a large number of bits.
 ## Main statements
 
 * `OnlineChecker.verdictAfter_append_of_run_eq`: the same state gives the same future verdicts.
+* `OnlineChecker.not_distinguishable_self`, `OnlineChecker.distinguishable_symm`: no input is
+  distinguishable from itself, and the relation "distinguishable" is symmetric.
+* `OnlineChecker.distinguishable_of_append`: two inputs are distinguishable if they are
+  distinguishable after the same new arrivals.
+* `OnlineChecker.not_distinguishable_of_not_sat`: let each admissible input be differentiated. Then
+  two inputs with a violation are not distinguishable.
 * `OnlineChecker.Monitors.run_ne_of_distinguishable`: a correct checker is in different states
   after distinguishable inputs.
 * `OnlineChecker.Monitors.card_le_of_distinguishable`: a family of `n` inputs that are
@@ -59,6 +65,34 @@ The inputs `l₁` and `l₂` are distinguishable: for some continuation `w`, the
 def Distinguishable (I : Level) (A : List (Arrival κ ν) → Prop) (l₁ l₂ : List (Arrival κ ν)) :
     Prop :=
   ∃ w, A (l₁ ++ w) ∧ A (l₂ ++ w) ∧ ¬ (ofTrace (l₁ ++ w) ⊨ I ↔ ofTrace (l₂ ++ w) ⊨ I)
+
+/-- No input is distinguishable from itself. -/
+theorem not_distinguishable_self (l : List (Arrival κ ν)) : ¬ Distinguishable I A l l :=
+  fun ⟨_, _, _, hne⟩ => hne Iff.rfl
+
+/-- The relation "distinguishable" is symmetric. -/
+theorem distinguishable_symm {l₁ l₂ : List (Arrival κ ν)} (h : Distinguishable I A l₁ l₂) :
+    Distinguishable I A l₂ l₁ := by
+  obtain ⟨w, h₁, h₂, hne⟩ := h
+  exact ⟨w, h₂, h₁, fun e => hne e.symm⟩
+
+/-- If two inputs are distinguishable after the same arrivals `w`, they are distinguishable. -/
+theorem distinguishable_of_append {l₁ l₂ w : List (Arrival κ ν)}
+    (h : Distinguishable I A (l₁ ++ w) (l₂ ++ w)) : Distinguishable I A l₁ l₂ := by
+  obtain ⟨w', h₁, h₂, hne⟩ := h
+  rw [List.append_assoc] at h₁ h₂
+  rw [List.append_assoc, List.append_assoc] at hne
+  exact ⟨w ++ w', h₁, h₂, hne⟩
+
+/-- Let each admissible input be differentiated. Then a violation is final, and two inputs with a
+violation are not distinguishable. -/
+theorem not_distinguishable_of_not_sat {l₁ l₂ : List (Arrival κ ν)}
+    (hA : ∀ l, A l → (ofTrace l).Differentiated)
+    (h₁ : ¬ ofTrace l₁ ⊨ I) (h₂ : ¬ ofTrace l₂ ⊨ I) : ¬ Distinguishable I A l₁ l₂ := by
+  rintro ⟨w, hw₁, hw₂, hne⟩
+  have hp : ∀ l, l <+: l ++ w := fun l => List.prefix_append l w
+  exact hne (iff_of_false (not_sat_of_le (ofTrace_le_of_prefix (hp l₁)) (hA _ hw₁) h₁)
+    (not_sat_of_le (ofTrace_le_of_prefix (hp l₂)) (hA _ hw₂) h₂))
 
 /-- A correct checker is in different states after distinguishable inputs. -/
 theorem Monitors.run_ne_of_distinguishable (h : C.Monitors I A)

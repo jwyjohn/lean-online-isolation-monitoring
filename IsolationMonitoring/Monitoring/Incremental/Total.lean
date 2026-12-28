@@ -1,7 +1,7 @@
 module
 
 public import IsolationMonitoring.Complexity.Params
-public import IsolationMonitoring.Monitoring.Incremental.Arrivals
+public import IsolationMonitoring.Monitoring.ArrivalOrder
 public import IsolationMonitoring.Monitoring.Incremental.Count
 public import Mathlib.Data.Finset.Prod
 public import Mathlib.Tactic.Ring
@@ -39,7 +39,6 @@ Thus the total is not a time bound for the checker.
 * `Incremental.totalQueries R M l`: the number of queries of the run on the input `l`.
 * `Incremental.queryRun R M l`: the run on `l` with the time of its queries.
 * `Incremental.numExtReads l`: the number of external reads of the input.
-* `Incremental.orderedPairs L`: the pairs of an earlier and a later element of a list.
 
 ## Main statements
 
@@ -73,72 +72,7 @@ open History Relation Cslib.Algorithms.Lean
 
 variable {κ ν : Type}
 
-/-! ### General lemmas -/
-
-/-- The pairs of an earlier element and a later element of a list. -/
-def orderedPairs {α : Type*} : List α → List (α × α)
-  | [] => []
-  | x :: L => L.map (Prod.mk x) ++ orderedPairs L
-
-theorem length_orderedPairs {α : Type*} (L : List α) :
-    (orderedPairs L).length = L.length * (L.length - 1) / 2 := by
-  have h : 2 * (orderedPairs L).length = L.length * (L.length - 1) := by
-    induction L with
-    | nil => rfl
-    | cons x L ih =>
-      rw [orderedPairs, List.length_append, List.length_map, Nat.mul_add, ih, List.length_cons,
-        Nat.add_sub_cancel]
-      cases L.length with
-      | zero => rfl
-      | succ n =>
-        rw [Nat.add_sub_cancel]
-        ring
-  omega
-
-theorem mem_orderedPairs {α : Type*} {L : List α} {i j : ℕ} {x y : α} (hij : i < j)
-    (hx : L[i]? = some x) (hy : L[j]? = some y) : (x, y) ∈ orderedPairs L := by
-  induction L generalizing i j with
-  | nil => simp at hx
-  | cons z L ih =>
-    obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_zero_of_lt hij)
-    rw [List.getElem?_cons_succ] at hy
-    cases i with
-    | zero =>
-      obtain rfl := Option.some.inj hx
-      exact List.mem_append_left _ (List.mem_map_of_mem (List.mem_of_getElem? hy))
-    | succ i => exact List.mem_append_right _ (ih (Nat.lt_of_succ_lt_succ hij) hx hy)
-
-/-- A relation on the transactions of a history has a finite number of pairs. -/
-theorem finite_pairs {H : History κ ν} {ρ : TxnId → TxnId → Prop}
-    (h : ∀ u v, ρ u v → u ∈ H ∧ v ∈ H) : {e : TxnId × TxnId | ρ e.1 e.2}.Finite := by
-  refine (List.finite_toSet (H.ids ×ˢ H.ids)).subset fun e he => ?_
-  obtain ⟨hu, hv⟩ := h _ _ he
-  exact List.mem_product.mpr ⟨mem_ids.mpr hu, mem_ids.mpr hv⟩
-
-/-- A transaction has at most as many external reads as operations. -/
-theorem length_extReads_le_size [DecidableEq κ] (T : Txn κ ν) : T.extReads.length ≤ T.size := by
-  have h (w : κ → Option ν) (ops : List (Op κ ν)) :
-      (Txn.extReadsAux w ops).length ≤ ops.length := by
-    induction ops generalizing w with
-    | nil => exact Nat.le_refl _
-    | cons o ops ih =>
-      cases o with
-      | read k v =>
-        unfold Txn.extReadsAux
-        split
-        · exact (ih w).trans (Nat.le_succ _)
-        · exact Nat.succ_le_succ (ih w)
-      | write k v => exact (ih _).trans (Nat.le_succ _)
-  exact h _ _
-
 variable [DecidableEq κ] [DecidableEq ν]
-
-theorem mem_of_wr {H : History κ ν} {u v : TxnId} (h : H.toAbs.wr u v) : u ∈ H ∧ v ∈ H :=
-  mem_of_rel (Or.inr h)
-
-theorem mem_of_inferred {H : History κ ν} {I : Level} {u v : TxnId}
-    (h : H.toAbs.inferred I.premise u v) : u ∈ H ∧ v ∈ H :=
-  mem_of_saturation (I := I) (Or.inr h)
 
 /-! ### The total -/
 
@@ -269,7 +203,8 @@ theorem ncard_inferred_concat (I : Level) (hw : Admissible.prefixResolved (l ++ 
           ¬ (ofTrace l).toAbs.inferred I.premise e.1 e.2}.ncard := by
   have hsub : {e : TxnId × TxnId | (ofTrace l).toAbs.inferred I.premise e.1 e.2} ⊆
       {e : TxnId × TxnId | (ofTrace (l ++ [a])).toAbs.inferred I.premise e.1 e.2} := fun e he =>
-    inferred_mono (toAbs_mono (ofTrace_le_of_prefix (List.prefix_append _ _)) hw.1) _ _ he
+    AbsHistory.inferred_mono
+      (toAbs_mono (ofTrace_le_of_prefix (List.prefix_append _ _)) hw.1) _ _ he
   rw [Nat.add_comm]
   exact (Set.ncard_sdiff_add_ncard_of_subset hsub
     (finite_pairs (H := ofTrace (l ++ [a])) fun _ _ h => mem_of_inferred h)).symm
@@ -362,7 +297,7 @@ def numExtReads (l : List (Arrival κ ν)) : ℕ := (l.map fun a => a.txn.extRea
 for each input. -/
 theorem ncard_wr_le (l : List (Arrival κ ν)) :
     {e : TxnId × TxnId | (ofTrace l).toAbs.wr e.1 e.2}.ncard ≤ numExtReads l := by
-  have hmap : (arrivalIds l).map (ofTrace l).txn = l.map Arrival.txn := map_txn_idsFrom ∅ l
+  have hmap := map_txn_arrivalIds l
   have hsum : numExtReads l =
       ((arrivalIds l).map fun t => ((ofTrace l).txn t).extReads.length).sum := by
     have h := congrArg (fun L => (L.map fun T : Txn κ ν => T.extReads.length).sum) hmap
@@ -501,7 +436,7 @@ theorem totalQueries_rc_le_of_size_one (M : ReachImpl TxnId) (hw : Admissible.pr
     (h : ∀ a ∈ l, a.txn.size = 1) :
     totalQueries (fullRule .rc) M l ≤ 2 * (ofTrace l).numTxns := by
   have h₁ := totalQueries_rc_le (r := 1) M hw fun a ha =>
-    (length_extReads_le_size a.txn).trans (h a ha).le
+    a.txn.length_extReads_le_size.trans (h a ha).le
   omega
 
 end IsolationMonitoring.Incremental

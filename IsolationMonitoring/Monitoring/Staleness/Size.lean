@@ -34,8 +34,6 @@ conditions.
   most `keptBound d K k` transactions. The number `k` is `Params.sessions`, see the theorem.
 * `Staleness.entries_run_le`: the number of entries of the state is at most `M + M ^ 2` with
   `M = keptBound d K k`.
-
-The section "General lemmas" contains lemmas that do not speak about the checker.
 -/
 
 @[expose] public section
@@ -280,31 +278,6 @@ theorem length_kept_run_le (hS : ∀ a ∈ l, a.sid ∈ Ss)
     (hK : ∀ a ∈ l, ∀ x ∈ a.txn.writeKeys, x ∈ Ks) :
     ((staleChecker I d).run l).kept.length ≤ keptBound d Ks.card Ss.card :=
   (sizeInv_run hS hK).length_kept_le
-
-/-! ### General lemmas: the parameters of an input -/
-
-omit [DecidableEq κ] [DecidableEq ν] in
-theorem txn_mem_session {a : Arrival κ ν} (ha : a ∈ l) : a.txn ∈ (ofTrace l).session a.sid := by
-  rw [session_ofTrace]
-  exact List.mem_map_of_mem (List.mem_filter.mpr ⟨ha, decide_eq_true rfl⟩)
-
-omit [DecidableEq κ] [DecidableEq ν] in
-theorem sid_lt_numSessions {a : Arrival κ ν} (ha : a ∈ l) : a.sid < (ofTrace l).numSessions :=
-  sid_lt_of_mem (t := ⟨a.sid, 0⟩) (List.length_pos_of_mem (txn_mem_session ha))
-
-omit [DecidableEq ν] in
-theorem writeKey_mem_keys {a : Arrival κ ν} (ha : a ∈ l) {x : κ} (hx : x ∈ a.txn.writeKeys) :
-    x ∈ (ofTrace l).keys := by
-  have hlt := sid_lt_numSessions ha
-  have hs : (ofTrace l).session a.sid ∈ (ofTrace l).sessions := by
-    rw [session, List.getD_eq_getElem _ _ hlt]
-    exact List.getElem_mem hlt
-  obtain ⟨o, ho, hox⟩ := List.mem_filterMap.mp hx
-  refine List.mem_dedup.mpr (List.mem_flatMap.mpr ⟨_, hs, List.mem_flatMap.mpr
-    ⟨a.txn, txn_mem_session ha, List.mem_map.mpr ⟨o, ho, ?_⟩⟩⟩)
-  cases o with
-  | read k v => exact absurd hox (by simp [Op.writeKey?])
-  | write k v => simpa [Op.writeKey?] using hox
 
 /-! ### The bound with the parameters of the input -/
 

@@ -24,10 +24,6 @@ conditions for a commit order of the new history, for each of the six levels.
   Then the new transaction adds no premise for two old transactions.
 * `Forget.isCommitOrder_insertAt`: the new order is a commit order of the new history if `D` and
   the reads of `n` obey the conditions of the theorem.
-
-## General lemmas
-
-* `Forget.rc_le`, `Forget.le_ser`: the weakest level and the strongest level.
 -/
 
 @[expose] public section
@@ -38,16 +34,6 @@ open Relation
 
 variable {τ κ : Type*} {H H' : AbsHistory τ κ} {co : τ → τ → Prop} {D : τ → Prop}
   {n a b t₂ t₃ : τ} {k : κ} {j : ℕ} {I : Level}
-
-/-! ### General lemmas -/
-
-/-- Read Committed is the weakest level. -/
-theorem rc_le (I : Level) : .rc ≤ I := by
-  cases I <;> decide
-
-/-- Serializability is the strongest level. -/
-theorem le_ser (I : Level) : I ≤ .ser := by
-  cases I <;> decide
 
 /-! ### The order with a new position -/
 
@@ -202,7 +188,7 @@ theorem isCommitOrder_insertAt (h : AddsOne H H' n) (hco : IsCommitOrder I H co)
     · exact (insertAt_of_ne ha hb).mpr (hco.rel_le _ _ (h.rel_of_ne hb hab))
   refine ⟨hst, hle, fun t₃ j k t₁ t₂ hread hne hwr hp => ?_⟩
   have h₁ : t₁ ≠ n := h.not_read (List.mem_of_getElem? hread)
-  have hser : insertAt co n D t₂ t₃ := Level.premise_mono hle (le_ser I) hp
+  have hser : insertAt co n D t₂ t₃ := Level.premise_mono hle (Level.le_ser I) hp
   by_cases h₃ : t₃ = n
   · subst h₃
     have h₂ : t₂ ≠ t₃ := fun e => not_insertAt_self (e ▸ hser)

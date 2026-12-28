@@ -50,54 +50,6 @@ namespace IsolationMonitoring.Incremental
 
 open History Relation
 
-/-! ### General lemmas -/
-
-/-- The number of pairs `(i, j)` with `j ∈ s` and `i < f j` is the sum of `f j` for `j ∈ s`. -/
-theorem ncard_pairs_below (s : Finset ℕ) (f : ℕ → ℕ) :
-    {p : ℕ × ℕ | p.2 ∈ s ∧ p.1 < f p.2}.ncard = ∑ j ∈ s, f j := by
-  have himg : {p : ℕ × ℕ | p.2 ∈ s ∧ p.1 < f p.2} =
-      (fun x : (_ : ℕ) × ℕ => (x.2, x.1)) '' (s.sigma fun j => Finset.range (f j)) := by
-    ext ⟨i, j⟩
-    simp only [Set.mem_ofPred_eq, Set.mem_image, SetLike.mem_coe, Finset.mem_sigma,
-      Finset.mem_range]
-    constructor
-    · exact fun h => ⟨⟨j, i⟩, h, rfl⟩
-    · rintro ⟨⟨j', i'⟩, h, he⟩
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-      exact h
-  have hinj : Function.Injective fun x : (_ : ℕ) × ℕ => (x.2, x.1) := by
-    rintro ⟨j, i⟩ ⟨j', i'⟩ h
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-    rfl
-  rw [himg, Set.ncard_image_of_injective _ hinj, Set.ncard_coe_finset, Finset.card_sigma]
-  simp
-
-section Inferred
-
-variable {τ κ : Type*} {H : AbsHistory τ κ} {t₁ t₂ : τ}
-
-/-- The inferred edges of RA do not depend on the index of the read. -/
-theorem inferred_ra_iff : H.inferred Level.ra.premise t₂ t₁ ↔
-    ∃ t₃ k, H.wrK k t₁ t₃ ∧ t₂ ≠ t₁ ∧ H.Writes t₂ k ∧ H.rel t₂ t₃ := by
-  constructor
-  · rintro ⟨t₃, j, k, hj, hne, hw, hp⟩
-    exact ⟨t₃, k, List.mem_of_getElem? hj, hne, hw, hp⟩
-  · rintro ⟨t₃, k, hk, hne, hw, hp⟩
-    obtain ⟨j, hj⟩ := List.getElem?_of_mem hk
-    exact ⟨t₃, j, k, hj, hne, hw, hp⟩
-
-/-- The inferred edges of CC do not depend on the index of the read. -/
-theorem inferred_cc_iff : H.inferred Level.cc.premise t₂ t₁ ↔
-    ∃ t₃ k, H.wrK k t₁ t₃ ∧ t₂ ≠ t₁ ∧ H.Writes t₂ k ∧ TransGen H.rel t₂ t₃ := by
-  constructor
-  · rintro ⟨t₃, j, k, hj, hne, hw, hp⟩
-    exact ⟨t₃, k, List.mem_of_getElem? hj, hne, hw, hp⟩
-  · rintro ⟨t₃, k, hk, hne, hw, hp⟩
-    obtain ⟨j, hj⟩ := List.getElem?_of_mem hk
-    exact ⟨t₃, j, k, hj, hne, hw, hp⟩
-
-end Inferred
-
 /-! ### Transactions with one operation on one key -/
 
 /-- The arrival in session `s` that writes the value `v` to key 0. -/
@@ -315,12 +267,12 @@ theorem rectangle_sat (m : ℕ) (I : Level) : ofTrace (rectangle m) ⊨ I := by
       unfold rectangleRank at h ⊢
       split at h <;> split at h <;> (try split at h) <;> (try split at h) <;> split <;>
         split <;> (try split) <;> omega
-  exact hser.mono (by cases I <;> decide)
+  exact hser.mono (Level.le_ser I)
 
 theorem rectangle_inferred_ra_iff (hi : i < 3 * m) (hj : j < 3 * m) :
     (ofTrace (rectangle m)).toAbs.inferred Level.ra.premise (arrivalId (rectangle m) i)
       (arrivalId (rectangle m) j) ↔ (m ≤ j ∧ j < 2 * m) ∧ i < m := by
-  rw [inferred_ra_iff]
+  rw [AbsHistory.inferred_ra_iff]
   constructor
   · rintro ⟨t₃, k, hk, hne, hw, hr⟩
     obtain ⟨p, hp, rfl⟩ := exists_arrivalId (mem_of_mem_reads hk)
@@ -357,7 +309,7 @@ theorem rectangle_inferred_cc_iff (hi : i < 3 * m) (hj : j < 3 * m) :
     induction h with
     | single h => exact hstep h
     | tail _ h ih => exact ih.trans (hstep h)
-  rw [inferred_cc_iff]
+  rw [AbsHistory.inferred_cc_iff]
   constructor
   · rintro ⟨t₃, k, hk, hne, hw, hr⟩
     obtain ⟨p, hp, rfl⟩ := exists_arrivalId (mem_of_mem_reads hk)
@@ -703,8 +655,8 @@ theorem denseRC_not_sat_ra (hm : 2 ≤ m) : ¬ ofTrace (denseRC m) ⊨ .ra := by
   have hedge : ∀ i j, i < m → j < m → i ≠ j → (ofTrace (denseRC m)).toAbs.saturation .ra
       (arrivalId (denseRC m) i) (arrivalId (denseRC m) j) := by
     intro i j hi hj hij
-    refine Or.inr (inferred_ra_iff.mpr ⟨arrivalId (denseRC m) m, 0, ?_, ?_, denseRC_writes hi,
-      Or.inr ((denseRC_wr_iff (by omega) (by omega)).mpr ⟨rfl, hi⟩)⟩)
+    refine Or.inr (AbsHistory.inferred_ra_iff.mpr ⟨arrivalId (denseRC m) m, 0, ?_, ?_,
+      denseRC_writes hi, Or.inr ((denseRC_wr_iff (by omega) (by omega)).mpr ⟨rfl, hi⟩)⟩)
     · rw [AbsHistory.wrK, reads_denseRC_last]
       exact List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩
     · rw [Ne, arrivalId_inj (by simp; omega) (by simp; omega)]
@@ -726,7 +678,7 @@ theorem denseRC_sat_iff (m : ℕ) (I : Level) : ofTrace (denseRC m) ⊨ I ↔ I 
     · exact denseRC_sat_rc m
     · have hser : ofTrace (denseRC m) ⊨ .ser := by
         rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hm with rfl | rfl <;> decide +kernel
-      exact hser.mono (by cases I <;> decide)
+      exact hser.mono (Level.le_ser I)
 
 theorem denseRC_ncard_sessions (hm : 2 ≤ m) :
     {s | (ofTrace (denseRC m)).session s ≠ []}.ncard = 2 := by

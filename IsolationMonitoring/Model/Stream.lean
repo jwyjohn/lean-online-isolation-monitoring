@@ -10,6 +10,7 @@ An online checker gets the history in parts. This file gives the input model.
 ## Main definitions
 
 * `Arrival κ ν`: one committed transaction of one session.
+* `SingleSession l` holds if all arrivals in `l` have the same session index.
 * `History.add H a`: the history after the arrival `a`.
 * `History.ofTrace l`: the history after the arrivals `l`, from the empty history.
 * `Batch κ ν`: a list of arrivals that the checker gets together.
@@ -22,6 +23,9 @@ An online checker gets the history in parts. This file gives the input model.
 * `History.ofTrace_le_of_prefix`: the history of a prefix of a trace is a prefix of the history.
 * `History.session_ofTrace`: the session `s` of the history of a trace contains the arrivals of
   session `s` in arrival order.
+* `History.session_ofTrace_ne_nil_iff`: a session has a transaction if and only if an arrival has
+  its index.
+* `History.sid_lt_numSessions`: the session index of an arrival is less than the number of sessions.
 -/
 
 @[expose] public section
@@ -35,6 +39,9 @@ structure Arrival (κ ν : Type) where
   /-- The transaction. -/
   txn : Txn κ ν
 deriving DecidableEq, Repr
+
+/-- All arrivals of the input have the same session index. -/
+def SingleSession {κ ν : Type} (l : List (Arrival κ ν)) : Prop := ∃ s, ∀ a ∈ l, a.sid = s
 
 namespace History
 
@@ -81,6 +88,21 @@ theorem session_ofTrace (l : List (Arrival κ ν)) (s : ℕ) :
       simp [ih]
     · have h' : ¬ a.sid = s := fun e => h e.symm
       simp [h, h', ih]
+
+/-- A session has a transaction if and only if an arrival has its index. -/
+theorem session_ofTrace_ne_nil_iff {l : List (Arrival κ ν)} {s : ℕ} :
+    (ofTrace l).session s ≠ [] ↔ ∃ a ∈ l, a.sid = s := by
+  simp [session_ofTrace, List.filter_eq_nil_iff]
+
+theorem txn_mem_session {l : List (Arrival κ ν)} {a : Arrival κ ν} (ha : a ∈ l) :
+    a.txn ∈ (ofTrace l).session a.sid := by
+  rw [session_ofTrace]
+  exact List.mem_map_of_mem (List.mem_filter.mpr ⟨ha, decide_eq_true rfl⟩)
+
+/-- The session index of an arrival is less than the number of sessions. -/
+theorem sid_lt_numSessions {l : List (Arrival κ ν)} {a : Arrival κ ν} (ha : a ∈ l) :
+    a.sid < (ofTrace l).numSessions :=
+  sid_lt_of_mem (t := ⟨a.sid, 0⟩) (List.length_pos_of_mem (txn_mem_session ha))
 
 end History
 

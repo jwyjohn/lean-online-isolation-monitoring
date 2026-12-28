@@ -212,6 +212,18 @@ theorem acyclicB_iff : E.acyclicB = true ↔ Acyclic E.toRel := by
 instance : Decidable (Acyclic E.toRel) :=
   decidable_of_iff _ E.acyclicB_iff
 
+/-- The relation of a list with one more edge. -/
+theorem toRel_cons {α : Type} {e : α × α} {E : List (α × α)} :
+    FinRel.toRel (e :: E) = Rel.edge e.1 e.2 ⊔ FinRel.toRel E := by
+  funext a b
+  obtain ⟨u, v⟩ := e
+  simp [FinRel.toRel]
+
+/-- The relation of the empty list. -/
+theorem toRel_nil {α : Type} : FinRel.toRel ([] : List (α × α)) = ⊥ := by
+  funext a b
+  simp [FinRel.toRel]
+
 end FinRel
 
 end IsolationMonitoring

@@ -1,6 +1,7 @@
 module
 
-public import IsolationMonitoring.Isolation.Level
+public import IsolationMonitoring.Isolation.Finite
+public import IsolationMonitoring.Isolation.Restrict
 
 /-!
 # Saturation for the weak levels
@@ -22,6 +23,14 @@ no cycle. The algorithm AWDIT and the online checkers use this statement.
   the saturated relation is acyclic.
 * `AbsHistory.sat_iff_acyclic`, `History.sat_iff_acyclic`: for `I ≤ cc`, the history satisfies
   `I` if and only if `H.saturation I` is acyclic.
+* `AbsHistory.inferred_mono`, `AbsHistory.saturation_mono`: for abstract histories `H₁ ≤ H₂`, each
+  inferred edge and each edge of the saturated relation of `H₁` is an edge of `H₂`.
+* `AbsHistory.saturation_mono_level`: for `I ≤ J ≤ cc`, the saturated relation of `J` contains the
+  saturated relation of `I`.
+* `AbsHistory.inferred_ra_iff`, `AbsHistory.inferred_cc_iff`: the inferred edges of RA and CC do not
+  depend on the index of the read.
+* `Level.transGen_of_premise`: for `I ≤ cc`, the premise gives a path of `so ∪ wr` to the reader.
+* `History.mem_of_saturation`: the two ends of an edge of the saturated relation are in the history.
 -/
 
 @[expose] public section
@@ -29,6 +38,13 @@ no cycle. The algorithm AWDIT and the online checkers use this statement.
 namespace IsolationMonitoring
 
 open Relation
+
+/-- The source of a premise of a weak level is a predecessor of the reader by `so ∪ wr`. -/
+theorem Level.transGen_of_premise {κ : Type} {I : Level} (hI : I ≤ .cc) {τ : Type*}
+    {G : AbsHistory τ κ} {co : τ → τ → Prop} {u₂ u₃ : τ} {j : ℕ}
+    (hp : I.premise G co u₂ u₃ j) : TransGen G.rel u₂ u₃ :=
+  Level.premise_mono (co := TransGen G.rel) (j := j) (J := .cc)
+    (fun _ _ h => TransGen.single h) hI (Level.premise_static hI G co _ u₂ u₃ j hp)
 
 variable {τ κ : Type*} {H : AbsHistory τ κ} {φ : Premise τ κ} {I : Level}
 
@@ -79,6 +95,61 @@ theorem IsCommitOrder.saturation_le (h : I ≤ .cc) {co : τ → τ → Prop}
     (hco : IsCommitOrder I H co) : H.saturation I ≤ co :=
   sup_le hco.rel_le ((axiomHolds_iff_inferred_le (Level.premise_static h)).mp hco.ax)
 
+/-! ### Monotonicity -/
+
+/-- The inferred edges are monotone in the abstract history. -/
+theorem AbsHistory.inferred_mono {H₁ H₂ : AbsHistory τ κ} {I : Level} (h : H₁ ≤ H₂) :
+    H₁.inferred I.premise ≤ H₂.inferred I.premise := by
+  rintro t₂ t₁ ⟨t₃, j, k, hr, hne, hw, hp⟩
+  obtain ⟨f, hf⟩ := List.sublist_iff_exists_orderEmbedding_getElem?_eq.mp (h.2.2 t₃)
+  exact ⟨t₃, f j, k, by rw [← hf j]; exact hr, hne, hw.mono h,
+    Level.premise_mono_history h f hf hp⟩
+
+/-- The saturated relation is monotone in the abstract history. -/
+theorem AbsHistory.saturation_mono {H₁ H₂ : AbsHistory τ κ} {I : Level} (h : H₁ ≤ H₂) :
+    H₁.saturation I ≤ H₂.saturation I :=
+  sup_le_sup (AbsHistory.rel_mono h) (AbsHistory.inferred_mono h)
+
+/-- Let `I ≤ J` and `J ≤ .cc`. The saturated relation of `J` contains the saturated relation
+of `I`. -/
+theorem AbsHistory.saturation_mono_level {I J : Level} (h : I ≤ J) (hJ : J ≤ .cc) :
+    H.saturation I ≤ H.saturation J := by
+  refine sup_le_sup (_root_.le_refl _) ?_
+  rintro t₂ t₁ ⟨t₃, j, k, hr, hne, hw, hp⟩
+  refine ⟨t₃, j, k, hr, hne, hw, ?_⟩
+  have : IsTrans τ fun _ _ => True := ⟨fun _ _ _ _ _ => trivial⟩
+  exact Level.premise_static hJ _ (fun _ _ => True) _ _ _ _
+    (Level.premise_mono (fun _ _ _ => trivial) h
+      (Level.premise_static (_root_.le_trans h hJ) _ _ _ _ _ _ hp))
+
+/-! ### The inferred edges of RA and CC -/
+
+section Inferred
+
+variable {t₁ t₂ : τ}
+
+/-- The inferred edges of RA do not depend on the index of the read. -/
+theorem AbsHistory.inferred_ra_iff : H.inferred Level.ra.premise t₂ t₁ ↔
+    ∃ t₃ k, H.wrK k t₁ t₃ ∧ t₂ ≠ t₁ ∧ H.Writes t₂ k ∧ H.rel t₂ t₃ := by
+  constructor
+  · rintro ⟨t₃, j, k, hj, hne, hw, hp⟩
+    exact ⟨t₃, k, List.mem_of_getElem? hj, hne, hw, hp⟩
+  · rintro ⟨t₃, k, hk, hne, hw, hp⟩
+    obtain ⟨j, hj⟩ := List.getElem?_of_mem hk
+    exact ⟨t₃, j, k, hj, hne, hw, hp⟩
+
+/-- The inferred edges of CC do not depend on the index of the read. -/
+theorem AbsHistory.inferred_cc_iff : H.inferred Level.cc.premise t₂ t₁ ↔
+    ∃ t₃ k, H.wrK k t₁ t₃ ∧ t₂ ≠ t₁ ∧ H.Writes t₂ k ∧ TransGen H.rel t₂ t₃ := by
+  constructor
+  · rintro ⟨t₃, j, k, hj, hne, hw, hp⟩
+    exact ⟨t₃, k, List.mem_of_getElem? hj, hne, hw, hp⟩
+  · rintro ⟨t₃, k, hk, hne, hw, hp⟩
+    obtain ⟨j, hj⟩ := List.getElem?_of_mem hk
+    exact ⟨t₃, j, k, hj, hne, hw, hp⟩
+
+end Inferred
+
 namespace History
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {H : History κ ν}
@@ -86,6 +157,22 @@ variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {H : History κ ν}
 /-- For `I ≤ cc`, the history satisfies `I` if and only if the saturated relation is acyclic. -/
 theorem sat_iff_acyclic (h : I ≤ .cc) : H ⊨ I ↔ Acyclic (H.toAbs.saturation I) :=
   AbsHistory.sat_iff_acyclic h
+
+/-- The saturated relation contains the session order. -/
+theorem so_le_saturation (H : History κ ν) (I : Level) : H.so ≤ H.toAbs.saturation I :=
+  fun _ _ h => Or.inl (Or.inl h)
+
+/-- The two ends of an edge of the saturated relation are in the history. -/
+theorem mem_of_saturation {I : Level} {H : History κ ν} {a b : TxnId}
+    (h : H.toAbs.saturation I a b) : a ∈ H ∧ b ∈ H := by
+  rcases h with h | ⟨t₃, j, k, hj, -, hw, -⟩
+  · exact mem_of_rel h
+  · exact ⟨mem_of_toAbs_writes hw, writer_mem_of_mem_reads (List.mem_of_getElem? hj)⟩
+
+/-- The two ends of an inferred edge are in the history. -/
+theorem mem_of_inferred {I : Level} {u v : TxnId}
+    (h : H.toAbs.inferred I.premise u v) : u ∈ H ∧ v ∈ H :=
+  mem_of_saturation (I := I) (Or.inr h)
 
 end History
 

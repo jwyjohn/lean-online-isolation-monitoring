@@ -185,7 +185,7 @@ omit [DecidableEq κ] [DecidableEq ν] in
 /-- The inputs in `A` whose arrivals are all in one session. The index of the session can be
 different from `0`. The empty input is a member if it is in `A`. -/
 def OneSession (A : List (Arrival κ ν) → Prop) (l : List (Arrival κ ν)) : Prop :=
-  A l ∧ ∃ s, ∀ a ∈ l, a.sid = s
+  A l ∧ SingleSession l
 
 /-- The value `v` of key `k` has a writer, and a later transaction of the same session writes `k`
 again. -/
@@ -325,7 +325,7 @@ theorem exists_dead_oneSession :
             (Dead I (OneSession Admissible.writerFirst) l k v ↔ .ra ≤ I) := by
   let l : List (Arrival ℕ ℕ) := [⟨0, ⟨[.write 0 0]⟩⟩, ⟨0, ⟨[.write 0 1]⟩⟩]
   have hl : Admissible.writerFirst l := by decide +kernel
-  have hI : ∀ I, ofTrace l ⊨ I := fun I => Sat.mono (le_ser I) (by decide +kernel)
+  have hI : ∀ I, ofTrace l ⊨ I := fun I => Sat.mono (Level.le_ser I) (by decide +kernel)
   have hw : (ofTrace l).writer? 0 0 = some ⟨0, 0⟩ := by decide +kernel
   have ho : Overwritten (ofTrace l) 0 0 :=
     ⟨⟨0, 0⟩, ⟨0, 1⟩, hw, by decide +kernel, by decide +kernel⟩

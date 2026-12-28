@@ -2,11 +2,10 @@ module
 
 public import IsolationMonitoring.Checker.Reference
 public import IsolationMonitoring.Complexity.Params
-public import IsolationMonitoring.Monitoring.Trace
+public import IsolationMonitoring.Foundations.Counting
+public import IsolationMonitoring.Monitoring.Arrival
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Set.Card
-public import Mathlib.Order.Interval.Set.Nat
-public import Mathlib.Order.UpperLower.Basic
 public import Mathlib.Tactic.Ring
 
 /-!
@@ -53,23 +52,15 @@ not apply to a different representation of reachability.
 * `ncard_allChangedEntries_le`: the number of different entries that change is at most the total
   number of entry changes.
 * `changes_le`, `totalChanges_le`: the upper bounds for all inputs.
-* `changes_le_of_writerFirst`: a smaller upper bound for writer-first inputs and the weak levels.
+* `changes_le_of_writerFirst`: for writer-first inputs and the weak levels, this gives an upper
+  bound that is not larger. It is smaller exactly when the old input has a transaction and the
+  arrival increases the number of sessions.
 * `satTime_le_of_prefix`: if the history of the longer input is differentiated, no entry decreases
   when the input grows. Then each change is an increase.
 * `satTime_lt_of_not_differentiated`: an entry can decrease if the history of the longer input is
   not differentiated.
 * `vtime_toRel`, `changesFin_eq`, `totalChangesFin_eq`: the executable versions are correct.
 
-## General lemmas
-
-The first section contains the lemmas that do not speak about vector times.
-
-* Natural numbers and lists: `mem_iff_lt_ncard`, `mem_flatten_pushAt`.
-* Identifiers, sizes, and keys: `length_ids`, `finite_mem`, `card_ids_product`,
-  `numSessions_ofTrace_le_concat`, `numSessions_ofTrace_le_append`, `mem_allKeys_ofTrace`.
-* The saturated relation: `saturation_mono`, `saturation_mono_history`, `so_le_saturation`,
-  `satEdges`, `toRel_satEdges`.
-* The last arrival of a writer-first input: `not_rel_nextId`, `not_transGen_nextId`.
 -/
 
 @[expose] public section
@@ -78,120 +69,11 @@ namespace IsolationMonitoring.VectorTime
 
 open Relation History
 
-/-! ### General lemmas
+/-! ### The edge list for the executable vector time -/
 
-The lemmas of this section do not speak about vector times or about the family. -/
+section Edges
 
-section General
-
-/-! #### Natural numbers and lists -/
-
-/-- Let `S` be a finite set of natural numbers that is closed downward. Then `S` contains `i` if and
-only if `i` is less than the number of elements of `S`. -/
-theorem mem_iff_lt_ncard {S : Set ℕ} (hS : S.Finite) (hlow : ∀ i ∈ S, ∀ j < i, j ∈ S) {i : ℕ} :
-    i ∈ S ↔ i < S.ncard := by
-  have h : IsLowerSet S := by
-    intro j k hj hk
-    exact hj.lt_or_eq.elim (fun hlt => hlow _ hk _ hlt) (fun e => e.symm ▸ hk)
-  obtain rfl | ⟨n, rfl⟩ := h.eq_univ_or_Iio
-  · exact absurd hS Set.infinite_univ
-  · rw [Set.ncard_Iio_nat, Set.mem_Iio]
-
-/-- The elements of the lists after `pushAt`. -/
-theorem mem_flatten_pushAt {α : Type} {L : List (List α)} {s : ℕ} {a x : α} :
-    x ∈ (pushAt L s a).flatten ↔ x ∈ L.flatten ∨ x = a := by
-  induction s generalizing L with
-  | zero => cases L <;> simp [pushAt, or_comm, or_left_comm]
-  | succ s ih => cases L <;> simp [pushAt, ih, or_assoc]
-
-/-! #### Identifiers, sizes, and keys -/
-
-section Sizes
-
-variable {κ ν : Type}
-
-/-- The list of the identifiers has one element for each transaction. -/
-theorem length_ids (H : History κ ν) : H.ids.length = H.numTxns := by
-  have h : ∀ L : List (List (Txn κ ν)),
-      ((List.range L.length).map fun s => (L.getD s []).length) = L.map List.length := by
-    intro L
-    refine List.ext_getElem (by simp) fun i h₁ h₂ => ?_
-    simp only [List.length_map, List.length_range] at h₁
-    simp [h₁]
-  simp only [ids, List.length_flatMap, List.length_map, List.length_range, numTxns, session, h]
-
-/-- The transactions of a history are a finite set. -/
-theorem finite_mem (H : History κ ν) : {u | u ∈ H}.Finite :=
-  (List.finite_toSet H.ids).subset fun _ hu => mem_ids.mpr hu
-
-/-- A table with a row for each transaction of `l` and `k` columns has `l.length * k` entries. -/
-theorem card_ids_product (l : List (Arrival κ ν)) (k : ℕ) :
-    ((ofTrace l).ids.toFinset ×ˢ Finset.range k).card = l.length * k := by
-  rw [Finset.card_product, List.toFinset_card_of_nodup (nodup_ids _), length_ids, numTxns_ofTrace,
-    Finset.card_range]
-
-/-- One more arrival does not decrease the number of sessions. -/
-theorem numSessions_ofTrace_le_concat (l : List (Arrival κ ν)) (a : Arrival κ ν) :
-    (ofTrace l).numSessions ≤ (ofTrace (l ++ [a])).numSessions := by
-  rw [ofTrace_concat, add, numSessions_push]
-  exact Nat.le_max_left _ _
-
-/-- A prefix of the input does not have more sessions than the input. -/
-theorem numSessions_ofTrace_le_append (l l' : List (Arrival κ ν)) :
-    (ofTrace l).numSessions ≤ (ofTrace (l ++ l')).numSessions := by
-  induction l' using List.reverseRecOn with
-  | nil => simp
-  | append_singleton l' a ih =>
-    rw [← List.append_assoc]
-    exact ih.trans (numSessions_ofTrace_le_concat _ _)
-
-/-- A key occurs in the history if and only if it occurs in an arrival. -/
-theorem mem_allKeys_ofTrace {l : List (Arrival κ ν)} {k : κ} :
-    k ∈ (ofTrace l).allKeys ↔ ∃ a ∈ l, k ∈ a.txn.ops.map Op.key := by
-  have h : ∀ T, T ∈ (ofTrace l).sessions.flatten ↔ ∃ a ∈ l, T = a.txn := by
-    intro T
-    induction l using List.reverseRecOn with
-    | nil => simp [ofTrace, EmptyCollection.emptyCollection, empty]
-    | append_singleton l a ih =>
-      rw [ofTrace_concat, add, push, mem_flatten_pushAt, ih]
-      simp only [List.mem_append, List.mem_singleton, or_and_right, exists_or, exists_eq_left]
-  have e : (ofTrace l).allKeys =
-      (ofTrace l).sessions.flatten.flatMap fun T => T.ops.map Op.key := by
-    rw [List.flatten_eq_flatMap, List.flatMap_assoc]
-    rfl
-  simp [e, h]
-
-end Sizes
-
-/-! #### The saturated relation -/
-
-/-- Let `I ≤ J` and `J ≤ .cc`. The saturated relation of `J` contains the saturated relation
-of `I`. -/
-theorem saturation_mono {τ κ : Type*} {H : AbsHistory τ κ} {I J : Level} (h : I ≤ J)
-    (hJ : J ≤ .cc) : H.saturation I ≤ H.saturation J := by
-  refine sup_le_sup (le_refl _) ?_
-  rintro t₂ t₁ ⟨t₃, j, k, hr, hne, hw, hp⟩
-  refine ⟨t₃, j, k, hr, hne, hw, ?_⟩
-  have : IsTrans τ fun _ _ => True := ⟨fun _ _ _ _ _ => trivial⟩
-  exact Level.premise_static hJ _ (fun _ _ => True) _ _ _ _
-    (Level.premise_mono (fun _ _ _ => trivial) h
-      (Level.premise_static (_root_.le_trans h hJ) _ _ _ _ _ _ hp))
-
-/-- The saturated relation of a history contains the saturated relation of each sub-history. -/
-theorem saturation_mono_history {τ κ : Type*} {H₁ H₂ : AbsHistory τ κ} (h : H₁ ≤ H₂) (I : Level) :
-    H₁.saturation I ≤ H₂.saturation I := by
-  refine sup_le_sup (AbsHistory.rel_mono h) ?_
-  rintro t₂ t₁ ⟨t₃, j, k, hr, hne, hw, hp⟩
-  obtain ⟨f, hf⟩ := List.sublist_iff_exists_orderEmbedding_getElem?_eq.mp (h.2.2 t₃)
-  exact ⟨t₃, f j, k, by rw [← hf j]; exact hr, hne, hw.mono h,
-    Level.premise_mono_history h f hf hp⟩
-
-variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {I : Level} {l : List (Arrival κ ν)}
-  {a : Arrival κ ν}
-
-/-- The saturated relation contains the session order. -/
-theorem so_le_saturation (H : History κ ν) (I : Level) : H.so ≤ H.toAbs.saturation I :=
-  fun _ _ h => Or.inl (Or.inl h)
+variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν]
 
 /-- The edges of the saturated relation as a list. -/
 def satEdges (I : Level) (H : History κ ν) : FinRel TxnId :=
@@ -199,54 +81,10 @@ def satEdges (I : Level) (H : History κ ν) : FinRel TxnId :=
 
 /-- The edge list gives the saturated relation. -/
 theorem toRel_satEdges (I : Level) (H : History κ ν) :
-    (satEdges I H).toRel = H.toAbs.saturation I := by
-  rw [satEdges, FinRel.toRel_append, AbsHistory.toRel_edges (toAbs_support H),
-    AbsHistory.toRel_inferredEdges (toAbs_support H)]
-  rfl
+    (satEdges I H).toRel = H.toAbs.saturation I :=
+  AbsHistory.toRel_saturationEdges (toAbs_support H) I
 
-/-! #### The last arrival of a writer-first input -/
-
-/-- In a writer-first input, no edge of `so ∪ wr` starts at the last transaction. -/
-theorem not_rel_nextId (h : Admissible.writerFirst (l ++ [a])) (u : TxnId) :
-    ¬ (ofTrace (l ++ [a])).toAbs.rel ((ofTrace l).nextId a.sid) u := by
-  have hle : ofTrace l ≤ ofTrace (l ++ [a]) := ofTrace_le_of_prefix (List.prefix_append _ _)
-  have hmem : ∀ u ∈ ofTrace (l ++ [a]), u ∈ ofTrace l ∨ u = (ofTrace l).nextId a.sid := by
-    intro u hu
-    rw [ofTrace_concat] at hu
-    exact mem_push.mp hu
-  rintro (⟨hs, hi, hu⟩ | hwr)
-  · rcases hmem u hu with hu | rfl
-    · have h₁ : u.idx < ((ofTrace l).session u.sid).length := hu
-      rw [← hs] at h₁
-      exact Nat.lt_asymm hi h₁
-    · exact Nat.lt_irrefl _ hi
-  · obtain ⟨k, hk⟩ := AbsHistory.wr_iff.mp hwr
-    obtain ⟨v, hv, hw⟩ := mem_toAbs_reads.mp hk
-    have hold : ((ofTrace l).writer? k v).isSome := by
-      rcases hmem u (mem_of_mem_reads hk) with hu | rfl
-      · rw [txn_of_le hle hu] at hv
-        exact (Admissible.writerFirst_concat_iff.mp h).1.readsResolved u (mem_ids.mpr hu) _ hv
-      · have e : (ofTrace (l ++ [a])).txn ((ofTrace l).nextId a.sid) = a.txn :=
-          txn_ofTrace_split l [] a
-        rw [e] at hv
-        exact (Admissible.writerFirst_concat_iff.mp h).2.2.2 _ hv
-    obtain ⟨w, hw'⟩ := Option.isSome_iff_exists.mp hold
-    have e := (writer?_of_le hle h.differentiated hw').symm.trans hw
-    rw [Option.some.injEq] at e
-    exact nextId_notMem _ _ (e ▸ mem_of_writer? hw')
-
-/-- In a writer-first input, the last transaction reaches no transaction in the saturated relation
-of a weak level. -/
-theorem not_transGen_nextId (hI : I ≤ .cc) (h : Admissible.writerFirst (l ++ [a])) (u : TxnId) :
-    ¬ TransGen ((ofTrace (l ++ [a])).toAbs.saturation I) ((ofTrace l).nextId a.sid) u := by
-  intro hu
-  obtain ⟨w, hw, -⟩ := TransGen.head'_iff.mp hu
-  rcases saturation_mono hI (le_refl _) _ _ hw with hw | ⟨t₃, j, k, -, -, -, hp⟩
-  · exact not_rel_nextId h w hw
-  · obtain ⟨w', hw', -⟩ := TransGen.head'_iff.mp hp
-    exact not_rel_nextId h w' hw'
-
-end General
+end Edges
 
 /-! ### The vector time -/
 
@@ -347,7 +185,7 @@ differentiated.
 -/
 theorem satTime_le_of_prefix (hp : l₁ <+: l₂) (hd : (ofTrace l₂).Differentiated) (t : TxnId)
     (s : ℕ) : satTime I (ofTrace l₁) t s ≤ satTime I (ofTrace l₂) t s :=
-  vtime_mono (saturation_mono_history (toAbs_mono (ofTrace_le_of_prefix hp) hd) I)
+  vtime_mono (AbsHistory.saturation_mono (I := I) (toAbs_mono (ofTrace_le_of_prefix hp) hd))
     (ofTrace_le_of_prefix hp) t s
 
 /--
@@ -420,7 +258,7 @@ theorem changes_le_of_writerFirst (hI : I ≤ .cc) (h : Admissible.writerFirst (
     rw [ofTrace_concat] at hu
     rcases mem_push.mp hu with hu | rfl
     · exact hs (sid_lt_of_mem hu)
-    · exact not_transGen_nextId hI h t hr
+    · exact Incremental.not_transGen_nextId hI h t hr
   have h' := Set.ncard_le_ncard hsub (Finset.finite_toSet _)
   rwa [Set.ncard_coe_finset, card_ids_product, ← numTxns_ofTrace] at h'
 

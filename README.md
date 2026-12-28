@@ -4,16 +4,9 @@
 A black-box checker gets only the operations that the clients see. It decides if the history
 of these operations satisfies an isolation level.
 
-The framework gives the common vocabulary for machine-checked work on this problem:
-
-- the data model: operations, transactions, sessions, histories, streams;
-- the isolation levels RC, RA, CC, PC, SI, and SER, with their main theorems;
-- a database model, with a serial database as the reference system;
-- the specifications of offline and online checkers, with verified reference checkers;
-- tools for time and space complexity.
-
-Later tasks use the framework to state and prove specific claims. The framework has no `sorry`
-and no new axiom.
+An online checker gets one transaction at a time. The framework specifies its verdict on a
+given set of inputs. The proofs cover six isolation levels, the memory that a checker needs,
+and the work of specific checkers. The reference checkers and the examples are executable.
 
 ## Build
 
@@ -37,20 +30,32 @@ lake test
 
 ## Layout
 
+The library is in `IsolationMonitoring/`. The root `IsolationMonitoring.lean` imports each module.
+
 | Directory | Contents |
 |---|---|
-| `IsolationMonitoring/Foundations` | Relations, acyclicity, linear extension, finite relations, chains, list orders |
-| `IsolationMonitoring/Model` | Operations, transactions, histories, abstract histories, streams |
-| `IsolationMonitoring/Isolation` | Axioms, levels, hierarchy, saturation, restriction, finite search |
-| `IsolationMonitoring/Database` | Stores, serial execution, database systems |
-| `IsolationMonitoring/Checker` | Offline and online checkers, conversions, reference checkers |
-| `IsolationMonitoring/Machine` | Cost model, online algorithms with costs, rerun baseline, query programs, space |
-| `IsolationMonitoring/Complexity` | Size parameters and bounds |
-| `IsolationMonitoring/Examples` | Anomaly histories and the strictness of the hierarchy |
-| `IsolationMonitoring/Targets.lean` | Open claims |
-| `IsolationMonitoringTest` | Executable checks and the axiom audit |
+| `Foundations/` | Relations, orders, restricted transitive closure and counting |
+| `Model/` | Operations, transactions, histories, abstract histories and streams |
+| `Isolation/` | Axioms, levels, hierarchy, saturation, restriction and finite search |
+| `Database/` | Stores, serial execution and database systems |
+| `Checker/` | Offline and online checkers, conversions and reference checkers |
+| `Machine/` | Costs, reruns, query programs and state size |
+| `Complexity/` | Size parameters and bounds |
+| `Examples/` | Anomaly histories and strictness of the hierarchy |
+| `Targets.lean` | Project claims and the names of their proofs |
+| `Monitoring/` | Input conditions, traces, bits, prefixes, arrival order and new edges |
+| `Monitoring/TwoKeys/` | Space bounds with two keys |
+| `Monitoring/NotFinal.lean` | Final verdicts and violating extensions |
+| `Monitoring/SingleSession/` | One session, level equivalence and the store checker |
+| `Monitoring/OneKey/` | Space bounds from permutations of writes |
+| `Monitoring/Incremental/` | Two incremental checkers and their reachability queries |
+| `Monitoring/Forget/` | Old values, distinguishability and equal states |
+| `Monitoring/Pending/` | Completion of histories, three verdicts and late writers |
+| `Monitoring/Staleness/` | A checker for bounded arrival staleness and its state size |
+| `Monitoring/VectorTime/` | Explicit vector times and changes to old entries |
 
-Each file starts with a docstring that lists its main definitions and statements.
+`IsolationMonitoringTest.lean` imports the executable checks and the axiom audit from
+`IsolationMonitoringTest/`. Each module docstring lists the main definitions and statements.
 
 ## From paper concepts to Lean names
 
@@ -65,13 +70,19 @@ All names are in the namespace `IsolationMonitoring`.
 | Session order `so` | `History.so` |
 | Abstract history `(T, so, wr)` | `AbsHistory`, `History.toAbs` |
 | Write-read relation `wr` | `AbsHistory.wr`, `AbsHistory.wrK` |
-| Unique values | `History.Differentiated` |
+| Unique last write of each key and value across transactions | `History.Differentiated` |
 | No thin-air read | `History.ReadsResolved` |
 | Internal consistency | `Txn.IntConsistent`, `History.IntConsistent` |
 | Prefix of a history | `H₁ ≤ H₂` |
 | Arrival of one transaction | `Arrival`, `History.ofTrace` |
 | Batch, stream | `Batch`, `Stream` |
 | Self-contained stream | `Stream.SelfContained` |
+| Clean input with natural keys and values | `Targets.Clean` |
+| Writers present at each prefix | `Admissible.prefixResolved` |
+| Writers arrive before their readers | `Admissible.writerFirst` |
+| Bound on the age of versions at arrival | `Admissible.stale` |
+| No satisfying extension, or both kinds of extension | `Pending.Doomed`, `Pending.Open` |
+| Value that no satisfying continuation can read externally | `Forget.Dead` |
 | Axiom schema of Biswas and Enea | `AxiomHolds`, `Premise` |
 | Isolation level | `Level` (`rc`, `ra`, `cc`, `pc`, `si`, `ser`) |
 | Commit order | `IsCommitOrder` |
@@ -86,6 +97,8 @@ All names are in the namespace `IsolationMonitoring`.
 | Time cost | `Cslib.Algorithms.Lean.TimeM`, `foldlT` |
 | Online algorithm with costs | `OnlineAlg` |
 | Incremental reachability | `ReachQuery`, `ReachProg`, `ReachImpl` |
+| Number of reachability queries and edge insertions | `Incremental.totalQueries` |
+| Number of changes to old vector time entries | `VectorTime.totalChanges` |
 | Distinguishable inputs | `OnlineChecker.Distinguishable` |
 | State size in bits | `OnlineChecker.UsesBits` |
 | Size parameters `n`, `k` | `Params`, `History.params` |
@@ -95,57 +108,389 @@ All names are in the namespace `IsolationMonitoring`.
 
 | Statement | Lean name |
 |---|---|
-| An edge keeps a relation acyclic if and only if its target does not reach its source | `acyclic_sup_edge_iff` |
-| A relation is acyclic if and only if a strict total order contains it | `acyclic_iff_exists_strictTotalOrder` |
-| The executable reachability and acyclicity tests are correct | `FinRel.reachable_iff`, `FinRel.acyclicB_iff` |
+| Test for acyclicity after the addition of one edge | `acyclic_sup_edge_iff` |
+| Acyclicity is equivalent to a strict total extension | `acyclic_iff_exists_strictTotalOrder` |
+| Correct finite graph tests | `FinRel.reachable_iff`, `FinRel.acyclicB_iff` |
 | SER ⇒ SI ⇒ PC ⇒ CC ⇒ RA ⇒ RC | `History.Sat.mono` |
 | Each implication of the hierarchy is strict | `Examples.level_strict`, `Examples.sat_imp_iff_le` |
-| For RC, RA, CC: a history satisfies the level if and only if the saturated graph is acyclic | `History.sat_iff_acyclic` |
-| A prefix of a history that satisfies a level also satisfies it | `History.Sat.of_le` |
-| A commit order exists if and only if a permutation of the transactions is a commit order | `History.sat_iff_exists_perm` |
-| A history has a serial schedule if and only if it is well-formed and satisfies SER | `History.serializable_iff` |
+| Acyclicity of saturation characterizes RC, RA and CC | `History.sat_iff_acyclic` |
+| Prefixes of differentiated histories preserve satisfaction | `History.Sat.of_le` |
+| Permutations suffice for the search for a commit order | `History.sat_iff_exists_perm` |
+| Serial schedules and SER for differentiated histories | `History.serializable_iff` |
 | The serial database provides SER | `serialDb_provides_ser` |
 | The reference checkers are correct | `Reference.search_decides`, `Reference.saturation_decides` |
-| A history that satisfies a level is a decidable property | instance `Decidable (H ⊨ I)` |
-| The rerun of a correct offline checker is a correct online checker | `OfflineChecker.Decides.rerun_monitors` |
-| A correct online checker and a correct offline checker give the same verdict | `OnlineChecker.Monitors.verdictAfter_eq_of_decides` |
-| The total time of the rerun algorithm is the sum of the offline times of all prefixes | `OfflineAlg.rerun_totalTime` |
-| The result of a query program does not depend on the data structure | `ReachImpl.run_eq`, `ReachImpl.numQueries_eq` |
-| A family of `2 ^ N` distinguishable inputs forces `N` bits of state | `OnlineChecker.Monitors.le_bits_of_distinguishable` |
+| Satisfaction is decidable | instance `Decidable (H ⊨ I)` |
+| Reruns preserve correctness | `OfflineChecker.Decides.rerun_monitors` |
+| Correct checkers agree on common inputs | `OnlineChecker.Monitors.verdictAfter_eq_of_decides` |
+| Rerun time sums offline times on nonempty prefixes | `OfflineAlg.rerun_totalTime` |
+| Correct queries agree from equal relations | `ReachImpl.run_eq`, `ReachImpl.numQueries_eq` |
+| Distinguishable inputs force state bits | `OnlineChecker.Monitors.le_bits_of_distinguishable` |
 | `BoundedBy` agrees with `=O[⊤]` of Mathlib | `boundedBy_iff_isBigO` |
 
-## Open claims
+## Proved claims
 
-An open claim is a definition of type `Prop` in `IsolationMonitoring/Targets.lean` that has no
-proof. When a task proves a claim, the definition stays in the file.
+`Monitoring/TwoKeys/LowerBound.lean` proves both space claims on `Targets.Clean`.
 
-The module `IsolationMonitoring/Monitoring/TwoKeys/LowerBound.lean` proves the two claims in the
-file.
-
-| Claim | Lean name | Proof |
+| Levels | Claim | Proof |
 |---|---|---|
-| Space lower bound for online RC, RA, CC checkers on self-contained streams | `Targets.spaceLowerBound_weak` | `TwoKeys.spaceLowerBound_weak_holds` |
-| Space lower bound for online PC, SI, SER checkers on self-contained streams | `Targets.spaceLowerBound_strong` | `TwoKeys.spaceLowerBound_strong_holds` |
+| RC, RA, CC | `Targets.spaceLowerBound_weak` | `TwoKeys.spaceLowerBound_weak_holds` |
+| PC, SI, SER | `Targets.spaceLowerBound_strong` | `TwoKeys.spaceLowerBound_strong_holds` |
 
-The theorems `Targets.SpaceLowerBound.le_bits` and `Targets.SpaceLowerBound.not_finite` show
-what a proof of a claim gives.
+`Targets.SpaceLowerBound I A` gives, for each `N`, a family of `2 ^ N` inputs. Each input
+has at most `c * (N + 1)` operations for a common constant `c`. Each pair of different inputs
+has a common suffix that puts both extended inputs in `A` and gives opposite verdicts for `I`.
+For a checker correct on `A`, the states on the family need at least `N` bits
+(`Targets.SpaceLowerBound.le_bits`). Its state type is infinite
+(`Targets.SpaceLowerBound.not_finite`).
 
-For each `N`, the proofs use a family of `2 ^ N` inputs, `TwoKeys.family N`. Each input has at most
-`2 * (N + 1)` operations, at most two keys, at most two sessions, and at most two operations in
-each transaction. Each writer arrives before its readers.
+## Results on online monitoring
 
-The definition `TwoKeys.Small` gives the small inputs. They are the writer-first inputs in which
-each key and each session is 0 or 1. Each transaction has at most two operations.
+The first column gives the namespace under `IsolationMonitoring`. In the table, **general**
+means any key and value types with decidable equality. **Natural** means that both types are
+`ℕ`. The weak levels are RC, RA and CC. The levels from RA to SER are RA, CC, PC, SI and SER.
+The results apply to all six levels unless the row specifies a level.
 
-- `TwoKeys.le_bits_family` gives the bound in bits. Let an online checker be correct on a set that
-  contains the small inputs. Then the checker needs `N` bits for its states on the family.
-- `TwoKeys.usesBits_family` shows that `N` bits are sufficient for the states of each online checker
-  on the family.
-- `TwoKeys.not_finite_clean` shows that no online checker with a finite number of states is correct
-  on the clean inputs (`Targets.Clean`).
-- `TwoKeys.not_usesBits_ops_le` is about all inputs with at most `m` operations, for `m ≥ 2`. Let an
-  online checker be correct on a set that contains the small inputs. Then no number of bits is
-  sufficient for its states on all inputs with at most `m` operations.
+* A differentiated history has at most one transaction with a given last write of a key and
+  value. A well-formed history has internally consistent transactions and a writer for each
+  external read. A clean input (`Targets.Clean`) has both properties and natural types.
+* `Admissible.prefixResolved` requires differentiation, internal consistency and a writer
+  for each external read at every prefix. A writer-first input (`Admissible.writerFirst`)
+  also requires each writer to arrive strictly before its reader.
+* `UsesBits P b` bounds the bits for a code of the states reached on inputs in `P`.
+  The set on which the checker must be correct can be larger or smaller than `P`.
+* `TwoKeys.Small` restricts writer-first inputs to keys and sessions 0 and 1 and at most
+  two operations per transaction. `OneKey` restricts writer-first inputs to key 0
+  and sessions 0 and 1. `OneKey.OneSession` further restricts the session to 0.
+* `SingleSession.OneSessionAnyKeys` requires a writer-first input with one session.
+  `SingleSession.BoundedInput K V` requires each key to be below `K` and each value below `V`.
+
+<table>
+<thead>
+<tr><th>Topic and types</th><th>Main theorems</th><th>Result</th></tr>
+</thead>
+<tbody>
+<tr>
+<td>TwoKeys<br>Natural</td>
+<td><code>exists_family</code><br><code>spaceLowerBound_small</code></td>
+<td>For each N, the family has 2<sup>N</sup> pairwise distinguishable inputs in
+<code>Small</code> with at most 2(N + 1) operations each.
+This proves the space lower bound on <code>Small</code>.</td>
+</tr>
+<tr>
+<td>TwoKeys<br>Natural</td>
+<td><code>le_bits_family</code><br><code>usesBits_family</code></td>
+<td>Correctness on a set that contains <code>Small</code> requires at least N bits for
+the states on <code>family N</code>. For any checker, N bits suffice on this family.</td>
+</tr>
+<tr>
+<td>TwoKeys<br>Natural</td>
+<td><code>le_bits_bounded</code><br><code>exists_finite_monitors_bounded</code></td>
+<td>Restrict <code>Small</code> to at most N + 2 arrivals and values at most N.
+Each checker correct on this set needs at least N bits for its states on the set.
+A correct finite checker exists on the set.</td>
+</tr>
+<tr>
+<td>TwoKeys<br>Natural</td>
+<td><code>not_usesBits_ops_le</code><br><code>not_finite_clean</code></td>
+<td>For a checker correct on a set that contains <code>Small</code>, no fixed bit count
+suffices on all inputs with at most m operations for m ≥ 2 and unrestricted values.
+Each checker correct on clean inputs has infinitely many states.</td>
+</tr>
+<tr>
+<td>NotFinal<br>Natural</td>
+<td><code>exists_violating_extension</code><br>
+<code>exists_violating_extension_writerFirst</code><br>
+<code>exists_violating_extension_prefixResolved</code></td>
+<td>Each clean, writer-first or <code>prefixResolved</code> input has a suffix of three
+arrivals that preserves the respective input condition and violates all six levels.</td>
+</tr>
+<tr>
+<td>NotFinal<br>General</td>
+<td><code>exists_violating_extension_of_infinite</code></td>
+<td>With a nonempty key type and infinitely many values, each internally consistent input
+in <code>Admissible.selfContained</code> has a three-arrival extension that preserves both
+conditions and violates all six levels.</td>
+</tr>
+<tr>
+<td>NotFinal<br>Natural</td>
+<td><code>violation_final_and_satisfaction_not_final</code><br>
+<code>verdict_final_iff_false</code></td>
+<td>A violation persists on clean extensions, and each clean input has a violating clean
+extension. On a clean input, the verdict of a checker correct on clean inputs stays the same
+on all clean extensions exactly when it is false.</td>
+</tr>
+<tr>
+<td>SingleSession<br>General</td>
+<td><code>sat_iff_sat</code><br><code>sat_iff_execAll</code><br>
+<code>storeChecker_monitors_of_wellFormed</code></td>
+<td>On any input with one session, the levels from RA to SER agree.
+If its history is differentiated and well-formed, these levels hold exactly when execution
+in arrival order from the empty store succeeds. The store checker is correct on this domain
+for each of these levels.</td>
+</tr>
+<tr>
+<td>SingleSession<br>Natural</td>
+<td><code>spaceLowerBound_iff</code><br><code>dichotomy_keys</code></td>
+<td>For writer-first inputs with key 0 and session 0, the space lower bound holds exactly
+at RC. On <code>OneSessionAnyKeys</code> it holds at every level, and with keys restricted
+to any fixed positive initial range it holds exactly at RC.</td>
+</tr>
+<tr>
+<td>SingleSession<br>Natural</td>
+<td><code>value_bound_writes</code><br><code>not_usesBits</code></td>
+<td>Fix a level from RA to SER. Let a checker be correct at this level on writer-first inputs
+with key 0 and session 0. A b-bit code on one or two single-write arrivals with distinct
+values below V requires V ≤ 2<sup>2b</sup>. With unrestricted values, no fixed bit count
+suffices for the states on these inputs with at most two arrivals and two operations.</td>
+</tr>
+<tr>
+<td>SingleSession<br>Natural</td>
+<td><code>store_memory</code><br><code>exists_checker_same_state</code></td>
+<td>From RA to SER, correctness on <code>OneSessionAnyKeys</code> requires at least
+<code>K * Nat.log 2 V</code> bits on <code>BoundedInput K V</code>, and the correct store
+checker uses at most <code>K * Nat.clog 2 (V + 1) + 1</code> bits there. A checker correct
+on <code>OneSessionAnyKeys</code> can reach the same state on two inputs in this set that
+produce different stores.</td>
+</tr>
+<tr>
+<td>OneKey<br>Natural</td>
+<td><code>distinguishable_of_ne</code><br><code>rc_distinguishable_of_ne</code><br>
+<code>spaceLowerBound_oneKey</code></td>
+<td>Different permutations of N writes are distinguishable on <code>OneKey</code>.
+For RC, they are distinguishable even on <code>OneSession</code>.
+The space lower bound holds on <code>OneKey</code> at every level.</td>
+</tr>
+<tr>
+<td>OneKey<br>Natural</td>
+<td><code>factorial_le_card_small</code><br><code>exists_finite_monitors_small</code></td>
+<td>Restrict <code>OneKey</code> to at most N + 2 arrivals, N + 3 operations and values
+at most N. Each correct finite checker on this set needs at least N! states.
+A correct finite checker exists on this set.</td>
+</tr>
+<tr>
+<td>OneKey<br>Natural</td>
+<td><code>factorial_le_two_pow</code><br><code>rc_factorial_le_two_pow</code><br>
+<code>usesBits_u</code></td>
+<td>For a checker correct on <code>OneKey</code>, a code of b bits on the permutation
+family requires N! ≤ 2<sup>b</sup>. The same bound holds for RC with correctness on
+<code>OneSession</code>. For any checker, <code>Nat.clog 2 (N!)</code> bits suffice on
+the family.</td>
+</tr>
+</tbody>
+</table>
+
+For the incremental checkers, a query is an edge insertion or a reachability test.
+The count excludes local operations such as the search for writers. Let `n` be the transaction
+count and `k` the length of the session list, including empty sessions.
+A value is dead for an input set if every extension in the set that adds an external read
+of that value for its key violates the level.
+
+<table>
+<thead>
+<tr><th>Topic and types</th><th>Main theorems</th><th>Result</th></tr>
+</thead>
+<tbody>
+<tr>
+<td>Incremental<br>General</td>
+<td><code>checker_monitors</code><br><code>lastWriterChecker_monitors</code><br>
+<code>checker_verdictAfter_eq_saturation</code><br>
+<code>lastWriterChecker_verdictAfter_eq</code></td>
+<td>With correct reachability, the full rule and the last-writer rule are correct on
+<code>prefixResolved</code> inputs at each weak level. The full rule agrees with reference
+saturation on each prefix. The last-writer rule gives the same verdict as the full rule.</td>
+</tr>
+<tr>
+<td>Incremental<br>Natural</td>
+<td><code>checker_monitors_iff</code><br><code>lastWriterChecker_monitors_iff</code><br>
+<code>checker_not_monitors_clean</code><br><code>lastWriterChecker_not_monitors_clean</code></td>
+<td>With correct reachability, each checker is correct on writer-first inputs exactly at
+the weak levels. Each checker can fail on clean inputs at every weak level.</td>
+</tr>
+<tr>
+<td>Incremental<br>General</td>
+<td><code>totalQueries_checker</code><br><code>totalQueries_rc_le</code></td>
+<td>For a weak level on a <code>prefixResolved</code> input, full-rule queries plus nonempty
+sessions equal n plus the number of write-read pairs plus twice the number of inferred pairs.
+For RC with at most r external reads per transaction, the count is at most n(r² + 1).</td>
+</tr>
+<tr>
+<td>Incremental<br>General</td>
+<td><code>length_newEdges_lastWriter_le</code><br><code>ncard_reverse_le_readAge</code></td>
+<td>On a <code>prefixResolved</code> input, the last-writer rule adds at most (k − 1)r
+new inferred edges for an arrival with r external reads, with k measured after the arrival.
+At a weak level on a writer-first input, a read gives at most as many reverse edges as
+there are intervening writers of the key.</td>
+</tr>
+<tr>
+<td>Incremental<br>Natural</td>
+<td><code>no_linear_bound</code><br><code>no_linear_bound_of_size_one</code></td>
+<td>At each weak level, no linear function of the operation count bounds full-rule queries
+on all writer-first inputs that satisfy the level. For RA and CC this also holds with one
+operation per transaction.</td>
+</tr>
+<tr>
+<td>Incremental<br>General</td>
+<td><code>time_queryRun_le</code></td>
+<td>If each insertion and each reachability test costs at most c, the cost charged to
+<code>queryRun</code> is at most c times the query count for any rule and input.</td>
+</tr>
+<tr>
+<td>Forget<br>General</td>
+<td><code>sat_reader_iff</code></td>
+<td>On a differentiated input, the addition of one transaction with a single read in an
+unused session leaves satisfaction unchanged.</td>
+</tr>
+<tr>
+<td>Forget<br>General, natural for clean inputs</td>
+<td><code>dead_writerFirst_iff</code><br><code>dead_prefixResolved_iff</code><br>
+<code>dead_clean_iff</code></td>
+<td>On each of the three input sets, a value with a writer is dead exactly when the current
+history violates the level. The input and its extensions must belong to the same set.</td>
+</tr>
+<tr>
+<td>Forget<br>General, natural for clean inputs</td>
+<td><code>dead_oneSession_writerFirst_iff</code><br>
+<code>dead_oneSession_prefixResolved_iff</code><br><code>dead_oneSession_clean_iff</code></td>
+<td>Restrict each of those sets to one session. On a satisfying input, a value with a writer
+is dead exactly when the level is at least RA and a later transaction writes the key again.</td>
+</tr>
+<tr>
+<td>Forget<br>General</td>
+<td><code>exists_monitors_iff</code><br><code>exists_monitors_state_map_iff</code><br>
+<code>exists_monitors_run_eq_iff</code></td>
+<td>For any input set, a correct checker can give equal states to all pairs in an equivalence
+stable under one arrival exactly when it relates no distinguishable pair. The same test
+applies to equality under a state map stable under a step. For one pair of equal length,
+indistinguishability alone is necessary and sufficient.</td>
+</tr>
+<tr>
+<td>Forget<br>Natural</td>
+<td><code>not_distinguishable_not_transitive</code><br>
+<code>not_exists_monitors_join</code></td>
+<td>On any set that contains all writer-first inputs and only clean inputs,
+indistinguishability fails transitivity. No correct checker can give equal states to all
+indistinguishable pairs on such a set.</td>
+</tr>
+<tr>
+<td>Forget<br>General</td>
+<td><code>writer_isSome_eq_of_run_eq</code></td>
+<td>With infinitely many values and correctness on all differentiated inputs, equal states
+after two satisfying differentiated inputs imply that the histories agree on the existence
+of a writer for every key and value.</td>
+</tr>
+</tbody>
+</table>
+
+For clean final inputs, a prefix is **doomed** if it has no satisfying clean extension.
+It is **open** if it has both a satisfying and a violating clean extension. The empty suffix
+is allowed. The completion adds one writer for each missing key and value.
+`Fresh d` requires each external read to use one of the last `d` earlier versions of its key
+in arrival order. `Admissible.stale d` requires both `Fresh d` and a writer-first input.
+
+<table>
+<thead>
+<tr><th>Topic and types</th><th>Main theorems</th><th>Result</th></tr>
+</thead>
+<tbody>
+<tr>
+<td>Pending<br>General</td>
+<td><code>exists_sat_extension_iff</code></td>
+<td>A history has a differentiated, well-formed extension that satisfies the level exactly
+when it is differentiated, internally consistent and its completion satisfies the level.</td>
+</tr>
+<tr>
+<td>Pending<br>Natural</td>
+<td><code>open_clean_iff</code><br><code>doomed_clean_iff</code></td>
+<td>A prefix is open exactly when its history is differentiated and internally consistent
+and its completion satisfies the level. All other prefixes are doomed.</td>
+</tr>
+<tr>
+<td>Pending<br>Natural</td>
+<td><code>simpleChecker_monitors</code><br><code>exactChecker_exact</code><br>
+<code>simpleChecker_not_exact</code></td>
+<td>For clean final inputs the simple checker gives a correct three-valued verdict at every
+prefix. The exact checker also reports each doomed prefix immediately. The simple checker
+can defer this report.</td>
+</tr>
+<tr>
+<td>Pending<br>Natural</td>
+<td><code>lateRead_open</code><br><code>lateRead_pending</code><br>
+<code>hiddenRa_satisfied</code><br><code>hiddenRa_doomed</code></td>
+<td>The prefix <code>lateRead</code> is open. Each correct three-valued checker for clean
+final inputs that covers this prefix must return <code>pending</code>.
+The history of <code>hiddenRa</code> satisfies all six levels. This prefix is doomed for
+clean extensions from RA to SER.</td>
+</tr>
+<tr>
+<td>Pending<br>Natural</td>
+<td><code>boundedChecker_monitors</code><br><code>boundedChecker_deadline</code><br>
+<code>cleanWithin_zero_iff</code><br><code>writerFirst_iff_lt</code></td>
+<td>The bounded checker is correct for clean final inputs where writers arrive at most L
+arrivals after their readers. After at least L more arrivals, all external reads of the
+original prefix have writers or the checker reports a violation. At L = 0 the final input
+set is exactly <code>prefixResolved</code>. A clean input is writer-first exactly when
+each matching writer has a smaller arrival index than its reader.</td>
+</tr>
+<tr>
+<td>Staleness<br>General</td>
+<td><code>staleChecker_monitors_fresh</code><br><code>staleChecker_monitors</code></td>
+<td>At each weak level the checker is correct on differentiated inputs with
+<code>Fresh d</code>. This includes every input in <code>Admissible.stale d</code>.</td>
+</tr>
+<tr>
+<td>Staleness<br>General</td>
+<td><code>kept_run_le</code><br><code>entries_run_le</code></td>
+<td>For every input with K keys and k sessions, the checker keeps at most
+M = (K d + k)(1 + k K) transactions. The lists of versions, last transactions, anchors and
+reachability pairs have at most M + M² entries in total.</td>
+</tr>
+<tr>
+<td>Staleness<br>General</td>
+<td><code>serialOrder_arrivalIds</code><br><code>trivial_monitors_stale_one</code></td>
+<td>On <code>Admissible.stale 1</code>, arrival order is a serial schedule.
+The checker that always accepts is correct at every level on this set.</td>
+</tr>
+<tr>
+<td>Staleness<br>General</td>
+<td><code>staleChecker_not_usesBits_stale</code><br>
+<code>exists_finite_monitors_stale_iff</code></td>
+<td>For nonempty key and value types and d ≥ 1, no fixed bit count suffices for the states
+of <code>staleChecker</code> on <code>Admissible.stale d</code> with session 0 alone.
+With at least two possible keys and infinitely many values, a correct finite checker on
+<code>Admissible.stale d</code> exists exactly when d ≤ 1.</td>
+</tr>
+<tr>
+<td>VectorTime<br>General</td>
+<td><code>transGen_saturation_iff_lt_satTime</code><br>
+<code>satTime_le_of_prefix</code></td>
+<td>In the saturated relation, a transaction in the history reaches a target exactly when
+its index is below the corresponding session entry of the target. Entries never decrease
+on an extension with a differentiated history.</td>
+</tr>
+<tr>
+<td>VectorTime<br>General</td>
+<td><code>totalChangesFin_eq</code><br><code>totalChanges_le</code></td>
+<td>The executable count equals the total changes to old rows of the explicit vector time
+table. For every input the total is at most n²k.</td>
+</tr>
+<tr>
+<td>VectorTime<br>Natural</td>
+<td><code>writerFirst_family</code><br><code>params_family</code><br>
+<code>family_sat</code><br><code>family_not_sat</code></td>
+<td>The family is writer-first. For m ≥ 1 it has 5m operations, 3m transactions, three
+sessions and two keys. It satisfies RC, RA and CC for all m. For m ≥ 2 it violates PC,
+SI and SER.</td>
+</tr>
+<tr>
+<td>VectorTime<br>Natural</td>
+<td><code>totalChanges_family</code><br><code>ncard_allChangedEntries_family</code><br>
+<code>not_linear_totalChanges_of_bounded</code></td>
+<td>At a weak level and m ≥ 1, the family gives m² + m(m − 1)/2 changes.
+They affect 2m − 1 different entries. No linear function of the operation count bounds these
+changes on all satisfying writer-first inputs with at most three sessions and two keys.</td>
+</tr>
+</tbody>
+</table>
 
 ## How to add a proof task
 
@@ -155,14 +500,18 @@ each key and each session is 0 or 1. Each transaction has at most two operations
 3. Test the definitions on small histories with `decide` or with `#guard` in the test library.
 4. Run `lake build` and `lake test`. The axiom audit must pass.
 
-## Limits of version 1
+## Scope of the model
 
-- All transactions are committed. An explicit first transaction writes the initial values.
-- Each write to a key has a unique value (`History.Differentiated`).
-- The cost model is abstract. The author of an algorithm selects the operations that use time.
-  A concrete machine is not part of version 1.
-- These subjects are not part of version 1: the AWDIT algorithm, the online algorithm with
-  vector clocks, Tree Clocks, CSST, the polygraph characterization of SER, garbage collection.
+- All transactions are committed. Serial execution starts from an empty store.
+  An input can supply initial values with explicit writes.
+- A transaction can overwrite an intermediate value. A prefix can have unresolved reads.
+- The cost model charges the operations that an algorithm specifies. Query counts alone
+  give no bound on the time for local computations.
+- The staleness bounds count transactions and list entries. Identifiers and values can need
+  more bits as the input grows.
+- The vector time counts apply to a table that keeps all rows current after each arrival.
+  Each change to an old entry counts once at that arrival. Other representations of
+  reachability can use different operations.
 
 ## License
 

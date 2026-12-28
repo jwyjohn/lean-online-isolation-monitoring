@@ -6,6 +6,7 @@ public import IsolationMonitoring.Foundations.FinRel
 public import IsolationMonitoring.Foundations.Chain
 public import IsolationMonitoring.Foundations.ListOrder
 public import IsolationMonitoring.Foundations.RestrictedClosure
+public import IsolationMonitoring.Foundations.Counting
 public import IsolationMonitoring.Model.Op
 public import IsolationMonitoring.Model.Txn
 public import IsolationMonitoring.Model.History
@@ -15,9 +16,9 @@ public import IsolationMonitoring.Model.Stream
 public import IsolationMonitoring.Isolation.Axioms
 public import IsolationMonitoring.Isolation.Level
 public import IsolationMonitoring.Isolation.Hierarchy
-public import IsolationMonitoring.Isolation.Saturation
 public import IsolationMonitoring.Isolation.Restrict
 public import IsolationMonitoring.Isolation.Finite
+public import IsolationMonitoring.Isolation.Saturation
 public import IsolationMonitoring.Database.Store
 public import IsolationMonitoring.Database.Serial
 public import IsolationMonitoring.Database.System
@@ -38,6 +39,10 @@ public import IsolationMonitoring.Targets
 public import IsolationMonitoring.Monitoring.WriterFirst
 public import IsolationMonitoring.Monitoring.Trace
 public import IsolationMonitoring.Monitoring.Bits
+public import IsolationMonitoring.Monitoring.Prefix
+public import IsolationMonitoring.Monitoring.ArrivalOrder
+public import IsolationMonitoring.Monitoring.Arrival
+public import IsolationMonitoring.Monitoring.GoodArrival
 public import IsolationMonitoring.Monitoring.TwoKeys.Family
 public import IsolationMonitoring.Monitoring.TwoKeys.LowerBound
 public import IsolationMonitoring.Monitoring.TwoKeys.BitBounds
@@ -49,16 +54,12 @@ public import IsolationMonitoring.Monitoring.SingleSession.StoreLowerBound
 public import IsolationMonitoring.Monitoring.SingleSession.FewKeys
 public import IsolationMonitoring.Monitoring.SingleSession.SharedState
 public import IsolationMonitoring.Monitoring.SingleSession.Dichotomy
-public import IsolationMonitoring.Monitoring.OneKey.Trace
 public import IsolationMonitoring.Monitoring.OneKey.Family
 public import IsolationMonitoring.Monitoring.OneKey.Bound
-public import IsolationMonitoring.Monitoring.Incremental.Growth
-public import IsolationMonitoring.Monitoring.Incremental.Locality
 public import IsolationMonitoring.Monitoring.Incremental.Program
 public import IsolationMonitoring.Monitoring.Incremental.Checker
 public import IsolationMonitoring.Monitoring.Incremental.Count
 public import IsolationMonitoring.Monitoring.Incremental.LastWriter
-public import IsolationMonitoring.Monitoring.Incremental.Arrivals
 public import IsolationMonitoring.Monitoring.Incremental.Total
 public import IsolationMonitoring.Monitoring.Incremental.Families
 public import IsolationMonitoring.Monitoring.Incremental.Reverse
@@ -69,7 +70,6 @@ public import IsolationMonitoring.Monitoring.Forget.NewReader
 public import IsolationMonitoring.Monitoring.Forget.Dead
 public import IsolationMonitoring.Monitoring.Forget.StateMap
 public import IsolationMonitoring.Monitoring.Forget.Versions
-public import IsolationMonitoring.Monitoring.Pending.Trace
 public import IsolationMonitoring.Monitoring.Pending.Verdict
 public import IsolationMonitoring.Monitoring.Pending.Embedding
 public import IsolationMonitoring.Monitoring.Pending.Completion
@@ -78,7 +78,6 @@ public import IsolationMonitoring.Monitoring.Pending.Examples
 public import IsolationMonitoring.Monitoring.Pending.Lateness
 public import IsolationMonitoring.Monitoring.Staleness.Basic
 public import IsolationMonitoring.Monitoring.Staleness.Checker
-public import IsolationMonitoring.Monitoring.Staleness.Arrival
 public import IsolationMonitoring.Monitoring.Staleness.Invariant
 public import IsolationMonitoring.Monitoring.Staleness.Step
 public import IsolationMonitoring.Monitoring.Staleness.Correct
@@ -87,3 +86,15 @@ public import IsolationMonitoring.Monitoring.Staleness.Serial
 public import IsolationMonitoring.Monitoring.Staleness.Limits
 public import IsolationMonitoring.Monitoring.VectorTime.Basic
 public import IsolationMonitoring.Monitoring.VectorTime.Family
+
+/-!
+# Isolation monitoring
+
+`History` and `Level` specify the input and the isolation level. `OnlineChecker.Monitors`
+specifies correctness. `Reference.search` checks all levels. `Reference.saturation` checks
+RC, RA and CC. The monitoring modules prove space bounds, characterize prefix verdicts and
+give checkers for one session, incremental updates, pending reads and bounded staleness.
+They also count reachability queries and changes to explicit vector times.
+-/
+
+@[expose] public section

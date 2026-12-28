@@ -24,6 +24,8 @@ A relation on `α` has the type `α → α → Prop`. The union of two relations
 * `acyclic_sup_edge_iff`: the relation `r ⊔ Rel.edge u v` is acyclic if and only if `r` is
   acyclic and `v` does not reach `u` in `r`. Incremental cycle detection uses this statement:
   a checker must only make one reachability query before it adds an edge.
+* `acyclic_sup_of_no_out`: edges into a node `t` keep a relation acyclic, if no edge leaves `t`.
+* `acyclic_congr`: two relations with the same transitive closure are acyclic together.
 
 The definition of `Relation.Acyclic` comes from CSLib.
 -/
@@ -121,5 +123,35 @@ theorem acyclic_sup_edge_of_transGen (huv : TransGen r u v) :
     Acyclic (r ⊔ Rel.edge u v) ↔ Acyclic r := by
   refine ⟨fun h => Acyclic.mono le_sup_left h, fun hr => Acyclic.sup_edge hr fun hvu => ?_⟩
   exact hr.irrefl u (huv.trans_left hvu)
+
+section Union
+
+variable {r₁ r₂ : α → α → Prop} {t : α}
+
+/--
+Let each edge of `r₂` go into `t`. Let no edge of `r₁` and no edge of `r₂` leave `t`. Then the
+relation `r₁ ⊔ r₂` is acyclic if `r₁` is acyclic.
+-/
+theorem acyclic_sup_of_no_out (h₁ : Acyclic r₁) (hin : ∀ a b, r₂ a b → b = t)
+    (hout₁ : ∀ b, ¬ r₁ t b) (hout₂ : ∀ b, ¬ r₂ t b) : Acyclic (r₁ ⊔ r₂) := by
+  have hout : ∀ b, ¬ (r₁ ⊔ r₂) t b := fun b h => h.elim (hout₁ b) (hout₂ b)
+  have key : ∀ a b, TransGen (r₁ ⊔ r₂) a b → b ≠ t → TransGen r₁ a b := by
+    intro a b h
+    induction h with
+    | single hab => exact fun hb => TransGen.single (hab.resolve_right fun h => hb (hin _ _ h))
+    | tail _ hcb ih =>
+      intro hb
+      exact (ih fun hc => hout _ (hc ▸ hcb)).tail (hcb.resolve_right fun h => hb (hin _ _ h))
+  refine acyclic_iff.mpr fun a ha => ?_
+  by_cases hat : a = t
+  · obtain ⟨c, hc, -⟩ := TransGen.head'_iff.mp ha
+    exact hout c (hat ▸ hc)
+  · exact h₁.irrefl a (key a a ha hat)
+
+/-- Two relations with the same transitive closure are acyclic together. -/
+theorem acyclic_congr (h : TransGen r₁ = TransGen r₂) : Acyclic r₁ ↔ Acyclic r₂ := by
+  rw [acyclic_iff, acyclic_iff, h]
+
+end Union
 
 end IsolationMonitoring

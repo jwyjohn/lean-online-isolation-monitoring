@@ -1,5 +1,6 @@
 module
 
+public import IsolationMonitoring.Monitoring.Prefix
 public import IsolationMonitoring.Monitoring.Trace
 
 /-!
@@ -27,10 +28,10 @@ the input or new sessions, and they can be equal.
 
 ## Main definitions
 
-* `NotFinal.Unwritten H k v`: no transaction of `H` has `v` as its last write of key `k`.
+* `NotFinal.Unwritten H k v` in `Monitoring/Trace.lean` excludes a last write of `v` to `k`.
 * `NotFinal.extension x a b s s'`: the three arrivals `A`, `B`, and `R`.
-* `NotFinal.IsBadPrefix I A l`: each admissible extension of `l` violates the level `I`.
-* `NotFinal.IsGoodPrefix I A l`: each admissible extension of `l` satisfies the level `I`.
+
+`Monitoring/Prefix.lean` defines `NotFinal.IsBadPrefix` and `NotFinal.IsGoodPrefix`.
 
 ## Main statements
 
@@ -65,33 +66,6 @@ namespace IsolationMonitoring.NotFinal
 open History
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {l : List (Arrival κ ν)} {x : κ} {a b : ν}
-
-/-! ### General lemmas -/
-
-/-- No transaction of `H` has the value `v` as its last write of key `k`. -/
-def Unwritten (H : History κ ν) (k : κ) (v : ν) : Prop :=
-  ∀ t ∈ H, (H.txn t).lastWrite k ≠ some v
-
-omit [DecidableEq ν] in
-/-- A value is unwritten if and only if no arrival has it as its last write of the key. -/
-theorem unwritten_ofTrace_iff {k : κ} {v : ν} :
-    Unwritten (ofTrace l) k v ↔ ∀ c ∈ l, c.txn.lastWrite k ≠ some v := by
-  simpa only [Unwritten, mem_ids] using
-    forall_ids_ofTrace_iff (P := fun T => T.lastWrite k ≠ some v)
-
-omit [DecidableEq ν] in
-/-- If the value type is infinite, two different values are unwritten for each key. -/
-theorem exists_unwritten [Infinite ν] (H : History κ ν) (k : κ) :
-    ∃ a b : ν, a ≠ b ∧ Unwritten H k a ∧ Unwritten H k b := by
-  classical
-  let used : Finset ν := (H.ids.filterMap fun t => (H.txn t).lastWrite k).toFinset
-  have key : ∀ v, v ∉ used → Unwritten H k v := by
-    intro v hv t ht heq
-    exact hv (List.mem_toFinset.mpr (List.mem_filterMap.mpr ⟨t, mem_ids.mpr ht, heq⟩))
-  obtain ⟨a, ha⟩ := Infinite.exists_notMem_finset used
-  obtain ⟨b, hb⟩ := Infinite.exists_notMem_finset (insert a used)
-  rw [Finset.mem_insert, not_or] at hb
-  exact ⟨a, b, fun h => hb.1 h.symm, key a ha, key b hb.2⟩
 
 /-! ### The three transactions -/
 
@@ -403,36 +377,10 @@ theorem violation_final_and_satisfaction_not_final (I : Level) :
   · obtain ⟨w, hlen, hc, hv⟩ := exists_violating_extension h
     exact ⟨w, hlen, hc, hv I⟩
 
-/--
-A bad prefix: each admissible extension of `l` violates the level `I`. The extension can be
-empty. If `l` has no admissible extension, then `l` is a bad prefix and also a good prefix. For
-example, no extension is clean if two transactions of `l` have the same last write of a key.
--/
-def IsBadPrefix (I : Level) (A : List (Arrival κ ν) → Prop) (l : List (Arrival κ ν)) : Prop :=
-  ∀ w, A (l ++ w) → ¬ ofTrace (l ++ w) ⊨ I
-
-/--
-A good prefix: each admissible extension of `l` satisfies the level `I`. The extension can be
-empty. If `l` has no admissible extension, then `l` is a good prefix and also a bad prefix.
--/
-def IsGoodPrefix (I : Level) (A : List (Arrival κ ν) → Prop) (l : List (Arrival κ ν)) : Prop :=
-  ∀ w, A (l ++ w) → ofTrace (l ++ w) ⊨ I
-
-/-- An admissible input is not a bad prefix and a good prefix at the same time. -/
-theorem not_isBadPrefix_and_isGoodPrefix {I : Level} {A : List (Arrival κ ν) → Prop} (h : A l) :
-    ¬ (IsBadPrefix I A l ∧ IsGoodPrefix I A l) := by
-  rintro ⟨hb, hg⟩
-  have h' : A (l ++ []) := by rwa [List.append_nil]
-  exact hb [] h' (hg [] h')
-
 /-- A clean input is a bad prefix if and only if its history violates the level. -/
 theorem isBadPrefix_iff {I : Level} {l : List (Arrival ℕ ℕ)} (h : Targets.Clean l) :
-    IsBadPrefix I Targets.Clean l ↔ ¬ ofTrace l ⊨ I := by
-  constructor
-  · intro hb
-    simpa using hb [] (by simpa using h)
-  · intro hv w hw
-    exact (violation_final_and_satisfaction_not_final I).1 l _ (List.prefix_append l w) hw hv
+    IsBadPrefix I Targets.Clean l ↔ ¬ ofTrace l ⊨ I :=
+  Pending.doomed_iff_of_admissible (A := Targets.Clean) (fun _ hc => hc.1.differentiated) h
 
 /-- No clean input is a good prefix. -/
 theorem not_isGoodPrefix {I : Level} {l : List (Arrival ℕ ℕ)} (h : Targets.Clean l) :

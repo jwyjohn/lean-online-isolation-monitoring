@@ -18,8 +18,8 @@ that a black-box checker gets.
 * `Database.Trace D l`: the list of arrivals `l` is a trace of `D` from the initial state.
 * `Database.Provides D I`: each differentiated trace of `D` gives a history that is consistent
   for level `I`.
-* `serialLts κ ν`, `serialDb κ ν`: the serial database. Its state is a store. It runs each transaction as one
-  atomic step.
+* `serialLts κ ν`, `serialDb κ ν`: the serial database. Its state is a store. It runs each
+  transaction as one atomic step.
 * `History.idsFrom H l`: the identifiers that the arrivals `l` get, in arrival order.
 
 ## Main statements
@@ -107,6 +107,18 @@ theorem so_idsFrom (H : History κ ν) (l : List (Arrival κ ν))
         · exact Or.inl h
         · exact Or.inr (ltOf_cons_self hn hb)
       · exact Or.inr (ltOf_cons_of_ltOf hn h)
+
+theorem idsFrom_append (H : History κ ν) (l₁ l₂ : List (Arrival κ ν)) :
+    H.idsFrom (l₁ ++ l₂) = H.idsFrom l₁ ++ (l₁.foldl add H).idsFrom l₂ := by
+  induction l₁ generalizing H with
+  | nil => rfl
+  | cons a l₁ ih => simp only [List.cons_append, idsFrom, ih, List.foldl_cons]
+
+theorem map_sid_idsFrom (H : History κ ν) (l : List (Arrival κ ν)) :
+    (H.idsFrom l).map TxnId.sid = l.map Arrival.sid := by
+  induction l generalizing H with
+  | nil => rfl
+  | cons a l ih => simp only [idsFrom, List.map_cons, ih, nextId]
 
 end History
 

@@ -8,11 +8,9 @@ meta import IsolationMonitoring
 # Longer inputs for the staleness checker: Read Committed
 
 The checks compare `Staleness.staleChecker` with `Reference.saturation` after each arrival, for the
-level RC. They use four pseudo-random inputs with 32 transactions. The helpers are in
-`IsolationMonitoringTest/Staleness.lean`.
+level RC. They use `longInputs`, `isStale` and `agreeAt` to check four pseudo-random inputs
+with 32 transactions.
 -/
-
-@[expose] public section
 
 namespace IsolationMonitoring.Staleness
 

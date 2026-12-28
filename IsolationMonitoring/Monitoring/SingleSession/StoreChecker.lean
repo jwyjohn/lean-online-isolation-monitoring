@@ -153,7 +153,7 @@ theorem BoundedStore.apply {σ : Store ℕ ℕ} (hσ : BoundedStore K V σ) {T :
   | none => exact hσ k v (by simpa [he] using hv)
   | some w =>
     obtain rfl : w = v := by simpa [he] using hv
-    exact hT _ (mem_ops_of_lastWrite he)
+    exact hT _ (Txn.mem_ops_of_lastWrite he)
 
 theorem BoundedStore.execAll {σ σ' : Store ℕ ℕ} (hσ : BoundedStore K V σ)
     {l : List (Arrival ℕ ℕ)} (hl : BoundedInput K V l)

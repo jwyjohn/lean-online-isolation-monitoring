@@ -22,6 +22,7 @@ value that the store has at that time.
 * `execAll_map_isSome_iff`: a serial execution is possible if and only if each transaction is
   internally consistent and each external read returns the value of the store before the
   transaction.
+* `eq_applyAll_of_execAll`: the result of a serial execution is the store after the last writes.
 * `History.serializable_iff`: **adequacy of the axiom of Serializability.** A differentiated
   history is operationally serializable if and only if it is well-formed and satisfies the level
   `ser`.
@@ -90,6 +91,29 @@ theorem execAll_map_isSome_iff {ι : Type*} (f : ι → Txn κ ν) (σ : Store �
 omit [DecidableEq ν] in
 theorem applyAll_append (σ : Store κ ν) (L₁ L₂ : List (Txn κ ν)) :
     applyAll σ (L₁ ++ L₂) = applyAll (applyAll σ L₁) L₂ := List.foldl_append
+
+omit [DecidableEq ν] in
+/-- The value of a key after some transactions is the last write, or the value before. -/
+theorem applyAll_eq_or (σ : Store κ ν) (L : List (Txn κ ν)) (k : κ) :
+    applyAll σ L k = (applyAll Store.empty L k).or (σ k) := by
+  induction L using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton L T ih =>
+    rw [applyAll_append, applyAll_append]
+    change (T.lastWrite k).or (applyAll σ L k) =
+      ((T.lastWrite k).or (applyAll Store.empty L k)).or (σ k)
+    rw [ih, Option.or_assoc]
+
+/-- The result of a serial execution is the store after the last writes. -/
+theorem eq_applyAll_of_execAll {σ σ' : Store κ ν} {L : List (Txn κ ν)}
+    (h : execAll σ L = some σ') : σ' = applyAll σ L := by
+  induction L generalizing σ with
+  | nil => exact (Option.some.inj h).symm
+  | cons T L ih =>
+    rw [execAll, Option.bind_eq_some_iff] at h
+    obtain ⟨σ₁, h₁, h₂⟩ := h
+    rw [ih h₂, Txn.exec_eq_apply h₁]
+    rfl
 
 omit [DecidableEq ν] in
 /-- Transactions that do not write `k` do not change the value of `k`. -/

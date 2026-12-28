@@ -56,43 +56,6 @@ def OneSessionOneKey (l : List (Arrival ℕ ℕ)) : Prop :=
 theorem OneSessionOneKey.singleSession {l : List (Arrival ℕ ℕ)} (h : OneSessionOneKey l) :
     SingleSession l := ⟨0, fun a ha => (h.2 a ha).1⟩
 
-/-! ### General lemmas
-
-These lemmas are about inputs with all arrivals in session 0.
--/
-
-section SessionZero
-
-variable {κ ν : Type} {l : List (Arrival κ ν)}
-
-/-- Session 0 contains all transactions of the input. -/
-theorem session_zero (h : ∀ a ∈ l, a.sid = 0) :
-    (ofTrace l).session 0 = l.map Arrival.txn := by
-  rw [session_ofTrace, List.filter_eq_self.mpr fun a ha => decide_eq_true (h a ha)]
-
-/-- The identifiers are the positions of the input in session 0. -/
-theorem mem_iff_of_session_zero (h : ∀ a ∈ l, a.sid = 0) {t : TxnId} :
-    t ∈ ofTrace l ↔ ∃ i < l.length, t = ⟨0, i⟩ := by
-  constructor
-  · intro ht
-    obtain ⟨a, ha, hs, -⟩ := exists_arrival_of_mem_ofTrace ht
-    obtain ⟨s, i⟩ := t
-    have hs' : s = 0 := hs.symm.trans (h a ha)
-    subst hs'
-    rw [mem_def, session_zero h, List.length_map] at ht
-    exact ⟨i, ht, rfl⟩
-  · rintro ⟨i, hi, rfl⟩
-    rw [mem_def, session_zero h, List.length_map]
-    exact hi
-
-/-- The transaction with position `i` is the transaction of the arrival with position `i`. -/
-theorem txn_of_session_zero (h : ∀ a ∈ l, a.sid = 0) {i : ℕ} (hi : i < l.length) :
-    (ofTrace l).txn ⟨0, i⟩ = l[i].txn := by
-  have hi' : i < (l.map Arrival.txn).length := by rwa [List.length_map]
-  rw [txn, session_zero h, List.getD_eq_getElem _ _ hi', List.getElem_map]
-
-end SessionZero
-
 /-! ### The writers and the reader -/
 
 /-- One transaction of session 0 for each value. It writes the value to key 0. -/
@@ -246,9 +209,9 @@ theorem sat_rc_iff (hxs : xs.Nodup) (hv : v ∈ xs) (hw : w ∈ xs) (hne : v ≠
         exact hne ((List.idxOf_inj hv).mp (TxnId.mk.inj e).2)
       exact absurd (IsTrans.trans _ _ _ h₁ h₂) (Std.Irrefl.irrefl _)
   · intro h
-    refine sat_iff_exists_perm.mpr ⟨_, arrivalOrder_perm _, fun a b hab => ?_,
+    refine sat_iff_exists_perm.mpr ⟨_, Incremental.arrivalIds_perm _, fun a b hab => ?_,
       fun t₃ j k t₁ t₂ hr _ _ hp => ?_⟩
-    · refine ltOf_arrivalOrder_of_so ?_
+    · refine Incremental.ltOf_arrivalIds_of_so ?_
       rcases hab with hab | hab
       · exact hab
       · obtain ⟨⟨k, t⟩, hmem, rfl⟩ := List.mem_map.mp hab
@@ -260,7 +223,7 @@ theorem sat_rc_iff (hxs : xs.Nodup) (hv : v ∈ xs) (hw : w ∈ xs) (hne : v ≠
           rcases hmem with ⟨-, rfl⟩ | ⟨-, rfl⟩
           · exact (so_iff le_rfl).mpr hiv
           · exact (so_iff le_rfl).mpr hiw
-    · refine ltOf_arrivalOrder_of_so ?_
+    · refine Incremental.ltOf_arrivalIds_of_so ?_
       obtain ⟨i, hij, hi⟩ := hp
       rcases mem_cases (mem_of_mem_reads (List.mem_of_getElem? hr)) with ⟨n, hn, rfl⟩ | rfl
       · rw [reads_writer hn] at hr

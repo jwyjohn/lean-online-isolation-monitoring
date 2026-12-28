@@ -61,6 +61,12 @@ instance : LinearOrder Level := LinearOrder.lift' rank rank_injective
 
 theorem le_def {I J : Level} : I ≤ J ↔ I.rank ≤ J.rank := Iff.rfl
 
+/-- Read Committed is the weakest level. -/
+theorem rc_le (I : Level) : rc ≤ I := by cases I <;> decide
+
+/-- Serializability is the strongest level. -/
+theorem le_ser (I : Level) : I ≤ ser := by cases I <;> decide
+
 /-- All levels of the framework. -/
 def all : List Level := [rc, ra, cc, pc, si, ser]
 

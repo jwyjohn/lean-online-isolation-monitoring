@@ -31,6 +31,8 @@ makes queries. A data structure is an implementation of the queries with costs.
 * `ReachImpl.numQueries_eq`: two correct implementations get the same number of queries.
 * `ReachImpl.run_time_le`: if each operation uses at most `c` time units, the run uses at most
   `c * numQueries` time units.
+* `ReachImpl.run_bind`, `ReachImpl.numQueries_bind`: the run and the number of queries of a
+  sequence of two programs.
 * `ReachImpl.naive_correct`: the naive implementation is correct.
 -/
 
@@ -160,6 +162,36 @@ theorem run_time_le (c : ℕ) (hadd : ∀ s u v, (M.addEdge s u v).time ≤ c)
       have h₂ := ih (M.reachable s u v).ret s
       rw [Nat.mul_add, Nat.mul_one]
       omega
+
+/-- The run of a sequence: run the first program, then run the second program on its result. -/
+theorem run_bind {γ : Type} (M : ReachImpl α) (p : ReachProg α β) (f : β → ReachProg α γ)
+    (s : M.State) : M.run (p >>= f) s = M.run p s >>= fun x => M.run (f x.1) x.2 := by
+  induction p generalizing s with
+  | pure b => simp [ReachImpl.run]
+  | liftBind op k ih =>
+    cases op with
+    | addEdge u v =>
+      change (M.addEdge s u v >>= fun s' => M.run (k PUnit.unit >>= f) s') = _
+      simp only [ih, ReachImpl.run, bind_assoc]
+    | reachable u v =>
+      change (M.reachable s u v >>= fun b => M.run (k b >>= f) s) = _
+      simp only [ih, ReachImpl.run, bind_assoc]
+
+/-- The number of queries of a sequence is the sum of the numbers of the two parts. -/
+theorem numQueries_bind {γ : Type} (M : ReachImpl α) (p : ReachProg α β) (f : β → ReachProg α γ)
+    (s : M.State) :
+    M.numQueries (p >>= f) s =
+      M.numQueries p s + M.numQueries (f (M.run p s).ret.1) (M.run p s).ret.2 := by
+  induction p generalizing s with
+  | pure b => simp [ReachImpl.numQueries, ReachImpl.run]
+  | liftBind op k ih =>
+    cases op with
+    | addEdge u v =>
+      change 1 + M.numQueries (k PUnit.unit >>= f) (M.addEdge s u v).ret = _
+      simp only [ih, ReachImpl.numQueries, ReachImpl.run, TimeM.ret_bind, Nat.add_assoc]
+    | reachable u v =>
+      change 1 + M.numQueries (k (M.reachable s u v).ret >>= f) s = _
+      simp only [ih, ReachImpl.numQueries, ReachImpl.run, TimeM.ret_bind, Nat.add_assoc]
 
 /-- The naive implementation: an edge list and the reference reachability test. -/
 def naive (α : Type) [DecidableEq α] : ReachImpl α where

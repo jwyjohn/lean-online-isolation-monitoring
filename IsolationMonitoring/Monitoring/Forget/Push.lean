@@ -25,15 +25,6 @@ shared file `Monitoring/Trace.lean` contains the conditions that keep the input 
   This transaction keeps each level.
 * `Forget.sat_concat_rc`: a transaction with no write and at most one external read keeps Read
   Committed.
-
-## General lemmas
-
-* `Forget.txn_push_of_ne`, `Forget.so_push_nextId`, `Forget.not_so_push_nextId`,
-  `Forget.so_of_so_push`: the transactions and the session order after `History.push`.
-* `Forget.differentiated_concat_of_not_writes`: an arrival with no write keeps the history
-  differentiated.
-* `Forget.exists_writer_of_writes`: in a differentiated history, each transaction that writes a key
-  is the writer of a value.
 -/
 
 @[expose] public section
@@ -42,60 +33,10 @@ namespace IsolationMonitoring.Forget
 
 open History
 
-/-! ### General lemmas -/
-
-section Push
-
-variable {κ ν : Type} {H : History κ ν} {T : Txn κ ν} {s : ℕ} {t a b : TxnId}
-
-/-- The new transaction does not change a different transaction. -/
-theorem txn_push_of_ne (h : t ≠ H.nextId s) : (H.push s T).txn t = H.txn t := by
-  by_cases ht : t ∈ H
-  · exact txn_push_of_mem s T ht
-  · rw [txn_of_notMem ht, txn_of_notMem fun h' => (mem_push.mp h').elim ht h]
-
-/-- The session predecessors of the new transaction are the old transactions of its session. -/
-theorem so_push_nextId : (H.push s T).so a (H.nextId s) ↔ a ∈ H ∧ a.sid = s := by
-  constructor
-  · rintro ⟨h₁, h₂, -⟩
-    have h₁ : a.sid = s := h₁
-    have h₂ : a.idx < (H.session s).length := h₂
-    exact ⟨by rw [mem_def, h₁]; exact h₂, h₁⟩
-  · rintro ⟨h, rfl⟩
-    exact ⟨rfl, h, mem_push.mpr (Or.inr rfl)⟩
-
-/-- The new transaction has no session successor. -/
-theorem not_so_push_nextId : ¬ (H.push s T).so (H.nextId s) b := by
-  rintro ⟨h₁, h₂, h₃⟩
-  rcases mem_push.mp h₃ with h | rfl
-  · have h₁ : s = b.sid := h₁
-    have h₂ : (H.session s).length < b.idx := h₂
-    rw [mem_def, ← h₁] at h
-    omega
-  · exact Nat.lt_irrefl _ h₂
-
-/-- A session order edge to an old transaction is an old edge. -/
-theorem so_of_so_push (hb : b ≠ H.nextId s) (h : (H.push s T).so a b) : H.so a b :=
-  ⟨h.1, h.2.1, (mem_push.mp h.2.2).resolve_right hb⟩
-
-end Push
-
 variable {κ ν : Type} [DecidableEq κ] {l : List (Arrival κ ν)} {a : Arrival κ ν}
   {t : TxnId} {k : κ} {v : ν} {I : Level}
 
-/-- An arrival with no write keeps the history differentiated. -/
-theorem differentiated_concat_of_not_writes (hd : (ofTrace l).Differentiated)
-    (hw : ∀ k, ¬ a.txn.Writes k) : (ofTrace (l ++ [a])).Differentiated :=
-  differentiated_ofTrace_concat_iff.mpr
-    ⟨hd, fun _ _ k _ _ h => hw k (Txn.writes_of_lastWrite h)⟩
-
 variable [DecidableEq ν]
-
-/-- In a differentiated history, each transaction that writes a key is the writer of a value. -/
-theorem exists_writer_of_writes {H : History κ ν} (hd : H.Differentiated)
-    (hk : (H.txn t).Writes k) : ∃ v, H.writer? k v = some t := by
-  obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (Txn.lastWrite_isSome.mpr hk)
-  exact ⟨v, (writer?_eq_some_iff hd).mpr ⟨mem_of_toAbs_writes hk, hv⟩⟩
 
 /-! ### The abstract history after one more arrival -/
 

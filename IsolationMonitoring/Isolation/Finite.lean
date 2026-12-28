@@ -24,6 +24,8 @@ procedures and the database model use this statement.
 * `AbsHistory.sat_iff_exists_perm`: `H` satisfies `I` if and only if a permutation `p` of `ids`
   exists such that `SatWith I H (ltOf p)`.
 * `History.sat_iff_exists_perm`: the same statement for a concrete history and `H.ids`.
+* `History.mem_of_rel`, `History.mem_of_transGen_rel`: the two ends of an edge or a path of
+  `so ∪ wr` are in the history.
 -/
 
 @[expose] public section
@@ -156,6 +158,42 @@ commit order. -/
 theorem sat_iff_exists_perm {I : Level} :
     H ⊨ I ↔ ∃ p : List TxnId, p.Perm H.ids ∧ SatWith I H.toAbs (ltOf p) :=
   AbsHistory.sat_iff_exists_perm (toAbs_support H) (nodup_ids H)
+
+/-! ### The members of an edge or a path are in the history -/
+
+section Members
+
+variable {a b : TxnId}
+
+/-- The two ends of an edge of `so ∪ wr` are in the history. -/
+theorem mem_of_rel (h : H.toAbs.rel a b) : a ∈ H ∧ b ∈ H :=
+  ⟨mem_ids.mp ((toAbs_support H).rel_left h), mem_ids.mp ((toAbs_support H).rel_right h)⟩
+
+/-- The two ends of a write-read edge are in the history. -/
+theorem mem_of_wr (h : H.toAbs.wr a b) : a ∈ H ∧ b ∈ H :=
+  mem_of_rel (Or.inr h)
+
+/-- The two ends of a path of `so ∪ wr` are in the history. -/
+theorem mem_of_transGen_rel (h : TransGen H.toAbs.rel a b) : a ∈ H ∧ b ∈ H := by
+  obtain ⟨_, hac, -⟩ := TransGen.head'_iff.mp h
+  obtain ⟨_, -, hcb⟩ := TransGen.tail'_iff.mp h
+  exact ⟨(mem_of_rel hac).1, (mem_of_rel hcb).2⟩
+
+/-- An ancestor of a transaction of the history is in the history. -/
+theorem reflTransGen_rel_mem (h : ReflTransGen H.toAbs.rel a b) (hb : b ∈ H) : a ∈ H := by
+  rcases ReflTransGen.cases_head h with rfl | ⟨c, hac, -⟩
+  · exact hb
+  · exact (mem_of_rel hac).1
+
+/-- Let the relation `so ∪ wr` be acyclic, and let `b` be a transaction of the history. Then an
+ancestor of `b` in the same session does not have a larger index than `b`. -/
+theorem idx_le_of_reflTransGen (hac : Acyclic H.toAbs.rel) (hs : a.sid = b.sid) (hb : b ∈ H)
+    (h : ReflTransGen H.toAbs.rel a b) : a.idx ≤ b.idx := by
+  by_contra hlt
+  have hso : H.toAbs.rel b a := Or.inl ⟨hs.symm, Nat.lt_of_not_le hlt, reflTransGen_rel_mem h hb⟩
+  exact hac.irrefl b (TransGen.head' hso h)
+
+end Members
 
 end History
 

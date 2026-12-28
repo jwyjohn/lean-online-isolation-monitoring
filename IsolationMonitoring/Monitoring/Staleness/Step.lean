@@ -83,10 +83,11 @@ change. -/
 theorem isAnchor_push_of_ne (h : GoodArrival H s T) (he : e.node ∈ H) :
     IsAnchor (H.push s T) e ↔ IsAnchor H e := by
   have hr : ∀ a, ReflTransGen (H.push s T).toAbs.rel a e.node ↔
-      ReflTransGen H.toAbs.rel a e.node := fun a => reflTransGen_rel_push_of_ne h (ne_nextId he)
+      ReflTransGen H.toAbs.rel a e.node := fun a =>
+    reflTransGen_rel_push_of_ne h (ne_nextId_of_mem he)
   have hw : ∀ a, ReflTransGen H.toAbs.rel a e.node →
       ((H.push s T).toAbs.Writes a e.key ↔ H.toAbs.Writes a e.key) := fun a ha =>
-    writes_push_of_ne (ne_nextId (reflTransGen_rel_mem ha he))
+    writes_push_of_ne (ne_nextId_of_mem (reflTransGen_rel_mem ha he))
   simp only [IsAnchor, hr]
   constructor
   · rintro ⟨h₁, h₂, h₃⟩
@@ -114,7 +115,7 @@ theorem mem_newAnchors_iff (h : GoodArrival H s T)
     obtain ⟨-, ⟨rfl, hx⟩ | ⟨p, hp, hA⟩⟩ := mem_candidates.mp hc
     · exact ⟨writes_push_new.mpr hx, ReflTransGen.refl⟩
     · obtain ⟨-, hw, hcp, -⟩ := (inv.anchors _).mp hA
-      exact ⟨(writes_push_of_ne (ne_nextId (mem_of_toAbs_writes hw))).mpr hw,
+      exact ⟨(writes_push_of_ne (ne_nextId_of_mem (mem_of_toAbs_writes hw))).mpr hw,
         ((transGen_rel_push h).mpr (Or.inr ⟨⟨p, inv.parent_of_mem hp, hcp⟩, rfl⟩)).to_reflTransGen⟩
   -- each such writer has a candidate at or after it in its session
   have hcompl : ∀ c, (H.push s T).toAbs.Writes c x →
@@ -128,13 +129,13 @@ theorem mem_newAnchors_iff (h : GoodArrival H s T)
       exact ⟨_, mem_candidates.mpr ⟨rfl, Or.inl ⟨rfl, writes_push_new.mp hw⟩⟩, rfl, Nat.le_refl _⟩
     · rcases (transGen_rel_push h).mp hc with hc | ⟨⟨p, hp, hcp⟩, -⟩
       · obtain ⟨y, -, hy⟩ := TransGen.tail'_iff.mp hc
-        exact absurd (rel_mem_right hy) (nextId_notMem H s)
+        exact absurd (mem_of_rel hy).2 (nextId_notMem H s)
       · obtain ⟨p', hp', hpp⟩ := inv.exists_parent hp
         have hr : ReflTransGen H.toAbs.rel c p' := by
           rcases hpp with rfl | hpp
           · exact hcp
           · exact hcp.tail (Or.inl hpp)
-        have hw' := (writes_push_of_ne (ne_nextId (reflTransGen_rel_mem hcp hp.mem))).mp hw
+        have hw' := (writes_push_of_ne (ne_nextId_of_mem (reflTransGen_rel_mem hcp hp.mem))).mp hw
         obtain ⟨c', hc', hs, hle⟩ := exists_anchor hw' hr
         exact ⟨c', mem_candidates.mpr ⟨rfl, Or.inr ⟨p', hp', (inv.anchors _).mpr
           ⟨live_of_mem_prev_append hlive hp', hc'⟩⟩⟩, hs, hle⟩
@@ -180,8 +181,8 @@ theorem update (hI : I ≤ .cc) (h : GoodArrival H s T)
       rintro ⟨ha, hb, hab⟩
       obtain ⟨c, hac, -⟩ := TransGen.head'_iff.mp hab
       obtain ⟨c', -, hcb⟩ := TransGen.tail'_iff.mp hab
-      exact ⟨ha.resolve_right fun e => hnot (e ▸ (saturation_mem hac).1),
-        hb.resolve_right fun e => hnot (e ▸ (saturation_mem hcb).2), hab⟩)
+      exact ⟨ha.resolve_right fun e => hnot (e ▸ (mem_of_saturation hac).1),
+        hb.resolve_right fun e => hnot (e ▸ (mem_of_saturation hcb).2), hab⟩)
     inv.violation (fun p hp => newEdges_kept hlive hp)
   have hclosure := inv.transGen_newEdges (s := s) hI hlive
   rw [← saturation_push hI h] at hclosure

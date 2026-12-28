@@ -70,7 +70,8 @@ theorem run_append (l₁ l₂ : List (Arrival κ ν)) :
 
 end Run
 
-variable [DecidableEq κ] [DecidableEq ν] (C : OnlineChecker κ ν) (I : Level) (A A' : List (Arrival κ ν) → Prop)
+variable [DecidableEq κ] [DecidableEq ν] (C : OnlineChecker κ ν) (I : Level)
+  (A A' : List (Arrival κ ν) → Prop)
 
 /-- Each reported violation is a violation. -/
 def Sound : Prop := ∀ l, A l → C.verdictAfter l = false → ¬ ofTrace l ⊨ I

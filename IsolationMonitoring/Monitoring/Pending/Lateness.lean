@@ -352,7 +352,7 @@ theorem expiredRead_doomed (I : Level) : Doomed I (CleanWithin 1) expiredRead :=
 verdict. -/
 theorem expiredRead_not_doomed (I : Level) : ¬ Doomed I Clean expiredRead := by
   have h : ¬ Doomed .ser Clean expiredRead := by decide +kernel
-  exact fun hd => h (hd.mono_level (le_ser I))
+  exact fun hd => h (hd.mono_level (Level.le_ser I))
 
 /-- Before the last arrival, the example has an extension in `CleanWithin 1`. Thus the number of
 arrivals in the definition of `Expired` is necessary. -/

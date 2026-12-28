@@ -1,8 +1,7 @@
 module
 
+public import IsolationMonitoring.Foundations.Counting
 public import IsolationMonitoring.Monitoring.Incremental.Checker
-public import Mathlib.Algebra.Order.BigOperators.Group.List
-public import Mathlib.SetTheory.Cardinal.NatCard
 
 /-!
 # The number of queries of the incremental checker
@@ -50,31 +49,6 @@ The names with `_of_writerFirst` give the same statements for writer-first input
 namespace IsolationMonitoring.Incremental
 
 open History Relation Cslib.Algorithms.Lean
-
-/-! ### General lemmas -/
-
-/-- The number of elements of a set is the length of each list without duplicates that has the
-same elements. -/
-theorem ncard_eq_length {α : Type*} [DecidableEq α] {S : Set α} {L : List α} (hL : L.Nodup)
-    (h : ∀ x, x ∈ L ↔ x ∈ S) : S.ncard = L.length := by
-  have hS : S = {x | x ∈ L} := Set.ext fun x => (h x).symm
-  rw [hS, List.ncard_ofPred_mem, List.dedup_eq_self.mpr hL]
-
-/-- If a list contains each element of a set, the set has at most as many elements as the list. -/
-theorem ncard_le_length {α : Type*} [DecidableEq α] {S : Set α} {L : List α}
-    (h : ∀ x ∈ S, x ∈ L) : S.ncard ≤ L.length := by
-  have hS : S ⊆ {x | x ∈ L} := h
-  refine (Set.ncard_le_ncard hS (List.finite_toSet L)).trans ?_
-  rw [List.ncard_ofPred_mem]
-  exact (List.dedup_sublist L).length_le
-
-/-- If each element gives a list of at most `c` elements, the joined list has at most
-`c * L.length` elements. -/
-theorem length_flatMap_le {α β : Type*} (c : ℕ) (f : α → List β) (L : List α)
-    (h : ∀ x ∈ L, (f x).length ≤ c) : (L.flatMap f).length ≤ c * L.length := by
-  rw [List.length_flatMap, Nat.mul_comm]
-  simpa only [List.length_map, Nat.nsmul_eq_mul] using
-    List.sum_le_length_nsmul (L.map fun x => (f x).length) c (by simpa using h)
 
 /-! ### The count from an arbitrary state -/
 
@@ -124,8 +98,8 @@ theorem numQueries_stepProg (R : EdgeRule κ ν) (M : ReachImpl TxnId) (c : Loca
       (if c.hist.session a.sid = [] then 0 else 1) +
       {u | (c.hist.add a).toAbs.wr u (c.hist.nextId a.sid)}.ncard +
       2 * (newEdges R c a).length := by
-  rw [stepProg, numQueries_bind, numQueries_bind, numQueries_addEdges, numQueries_addChecked,
-    baseEdges, List.length_append, length_sessionEdges, length_wrEdges]
+  rw [stepProg, ReachImpl.numQueries_bind, ReachImpl.numQueries_bind, numQueries_addEdges,
+    numQueries_addChecked, baseEdges, List.length_append, length_sessionEdges, length_wrEdges]
   rfl
 
 /-- The number of queries of one step after the arrivals `l`, for each rule. The last term counts

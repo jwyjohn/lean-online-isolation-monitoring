@@ -1,14 +1,9 @@
 module
 
-public import IsolationMonitoring.Monitoring.Trace
-public import IsolationMonitoring.Isolation.Saturation
-public import IsolationMonitoring.Isolation.Finite
+public import IsolationMonitoring.Monitoring.Arrival
 
 /-!
-# General lemmas about histories and one arrival
-
-This file contains only general lemmas. They do not need a staleness bound, and they do not speak
-about a checker.
+# Edges from an arrival with earlier writers
 
 Let `T` be a new transaction after the history `H`, and let the new history be differentiated. Let
 each external read of `H` and each external read of `T` have a writer in `H`. Then `T` has no
@@ -17,7 +12,6 @@ of `T`. This file proves these statements.
 
 ## Main definitions
 
-* `Staleness.arrivalIds l`: the identifiers of the transactions in arrival order.
 * `Staleness.GoodArrival H s T`: the conditions above for the transaction `T` in session `s`.
 * `Staleness.newReads H T`: the external reads of `T` with their writers in `H`.
 * `Staleness.Parent H s rs p`: `p` is an earlier transaction of session `s` or a writer in `rs`.
@@ -28,11 +22,8 @@ of `T`. This file proves these statements.
 
 ## Main statements
 
-The last four statements need the conditions `GoodArrival H s T`.
+These statements need the conditions `GoodArrival H s T`.
 
-* `ltOf_concat`: the position order of a list with a new last element that is not in the list.
-* `Staleness.arrivalIds_concat`: the arrival order after one more arrival.
-* `Staleness.arrivalIds_perm`: `arrivalIds l` contains each transaction of the history one time.
 * `Staleness.rel_push`: `so ∪ wr` after the arrival.
 * `Staleness.transGen_rel_push`: the ancestors after the arrival.
 * `Staleness.inferred_push`: the inferred edges after the arrival, for RC, RA, and CC.
@@ -43,71 +34,14 @@ The last four statements need the conditions `GoodArrival H s T`.
 
 namespace IsolationMonitoring
 
-/-! ### General lemmas: the arrival order -/
-
-/-- The position order of a list with a new last element `t`. The element `t` is not in the list
-`p`. -/
-theorem ltOf_concat {α : Type*} [DecidableEq α] {p : List α} {a b t : α} (ht : t ∉ p) :
-    ltOf (p ++ [t]) a b ↔ ltOf p a b ∨ a ∈ p ∧ b = t := by
-  by_cases hb : b = t
-  · subst hb
-    rw [ltOf_append_cons_left ht]
-    exact ⟨fun h => Or.inr ⟨h, rfl⟩, fun h => h.elim ltOf.mem_left And.left⟩
-  · constructor
-    · rintro ⟨h₁, h₂, h₃⟩
-      have hbp : b ∈ p := (List.mem_append.mp h₂).resolve_right (by simp [hb])
-      have hap : a ∈ p := by
-        by_contra ha
-        have hat : a = t := by simpa [ha] using h₁
-        rw [hat, idxOf_append_cons_self ht, List.idxOf_append_of_mem hbp] at h₃
-        exact absurd (List.idxOf_lt_length_of_mem hbp) (by omega)
-      rw [List.idxOf_append_of_mem hap, List.idxOf_append_of_mem hbp] at h₃
-      exact Or.inl ⟨hap, hbp, h₃⟩
-    · rintro (⟨h₁, h₂, h₃⟩ | ⟨-, h⟩)
-      · refine ⟨List.mem_append_left _ h₁, List.mem_append_left _ h₂, ?_⟩
-        rw [List.idxOf_append_of_mem h₁, List.idxOf_append_of_mem h₂]
-        exact h₃
-      · exact absurd h hb
-
 namespace Staleness
 
 open History Relation
 
-section Order
-
-variable {κ ν : Type} {u : TxnId}
-
-/-- The identifiers of the transactions in arrival order. This is `History.idsFrom` for the empty
-history. -/
-abbrev arrivalIds (l : List (Arrival κ ν)) : List TxnId := idsFrom ∅ l
-
-/-- The identifiers that the arrivals get, after one more arrival. -/
-theorem idsFrom_concat (H : History κ ν) (l : List (Arrival κ ν)) (a : Arrival κ ν) :
-    H.idsFrom (l ++ [a]) = H.idsFrom l ++ [(l.foldl add H).nextId a.sid] := by
-  induction l generalizing H with
-  | nil => rfl
-  | cons b l ih => exact congrArg (H.nextId b.sid :: ·) (ih (H.add b))
-
-/-- The arrival order after one more arrival. -/
-theorem arrivalIds_concat (l : List (Arrival κ ν)) (a : Arrival κ ν) :
-    arrivalIds (l ++ [a]) = arrivalIds l ++ [(ofTrace l).nextId a.sid] :=
-  idsFrom_concat ∅ l a
-
-theorem mem_arrivalIds {l : List (Arrival κ ν)} : u ∈ arrivalIds l ↔ u ∈ ofTrace l := by
-  rw [ofTrace, mem_foldl_add]
-  simp
-
-/-- The arrival order contains each transaction of the history one time. -/
-theorem arrivalIds_perm (l : List (Arrival κ ν)) : (arrivalIds l).Perm (ofTrace l).ids :=
-  (List.perm_ext_iff_of_nodup (nodup_idsFrom ∅ l) (nodup_ids _)).mpr fun _ =>
-    mem_arrivalIds.trans mem_ids.symm
-
-end Order
-
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {H : History κ ν} {s : ℕ} {T : Txn κ ν}
   {a b u w : TxnId} {k : κ} {I : Level}
 
-/-! ### General lemmas: the parts of the history after one arrival -/
+/-! ### The history after one arrival -/
 
 /--
 The transaction `T` arrives in session `s` after the history `H`. Three conditions hold. Each
@@ -154,32 +88,6 @@ def NewEdge (I : Level) (H : History κ ν) (s : ℕ) (rs : List (κ × TxnId)) 
   (Parent H s rs a ∧ b = H.nextId s) ∨
     ∃ j k, rs[j]? = some (k, b) ∧ a ≠ b ∧ H.toAbs.Writes a k ∧ NewPremise I H s rs a j
 
-omit [DecidableEq κ] [DecidableEq ν] in
-theorem ne_nextId (h : a ∈ H) : a ≠ H.nextId s := fun e => nextId_notMem H s (e ▸ h)
-
-theorem rel_mem_left (h : H.toAbs.rel a b) : a ∈ H := mem_ids.mp ((toAbs_support H).rel_left h)
-
-theorem rel_mem_right (h : H.toAbs.rel a b) : b ∈ H := mem_ids.mp ((toAbs_support H).rel_right h)
-
-theorem reflTransGen_rel_mem (h : ReflTransGen H.toAbs.rel a b) (hb : b ∈ H) : a ∈ H := by
-  rcases ReflTransGen.cases_head h with rfl | ⟨c, hac, -⟩
-  · exact hb
-  · exact rel_mem_left hac
-
-/-- Let the relation `so ∪ wr` be acyclic, and let `b` be a transaction of the history. Then an
-ancestor of `b` in the same session does not have a larger index than `b`. -/
-theorem idx_le_of_reflTransGen (hac : Acyclic H.toAbs.rel) (hs : a.sid = b.sid) (hb : b ∈ H)
-    (h : ReflTransGen H.toAbs.rel a b) : a.idx ≤ b.idx := by
-  by_contra hlt
-  have hso : H.toAbs.rel b a := Or.inl ⟨hs.symm, Nat.lt_of_not_le hlt, reflTransGen_rel_mem h hb⟩
-  exact hac.irrefl b (TransGen.head' hso h)
-
-/-- The two members of an edge of the saturated relation are in the history. -/
-theorem saturation_mem (h : H.toAbs.saturation I a b) : a ∈ H ∧ b ∈ H := by
-  rcases h with h | ⟨t₃, j, k, hr, -, hw, -⟩
-  · exact ⟨rel_mem_left h, rel_mem_right h⟩
-  · exact ⟨mem_of_toAbs_writes hw, writer_mem_of_mem_reads (List.mem_of_getElem? hr)⟩
-
 /-- Each writer in `newReads H T` is in the old history `H`. -/
 theorem writer_mem_of_mem_newReads (h : w ∈ (newReads H T).map Prod.snd) : w ∈ H := by
   obtain ⟨x, hx, rfl⟩ := List.mem_map.mp h
@@ -204,38 +112,18 @@ theorem reads_push_new (h : GoodArrival H s T) :
 theorem reads_push_of_ne (h : GoodArrival H s T) (hu : u ≠ H.nextId s) :
     (H.push s T).toAbs.reads u = H.toAbs.reads u := by
   by_cases hm : u ∈ H
-  · rw [toAbs_reads, toAbs_reads, txn_push_of_mem s T hm,
-      filterMap_resolve_push h.diff (h.resolved u (mem_ids.mpr hm))]
+  · exact Incremental.push_reads_of_mem h.diff h.resolved hm
   · rw [toAbs_reads_of_notMem hm, toAbs_reads_of_notMem]
     exact fun h' => (mem_push.mp h').elim hm hu
 
 theorem writes_push_of_ne (hu : u ≠ H.nextId s) :
     (H.push s T).toAbs.Writes u k ↔ H.toAbs.Writes u k := by
-  rw [toAbs_writes_iff, toAbs_writes_iff]
-  by_cases hm : u ∈ H
-  · rw [txn_push_of_mem s T hm]
-  · rw [txn_of_notMem hm, txn_of_notMem fun h' => (mem_push.mp h').elim hm hu]
+  rw [toAbs_writes_iff, toAbs_writes_iff, txn_push_of_ne hu]
 
 theorem writes_push_new : (H.push s T).toAbs.Writes (H.nextId s) k ↔ k ∈ T.writeKeys := by
   rw [toAbs_writes_iff, txn_push_nextId]
 
-omit [DecidableEq κ] [DecidableEq ν] in
-theorem so_push : (H.push s T).so a b ↔ H.so a b ∨ (a ∈ H ∧ a.sid = s) ∧ b = H.nextId s := by
-  constructor
-  · rintro ⟨h₁, h₂, h₃⟩
-    rcases mem_push.mp h₃ with h₃ | rfl
-    · exact Or.inl ⟨h₁, h₂, h₃⟩
-    · refine Or.inr ⟨⟨?_, h₁⟩, rfl⟩
-      have h₁ : a.sid = s := h₁
-      rw [mem_def, h₁]
-      exact h₂
-  · rintro (h | ⟨⟨h₁, h₂⟩, rfl⟩)
-    · exact so_of_le (le_push H s T) h
-    · refine ⟨h₂, ?_, mem_push.mpr (Or.inr rfl)⟩
-      rw [mem_def, h₂] at h₁
-      exact h₁
-
-/-! ### General lemmas: the relations after one arrival -/
+/-! ### The relations after one arrival -/
 
 /-- Let the arrival satisfy `GoodArrival`. Then the relation `so ∪ wr` after the arrival is the old
 relation with an edge from each parent to the new transaction. -/
@@ -256,7 +144,7 @@ theorem not_rel_push_nextId (h : GoodArrival H s T) :
     ¬ (H.push s T).toAbs.rel (H.nextId s) b := by
   intro hr
   rcases (rel_push h).mp hr with hr | ⟨hr, -⟩
-  · exact nextId_notMem H s (rel_mem_left hr)
+  · exact nextId_notMem H s (mem_of_rel hr).1
   · exact nextId_notMem H s hr.mem
 
 /-- The ancestors after an arrival that satisfies `GoodArrival`. The old ancestors stay. The new
@@ -322,7 +210,7 @@ theorem inferred_push (hI : I ≤ .cc) (h : GoodArrival H s T) :
     intro j
     have hn : ∀ x, ¬ TransGen H.toAbs.rel x (H.nextId s) := fun x hx => by
       obtain ⟨c, -, hc⟩ := TransGen.tail'_iff.mp hx
-      exact nextId_notMem H s (rel_mem_right hc)
+      exact nextId_notMem H s (mem_of_rel hc).2
     cases I with
     | rc =>
       change (∃ i < j, _) ↔ ∃ i < j, _
@@ -349,11 +237,11 @@ theorem inferred_push (hI : I ≤ .cc) (h : GoodArrival H s T) :
   have hmem' : ∀ t₃ j, I.premise H.toAbs (fun _ _ => False) a t₃ j → a ∈ H := by
     intro t₃ j hp
     cases I with
-    | rc => exact rel_mem_left (Premise.rc_ra (co := fun _ _ => False) hp)
-    | ra => exact rel_mem_left hp
+    | rc => exact (mem_of_rel (Premise.rc_ra (co := fun _ _ => False) hp)).1
+    | ra => exact (mem_of_rel hp).1
     | cc =>
       obtain ⟨c, hc, -⟩ := TransGen.head'_iff.mp hp
-      exact rel_mem_left hc
+      exact (mem_of_rel hc).1
     | _ => exact absurd hI (by decide)
   constructor
   · rintro ⟨t₃, j, k, hr, hne, hw, hp⟩
@@ -361,16 +249,17 @@ theorem inferred_push (hI : I ≤ .cc) (h : GoodArrival H s T) :
     · subst ht₃
       rw [reads_push_new h] at hr
       rw [hnew] at hp
-      exact Or.inr ⟨j, k, hr, hne, (writes_push_of_ne (ne_nextId (hmem j hp))).mp hw, hp⟩
+      exact Or.inr ⟨j, k, hr, hne, (writes_push_of_ne (ne_nextId_of_mem (hmem j hp))).mp hw, hp⟩
     · rw [reads_push_of_ne h ht₃] at hr
       rw [hold t₃ j ht₃] at hp
-      exact Or.inl ⟨t₃, j, k, hr, hne, (writes_push_of_ne (ne_nextId (hmem' t₃ j hp))).mp hw, hp⟩
+      exact Or.inl ⟨t₃, j, k, hr, hne,
+        (writes_push_of_ne (ne_nextId_of_mem (hmem' t₃ j hp))).mp hw, hp⟩
   · rintro (⟨t₃, j, k, hr, hne, hw, hp⟩ | ⟨j, k, hr, hne, hw, hp⟩)
-    · have ht₃ : t₃ ≠ H.nextId s := ne_nextId (mem_of_mem_reads (List.mem_of_getElem? hr))
+    · have ht₃ : t₃ ≠ H.nextId s := ne_nextId_of_mem (mem_of_mem_reads (List.mem_of_getElem? hr))
       exact ⟨t₃, j, k, by rw [reads_push_of_ne h ht₃]; exact hr, hne,
-        (writes_push_of_ne (ne_nextId (hmem' t₃ j hp))).mpr hw, (hold t₃ j ht₃).mpr hp⟩
+        (writes_push_of_ne (ne_nextId_of_mem (hmem' t₃ j hp))).mpr hw, (hold t₃ j ht₃).mpr hp⟩
     · exact ⟨H.nextId s, j, k, by rw [reads_push_new h]; exact hr, hne,
-        (writes_push_of_ne (ne_nextId (hmem j hp))).mpr hw, (hnew j).mpr hp⟩
+        (writes_push_of_ne (ne_nextId_of_mem (hmem j hp))).mpr hw, (hnew j).mpr hp⟩
 
 /-- **Locality.** Let the level be RC, RA, or CC, and let the arrival satisfy `GoodArrival`. Then
 the saturated relation after the arrival is the old relation with the edges `NewEdge`. -/

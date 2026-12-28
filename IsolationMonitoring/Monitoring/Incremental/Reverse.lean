@@ -1,6 +1,6 @@
 module
 
-public import IsolationMonitoring.Monitoring.Incremental.Arrivals
+public import IsolationMonitoring.Monitoring.ArrivalOrder
 public import IsolationMonitoring.Monitoring.Incremental.Count
 
 /-!
@@ -43,13 +43,6 @@ open History Relation
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {l : List (Arrival κ ν)} {I : Level}
   {t u v w : TxnId} {j : ℕ} {k : κ}
-
-/-! ### General lemmas -/
-
-/-- The inferred edges that one reader of a concrete history gives are decidable. -/
-instance (H : History κ ν) (I : Level) (t₃ t₂ t₁ : TxnId) :
-    Decidable (inferredBy I H.toAbs t₃ t₂ t₁) :=
-  decidable_of_iff ((t₂, t₁) ∈ readerEdges I H.toAbs H.ids t₃) (mem_readerEdges (toAbs_support H))
 
 /-! ### The edges of one read -/
 
@@ -97,7 +90,7 @@ theorem ncard_reverse_le_readAge (hI : I ≤ .cc) (hw : Admissible.writerFirst l
   rintro u ⟨⟨k', hj', -, hu, hp⟩, hpos⟩
   obtain ⟨rfl, -⟩ := Prod.mk.inj (Option.some.inj (hj.symm.trans hj'))
   refine List.mem_filter.mpr ⟨mem_arrivalIds.mpr (mem_of_toAbs_writes hu), decide_eq_true ?_⟩
-  exact ⟨hu, hpos, transGen_rel_forward hw (transGen_of_premise hI hp)⟩
+  exact ⟨hu, hpos, transGen_rel_forward hw (Level.transGen_of_premise hI hp)⟩
 
 /-- **The reverse edges of one read of a new transaction** (`ncard_reverse_le_readAge`), for
 `I ≤ cc` and a writer-first input `l ++ [a]`. The new transaction is the transaction of the last
@@ -124,7 +117,7 @@ theorem saturation_forward_of_readAge_eq_zero (hI : I ≤ .cc) (hw : Admissible.
   · exact rel_forward hw h
   · have hk : (ofTrace l).toAbs.wrK k v t := List.mem_of_getElem? hj
     have hum := mem_of_toAbs_writes hu
-    have hpos := transGen_rel_forward hw (transGen_of_premise hI hp)
+    have hpos := transGen_rel_forward hw (Level.transGen_of_premise hI hp)
     have hle : ¬ arrivalPos l v < arrivalPos l u :=
       fun h => readAge_eq_zero_iff.mp (hage t k v hk) u hum hu h hpos
     have hne' := mt (arrivalPos_inj hum (writer_mem_of_mem_reads hk)).mp hne
@@ -147,7 +140,7 @@ theorem sat_of_readAge_eq_zero (I : Level) (hw : Admissible.writerFirst l)
       fun h => readAge_eq_zero_iff.mp (hage t₃ k t₁ hk) t₂ h₂m h₂ h hpos
     have hne' := mt (arrivalPos_inj h₂m (writer_mem_of_mem_reads hk)).mp hne
     omega
-  exact hser.mono (by cases I <;> decide)
+  exact hser.mono (Level.le_ser I)
 
 /-! ### A forward edge that closes a cycle -/
 

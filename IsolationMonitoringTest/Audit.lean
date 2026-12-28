@@ -13,6 +13,8 @@ Thus a `sorry`, a new `axiom`, or a use of `native_decide` in the framework make
 fail.
 -/
 
+namespace IsolationMonitoring
+
 open Lean Elab Command
 
 meta section
@@ -44,5 +46,7 @@ elab "#assert_permitted_axioms" : command => do
   logInfo m!"axiom audit: {count} declarations examined, all axioms are permitted"
 
 end
+
+end IsolationMonitoring
 
 #assert_permitted_axioms

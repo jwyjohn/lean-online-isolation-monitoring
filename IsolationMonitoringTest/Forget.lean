@@ -27,9 +27,7 @@ meta import IsolationMonitoring
 * Two continuations that separate two inputs: the verdicts after each of the two inputs.
 -/
 
-@[expose] public section
-
-namespace IsolationMonitoring.Forget.Test
+namespace IsolationMonitoring.Forget
 
 open History Examples
 
@@ -103,4 +101,4 @@ def orderProbe : List (Arrival ℕ ℕ) :=
 #guard verdicts (twoWrites 1 0 ++ orderProbe) = [false, false, false, false, false, false]
 #guard !decide (Targets.Clean (twoWrites 2 3 ++ orderProbe))
 
-end IsolationMonitoring.Forget.Test
+end IsolationMonitoring.Forget

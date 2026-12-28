@@ -10,7 +10,7 @@ The checks run the reference checkers and the checkers with three verdict values
 `Monitoring/Pending/Examples.lean` and `Monitoring/Pending/Lateness.lean`. A search through small
 clean extensions examines the exact rule.
 
-## Helpers
+## Main definitions
 
 * `levelVerdicts`, `simpleVerdicts`, `exactVerdicts`: the verdicts of the search checker, of the
   simple checker, and of the exact checker for the six levels.

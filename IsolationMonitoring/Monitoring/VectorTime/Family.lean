@@ -471,7 +471,8 @@ theorem saturation_le_below (ha : 1 ≤ a) (hc : c ≤ b) :
 `entry` says that the source is a predecessor of the target. -/
 theorem below_of_transGen (hI : I ≤ .cc) (ha : 1 ≤ a) (hc : c ≤ b)
     (h : TransGen ((ofTrace (input a b c)).toAbs.saturation I) u t) : Below c u t := by
-  have hle := _root_.le_trans (saturation_mono hI (le_refl _)) (saturation_le_below ha hc)
+  have hle := _root_.le_trans (AbsHistory.saturation_mono_level hI (le_refl _))
+    (saturation_le_below ha hc)
   induction h with
   | single h => exact hle _ _ h
   | tail _ h ih => exact below_trans ih (hle _ _ h)
@@ -481,7 +482,7 @@ the transaction `i` of B to the first transaction of A. The proof uses the reads
 transaction `i` of C. -/
 theorem saturation_arrB_arrA (ha : 1 ≤ a) (hc : c ≤ b) (hi : i < c) (hI : I ≤ .cc) :
     (ofTrace (input a b c)).toAbs.saturation I ⟨1, i⟩ ⟨0, 0⟩ := by
-  refine saturation_mono (I := .rc) (by cases I <;> decide) hI _ _ (Or.inr ?_)
+  refine AbsHistory.saturation_mono_level (Level.rc_le I) hI _ _ (Or.inr ?_)
   refine ⟨⟨2, i⟩, 1, 0, by simp [reads_input_two ha hc hi], by simp, ?_, 0, Nat.zero_lt_one,
     by simp [reads_input_two ha hc hi]⟩
   rw [toAbs_writes_iff, txn_input_one (hi.trans_le hc)]

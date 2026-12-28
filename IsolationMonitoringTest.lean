@@ -14,3 +14,10 @@ public import IsolationMonitoringTest.StalenessLong.ReadCommitted
 public import IsolationMonitoringTest.StalenessLong.ReadAtomic
 public import IsolationMonitoringTest.StalenessLong.Causal
 public import IsolationMonitoringTest.VectorTime
+
+/-!
+# Tests of isolation monitoring
+
+`#assert_permitted_axioms` checks the axioms of the library. The `#guard` commands check
+the reference verdicts, the monitoring algorithms, the example inputs and the counts.
+-/

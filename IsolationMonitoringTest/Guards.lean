@@ -8,6 +8,9 @@ meta import IsolationMonitoring
 
 Each `#guard` command runs an executable definition of the framework and compares the result
 with the expected value. A wrong result makes `lake test` fail.
+
+* `verdicts` and `weakVerdicts` give the search and saturation results on example histories.
+* `linearAlg` and `twoEdges` test the time and query counts.
 -/
 
 namespace IsolationMonitoring.Examples

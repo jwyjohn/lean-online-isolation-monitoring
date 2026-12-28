@@ -3,7 +3,9 @@ module
 public import IsolationMonitoring.Model.Txn
 public import Mathlib.Data.List.GetD
 public import Mathlib.Data.List.Nodup
+public import Mathlib.Data.List.ProdSigma
 public import Mathlib.Data.List.Range
+public import Mathlib.Data.Set.Finite.Basic
 
 /-!
 # Histories
@@ -27,6 +29,13 @@ is a list of committed transactions in the order in which one client ran them.
 * `H₁ ≤ H₂`: `H₁` is a prefix of `H₂`. Each session of `H₁` is a prefix of the same session
   of `H₂`.
 * `History.numSessions`, `History.numTxns`, `History.numOps`: the size parameters.
+
+## Main statements
+
+* `History.txn_push_of_ne`, `History.so_push`: the transactions and the session order after
+  `History.push`.
+* `History.length_ids`, `History.finite_mem`, `History.finite_pairs`: the transactions of a history
+  are a finite set, and `History.ids` contains each of them one time.
 -/
 
 @[expose] public section
@@ -62,6 +71,13 @@ theorem getD_pushAt {α : Type} (L : List (List α)) (s : ℕ) (a : α) (s' : �
   | succ s ih =>
     cases L <;> cases s' <;>
       simp [pushAt, -List.getD_eq_getElem?_getD, List.getD_cons_zero, List.getD_cons_succ, ih]
+
+/-- The elements of the lists after `pushAt`. -/
+theorem mem_flatten_pushAt {α : Type} {L : List (List α)} {s : ℕ} {a x : α} :
+    x ∈ (pushAt L s a).flatten ↔ x ∈ L.flatten ∨ x = a := by
+  induction s generalizing L with
+  | zero => cases L <;> simp [pushAt, or_comm, or_left_comm]
+  | succ s ih => cases L <;> simp [pushAt, ih, or_assoc]
 
 namespace History
 
@@ -228,6 +244,81 @@ theorem txn_of_le (h : H₁ ≤ H₂) (ht : t ∈ H₁) : H₂.txn t = H₁.txn 
 
 theorem so_of_le (h : H₁ ≤ H₂) (hab : H₁.so a b) : H₂.so a b :=
   ⟨hab.1, hab.2.1, mem_of_le h hab.2.2⟩
+
+/-! ### One new transaction -/
+
+section Push
+
+variable {s : ℕ} {T : Txn κ ν}
+
+/-- An old transaction is not the new transaction. -/
+theorem ne_nextId_of_mem {a : TxnId} (h : a ∈ H) : a ≠ H.nextId s :=
+  fun e => nextId_notMem H s (e ▸ h)
+
+/-- The new transaction does not change a different transaction. -/
+theorem txn_push_of_ne {s : ℕ} {t : TxnId} (h : t ≠ H.nextId s) :
+    (H.push s T).txn t = H.txn t := by
+  by_cases ht : t ∈ H
+  · exact txn_push_of_mem s T ht
+  · rw [txn_of_notMem ht, txn_of_notMem fun h' => (mem_push.mp h').elim ht h]
+
+/-- The session predecessors of the new transaction are the old transactions of its session. -/
+theorem so_push_nextId {s : ℕ} {a : TxnId} :
+    (H.push s T).so a (H.nextId s) ↔ a ∈ H ∧ a.sid = s := by
+  constructor
+  · rintro ⟨h₁, h₂, -⟩
+    have h₁ : a.sid = s := h₁
+    have h₂ : a.idx < (H.session s).length := h₂
+    exact ⟨by rw [mem_def, h₁]; exact h₂, h₁⟩
+  · rintro ⟨h, rfl⟩
+    exact ⟨rfl, h, mem_push.mpr (Or.inr rfl)⟩
+
+/-- The new transaction has no session successor. -/
+theorem not_so_push_nextId {b : TxnId} : ¬ (H.push s T).so (H.nextId s) b := by
+  intro h
+  rcases mem_push.mp h.2.2 with hb | rfl
+  · exact nextId_notMem H s (so.mem_left (H := H) ⟨h.1, h.2.1, hb⟩)
+  · exact so_irrefl _ h
+
+/-- A session order edge to an old transaction is an old edge. -/
+theorem so_of_so_push {a b : TxnId} (hb : b ≠ H.nextId s) (h : (H.push s T).so a b) : H.so a b :=
+  ⟨h.1, h.2.1, (mem_push.mp h.2.2).resolve_right hb⟩
+
+/-- The session order after one new transaction. -/
+theorem so_push {a b : TxnId} :
+    (H.push s T).so a b ↔ H.so a b ∨ (a ∈ H ∧ a.sid = s) ∧ b = H.nextId s := by
+  by_cases hb : b = H.nextId s
+  · subst hb
+    rw [so_push_nextId]
+    exact ⟨fun h => Or.inr ⟨h, rfl⟩,
+      fun h => h.elim (fun h => absurd h.mem_right (nextId_notMem H s)) And.left⟩
+  · exact ⟨fun h => Or.inl (so_of_so_push hb h),
+      fun h => h.elim (so_of_le (le_push H s T)) fun h => absurd h.2 hb⟩
+
+end Push
+
+/-! ### The transactions as a finite set -/
+
+/-- The list of the identifiers has one element for each transaction. -/
+theorem length_ids (H : History κ ν) : H.ids.length = H.numTxns := by
+  have h : ∀ L : List (List (Txn κ ν)),
+      ((List.range L.length).map fun s => (L.getD s []).length) = L.map List.length := by
+    intro L
+    refine List.ext_getElem (by simp) fun i h₁ h₂ => ?_
+    simp only [List.length_map, List.length_range] at h₁
+    simp [h₁]
+  simp only [ids, List.length_flatMap, List.length_map, List.length_range, numTxns, session, h]
+
+/-- The transactions of a history are a finite set. -/
+theorem finite_mem (H : History κ ν) : {u | u ∈ H}.Finite :=
+  (List.finite_toSet H.ids).subset fun _ hu => mem_ids.mpr hu
+
+/-- A relation on the transactions of a history has a finite number of pairs. -/
+theorem finite_pairs {ρ : TxnId → TxnId → Prop} (h : ∀ u v, ρ u v → u ∈ H ∧ v ∈ H) :
+    {e : TxnId × TxnId | ρ e.1 e.2}.Finite := by
+  refine (List.finite_toSet (H.ids ×ˢ H.ids)).subset fun e he => ?_
+  obtain ⟨hu, hv⟩ := h _ _ he
+  exact List.mem_product.mpr ⟨mem_ids.mpr hu, mem_ids.mpr hv⟩
 
 end History
 

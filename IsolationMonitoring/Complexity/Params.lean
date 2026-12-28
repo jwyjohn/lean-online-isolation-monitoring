@@ -1,6 +1,9 @@
 module
 
 public import IsolationMonitoring.Model.Stream
+public import Mathlib.Algebra.Order.BigOperators.Group.List
+public import Mathlib.Algebra.Order.Group.Nat
+public import Mathlib.Data.Finset.Prod
 public import Mathlib.Data.List.Dedup
 
 /-!
@@ -16,6 +19,8 @@ parameters of a history and their behaviour when the history grows.
 * `Params`: the size parameters `ops` (`n`), `txns`, `sessions` (`k`), `keys`.
 * `History.params H`: the parameters of a history.
 * `Params.ofTrace l`: the parameters of the history of a list of arrivals.
+* `SingleSession.KeysBelow K l` bounds each key of a trace of natural numbers.
+* `SingleSession.inputOps l` lists the operations in arrival order.
 
 ## Main statements
 
@@ -25,7 +30,11 @@ parameters of a history and their behaviour when the history grows.
 * `History.numOps_ofTrace`: the number of operations is the sum of the transaction sizes.
 * `History.numSessions_ofTrace_le`: if each session index is less than `k`, the history has at
   most `k` sessions.
+* `History.numSessions_ofTrace_le_append`: each prefix has at most as many sessions as the input.
 * `History.numKeys_le_numOps`: the number of keys is at most the number of operations.
+* `History.mem_allKeys_ofTrace`: a key occurs in the history if and only if it occurs in an arrival.
+* `Params.ops_append`: the number of operations of `l₁ ++ l₂`.
+* `SingleSession.length_inputOps` gives the number of operations in the list.
 -/
 
 @[expose] public section
@@ -117,6 +126,27 @@ theorem numSessions_ofTrace_le (l : List (Arrival κ ν)) (k : ℕ) (h : ∀ a �
     have h₂ := h a (by simp)
     omega
 
+/-- One more arrival does not decrease the number of sessions. -/
+theorem numSessions_ofTrace_le_concat (l : List (Arrival κ ν)) (a : Arrival κ ν) :
+    (ofTrace l).numSessions ≤ (ofTrace (l ++ [a])).numSessions := by
+  rw [ofTrace_concat, add, numSessions_push]
+  exact Nat.le_max_left _ _
+
+/-- A prefix of the input does not have more sessions than the input. -/
+theorem numSessions_ofTrace_le_append (l l' : List (Arrival κ ν)) :
+    (ofTrace l).numSessions ≤ (ofTrace (l ++ l')).numSessions := by
+  induction l' using List.reverseRecOn with
+  | nil => simp
+  | append_singleton l' a ih =>
+    rw [← List.append_assoc]
+    exact ih.trans (numSessions_ofTrace_le_concat _ _)
+
+/-- A table with a row for each transaction of `l` and `k` columns has `l.length * k` entries. -/
+theorem card_ids_product (l : List (Arrival κ ν)) (k : ℕ) :
+    ((ofTrace l).ids.toFinset ×ˢ Finset.range k).card = l.length * k := by
+  rw [Finset.card_product, List.toFinset_card_of_nodup (nodup_ids _), length_ids, numTxns_ofTrace,
+    Finset.card_range]
+
 variable [DecidableEq κ]
 
 /-- The keys of all operations, in the order of the sessions. A key can occur many times. -/
@@ -138,6 +168,32 @@ theorem length_allKeys (H : History κ ν) : H.allKeys.length = H.numOps := by
 theorem numKeys_le_numOps (H : History κ ν) : H.numKeys ≤ H.numOps := by
   rw [← length_allKeys]
   exact (List.dedup_sublist _).length_le
+
+omit [DecidableEq κ] in
+/-- A key occurs in the history if and only if it occurs in an arrival. -/
+theorem mem_allKeys_ofTrace {l : List (Arrival κ ν)} {k : κ} :
+    k ∈ (ofTrace l).allKeys ↔ ∃ a ∈ l, k ∈ a.txn.ops.map Op.key := by
+  have h : ∀ T, T ∈ (ofTrace l).sessions.flatten ↔ ∃ a ∈ l, T = a.txn := by
+    intro T
+    induction l using List.reverseRecOn with
+    | nil => simp [ofTrace, EmptyCollection.emptyCollection, empty]
+    | append_singleton l a ih =>
+      rw [ofTrace_concat, add, push, mem_flatten_pushAt, ih]
+      simp only [List.mem_append, List.mem_singleton, or_and_right, exists_or, exists_eq_left]
+  have e : (ofTrace l).allKeys =
+      (ofTrace l).sessions.flatten.flatMap fun T => T.ops.map Op.key := by
+    rw [List.flatten_eq_flatMap, List.flatMap_assoc]
+    rfl
+  simp [e, h]
+
+/-- A key that an arrival writes is a key of the history. -/
+theorem writeKey_mem_keys {l : List (Arrival κ ν)} {a : Arrival κ ν} (ha : a ∈ l) {x : κ}
+    (hx : x ∈ a.txn.writeKeys) : x ∈ (ofTrace l).keys := by
+  obtain ⟨o, ho, hox⟩ := List.mem_filterMap.mp hx
+  refine List.mem_dedup.mpr (mem_allKeys_ofTrace.mpr ⟨a, ha, List.mem_map.mpr ⟨o, ho, ?_⟩⟩)
+  cases o with
+  | read k v => exact absurd hox (by simp [Op.writeKey?])
+  | write k v => simpa [Op.writeKey?] using hox
 
 end History
 
@@ -167,5 +223,35 @@ def Params.ofTrace (l : List (Arrival κ ν)) : Params := (History.ofTrace l).pa
 
 theorem Params.ofTrace_keys_le (l : List (Arrival κ ν)) :
     (Params.ofTrace l).keys ≤ (Params.ofTrace l).ops := History.numKeys_le_numOps _
+
+/-- The number of operations of `l₁ ++ l₂` is the number of operations of `l₁` plus the sizes of
+the transactions of `l₂`. -/
+theorem Params.ops_append (l₁ l₂ : List (Arrival ℕ ℕ)) : (Params.ofTrace (l₁ ++ l₂)).ops =
+    (Params.ofTrace l₁).ops + (l₂.map fun a => a.txn.size).sum := by
+  change (History.ofTrace (l₁ ++ l₂)).numOps = (History.ofTrace l₁).numOps + _
+  rw [History.numOps_ofTrace, History.numOps_ofTrace, List.map_append, List.sum_append]
+
+namespace SingleSession
+
+open History
+
+/-- Each key of the input is less than `K`. The range is the same for all inputs. -/
+def KeysBelow (K : ℕ) (l : List (Arrival ℕ ℕ)) : Prop := ∀ a ∈ l, ∀ o ∈ a.txn.ops, o.key < K
+
+/-- The operations of the input, in arrival order. -/
+def inputOps (l : List (Arrival ℕ ℕ)) : List (Op ℕ ℕ) := l.flatMap fun a => a.txn.ops
+
+/-- For each input, a number `K` exists such that the keys are below `K`. -/
+theorem exists_keysBelow (l : List (Arrival ℕ ℕ)) : ∃ K, KeysBelow K l :=
+  ⟨((inputOps l).map Op.key).sum + 1, fun a ha _ ho => Nat.lt_succ_of_le (List.le_sum_of_mem
+    (List.mem_map_of_mem (f := Op.key) (List.mem_flatMap.mpr ⟨a, ha, ho⟩)))⟩
+
+/-- The number of operations of the input. -/
+theorem length_inputOps (l : List (Arrival ℕ ℕ)) :
+    (inputOps l).length = (Params.ofTrace l).ops := by
+  refine Eq.trans ?_ (numOps_ofTrace l).symm
+  simp [inputOps, List.length_flatMap, Txn.size]
+
+end SingleSession
 
 end IsolationMonitoring

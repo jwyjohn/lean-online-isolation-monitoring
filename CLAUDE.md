@@ -59,4 +59,14 @@ time and space complexity. Later tasks use the framework to state and prove spec
 - `Machine/`: cost models, online algorithms with costs, queries, space.
 - `Complexity/`: size parameters and bounds.
 - `Examples/`: anomaly histories, strictness of the hierarchy.
-- `Targets.lean`: open claims.
+- `Targets.lean`: claims of the project and the names of the proofs for proved claims.
+- `Monitoring/`: shared lemmas for traces, input conditions, prefixes, arrivals and state size.
+- `Monitoring/TwoKeys/`: space lower bounds with two keys.
+- `Monitoring/NotFinal.lean`: extensions and final verdicts.
+- `Monitoring/SingleSession/`: level equivalence, the store checker and space bounds.
+- `Monitoring/OneKey/`: space lower bounds from permutations of writes to one key.
+- `Monitoring/Incremental/`: incremental checkers and reachability query counts.
+- `Monitoring/Forget/`: old values and inputs that can share a state.
+- `Monitoring/Pending/`: reads with late writers and three possible verdicts.
+- `Monitoring/Staleness/`: a checker for bounded arrival staleness and its state size.
+- `Monitoring/VectorTime/`: explicit vector times and counts of entry changes.

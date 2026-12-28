@@ -167,4 +167,28 @@ theorem ltOf_cons_self (hn : n ∉ r) (hb : b ∈ r) : ltOf (n :: r) n b := by
   rw [List.idxOf_cons_self, List.idxOf_cons_ne _ hbn]
   exact Nat.succ_pos _
 
+/-- The position order of a list with a new last element `t`. The element `t` is not in the list
+`p`. -/
+theorem ltOf_concat {p : List α} {a b t : α} (ht : t ∉ p) :
+    ltOf (p ++ [t]) a b ↔ ltOf p a b ∨ a ∈ p ∧ b = t := by
+  by_cases hb : b = t
+  · subst hb
+    rw [ltOf_append_cons_left ht]
+    exact ⟨fun h => Or.inr ⟨h, rfl⟩, fun h => h.elim ltOf.mem_left And.left⟩
+  · constructor
+    · rintro ⟨h₁, h₂, h₃⟩
+      have hbp : b ∈ p := (List.mem_append.mp h₂).resolve_right (by simp [hb])
+      have hap : a ∈ p := by
+        by_contra ha
+        have hat : a = t := by simpa [ha] using h₁
+        rw [hat, idxOf_append_cons_self ht, List.idxOf_append_of_mem hbp] at h₃
+        exact absurd (List.idxOf_lt_length_of_mem hbp) (by omega)
+      rw [List.idxOf_append_of_mem hap, List.idxOf_append_of_mem hbp] at h₃
+      exact Or.inl ⟨hap, hbp, h₃⟩
+    · rintro (⟨h₁, h₂, h₃⟩ | ⟨-, h⟩)
+      · refine ⟨List.mem_append_left _ h₁, List.mem_append_left _ h₂, ?_⟩
+        rw [List.idxOf_append_of_mem h₁, List.idxOf_append_of_mem h₂]
+        exact h₃
+      · exact absurd h hb
+
 end IsolationMonitoring

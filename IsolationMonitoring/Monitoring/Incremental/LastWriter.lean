@@ -38,7 +38,6 @@ in this model (see `Monitoring/Incremental/Count.lean`).
 
 ## Main definitions
 
-* `Incremental.lastBelow p n`: the largest index below `n` that satisfies `p`.
 * `Incremental.lastWriter? I H t₃ k j s`: the last eligible writer of key `k` in session `s` for
   the read `j` of `t₃`.
 * `Incremental.readEdges I H t₃ r`: the edges for one external read `r` of `t₃`.
@@ -62,36 +61,6 @@ The names with `_of_writerFirst` give the same statements for writer-first input
 namespace IsolationMonitoring.Incremental
 
 open History Relation Cslib.Algorithms.Lean
-
-/-! ### General lemmas -/
-
-/-- The largest index below `n` that satisfies `p`. -/
-def lastBelow (p : ℕ → Bool) : ℕ → Option ℕ
-  | 0 => none
-  | n + 1 => if p n then some n else lastBelow p n
-
-theorem lastBelow_some {p : ℕ → Bool} {n i : ℕ} (h : lastBelow p n = some i) :
-    i < n ∧ p i = true := by
-  induction n with
-  | zero => exact absurd h (by simp [lastBelow])
-  | succ n ih =>
-    unfold lastBelow at h
-    split at h
-    · rename_i hp
-      obtain rfl := Option.some.inj h
-      exact ⟨Nat.lt_succ_self _, hp⟩
-    · exact ⟨Nat.lt_succ_of_lt (ih h).1, (ih h).2⟩
-
-theorem exists_lastBelow {p : ℕ → Bool} {n i : ℕ} (hi : i < n) (hp : p i = true) :
-    ∃ m, lastBelow p n = some m ∧ i ≤ m := by
-  induction n with
-  | zero => exact absurd hi (Nat.not_lt_zero _)
-  | succ n ih =>
-    unfold lastBelow
-    split
-    · exact ⟨n, rfl, Nat.lt_succ_iff.mp hi⟩
-    · rename_i hn
-      exact ih (lt_of_le_of_ne (Nat.lt_succ_iff.mp hi) fun e => hn (e ▸ hp))
 
 /-! ### The rule of the last eligible writers -/
 

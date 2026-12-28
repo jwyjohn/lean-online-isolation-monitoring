@@ -2,7 +2,7 @@ module
 
 public import IsolationMonitoring.Checker.Convert
 public import IsolationMonitoring.Checker.Reference
-public import IsolationMonitoring.Monitoring.Incremental.Locality
+public import IsolationMonitoring.Monitoring.Arrival
 public import IsolationMonitoring.Monitoring.Incremental.Program
 
 /-!
@@ -191,7 +191,7 @@ theorem not_baseEdges_nextId (hself : selfRead H a = false) (v : TxnId) :
     ¬ FinRel.toRel (baseEdges H a) (H.nextId a.sid) v := by
   intro h
   rcases baseEdges_le_rel _ _ h with hso | hwr
-  · exact not_push_so_nextId hso
+  · exact not_so_push_nextId hso
   · rw [baseEdges_target h] at hwr
     exact Bool.eq_false_iff.mp hself (selfRead_iff.mpr hwr)
 
@@ -296,7 +296,7 @@ theorem run_stepProg (R : EdgeRule κ ν) (M : ReachImpl TxnId) (c : LocalState 
           (M.run (addEdges (baseEdges c.hist a)) g).ret.2).ret.1⟩,
         (M.run (addChecked (startFlag R c a) (newEdges R c a))
           (M.run (addEdges (baseEdges c.hist a)) g).ret.2).ret.2) := by
-  rw [stepProg, run_bind, TimeM.ret_bind, run_bind, TimeM.ret_bind]
+  rw [stepProg, ReachImpl.run_bind, TimeM.ret_bind, ReachImpl.run_bind, TimeM.ret_bind]
   rfl
 
 theorem startFlag_iff {c : LocalState κ ν} {a : Arrival κ ν} : startFlag R c a = true ↔
@@ -545,6 +545,11 @@ theorem mem_readerEdges {I : Level} {H : AbsHistory TxnId κ} [DecidableRel H.so
   · rintro ⟨j, k, hr, hne, hw, hp⟩
     exact ⟨((k, v), j), List.mem_zipIdx_iff_getElem?.mpr hr, u,
       ⟨hS.writes hw, hne, hw, (Level.premiseFin_iff hS).mpr hp⟩, rfl, rfl⟩
+
+/-- The inferred edges that one reader of a concrete history gives are decidable. -/
+instance (H : History κ ν) (I : Level) (t₃ t₂ t₁ : TxnId) :
+    Decidable (inferredBy I H.toAbs t₃ t₂ t₁) :=
+  decidable_of_iff ((t₂, t₁) ∈ readerEdges I H.toAbs H.ids t₃) (mem_readerEdges (toAbs_support H))
 
 /-- The rule that gives each inferred edge of the new transaction. Its local test is always
 `false`. The rule is adequate for each level, but `checkerOf_monitors` needs `I ≤ cc`. -/

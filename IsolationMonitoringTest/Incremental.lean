@@ -12,7 +12,7 @@ implementation of the queries is `ReachImpl.naive`. Other checks compare the num
 of one step and of a full run with the expected number. The last checks compare the reverse edges
 of a read with its age.
 
-## Helper definitions
+## Main definitions
 
 * `weakLevels`: the levels RC, RA, and CC.
 * `naive`: the implementation of the queries.
@@ -34,7 +34,7 @@ of a read with its age.
 * `allAgeZero l`: each read of `l` has the age 0.
 -/
 
-namespace IsolationMonitoring.Incremental.Tests
+namespace IsolationMonitoring.Incremental
 
 /-- The three weak levels. -/
 def weakLevels : List Level := [.rc, .ra, .cc]
@@ -223,4 +223,4 @@ def allAgeZero (l : List (Arrival ℕ ℕ)) : Bool :=
 #guard verdicts (reverseCycleInput.take 3) = [true, true, true]
 #guard verdicts reverseCycleInput = [false, false, false]
 
-end IsolationMonitoring.Incremental.Tests
+end IsolationMonitoring.Incremental

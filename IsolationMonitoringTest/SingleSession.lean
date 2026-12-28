@@ -6,8 +6,9 @@ meta import IsolationMonitoring
 /-!
 # Executable checks for inputs with one session
 
-The checks compare the store checker with the search checker on small inputs with one session.
-They also compare the families of inputs of the lower bounds with the search checker.
+The checks compare `storeVerdict` with `raToSerVerdicts` on inputs with one session.
+They use `rcVerdict` to check the order of reads. They also check the inputs of the lower
+bounds with the search checker.
 -/
 
 namespace IsolationMonitoring.SingleSession

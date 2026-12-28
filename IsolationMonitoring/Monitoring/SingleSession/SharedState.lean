@@ -15,8 +15,9 @@ these inputs is possible, and the two stores are different.
 
 ## The checker
 
-The checker records the input with one change. If the first arrival is `firstWrite 1`, the checker
-records `firstWrite 0` in its place. The verdict comes from the record as follows.
+If a nonempty input starts with `firstWrite 1`, the checker records `firstWrite 0` in its place.
+In each other case the record is the input. Let the original input satisfy `OneSessionAnyKeys`.
+Thus it is writer-first and has one session. For a level from RA to SER, there are two cases.
 
 * If the record is writer-first, the checker examines the record. If the record is not the input,
   the two inputs `firstWrite 0 :: w` and `firstWrite 1 :: w` are writer-first. Then they have the
@@ -27,6 +28,8 @@ records `firstWrite 0` in its place. The verdict comes from the record as follow
 ## Main definitions
 
 * `firstWrite v`: one transaction of session 0 that writes the value `v` to key 0.
+* `recordFirst`: the first arrival in the record of a nonempty input.
+* `examinedInput`: the input that the search checker examines.
 * `sharedStateChecker I`: the checker for the level `I`.
 
 ## Main statements
@@ -72,7 +75,10 @@ theorem sat_firstWrite_iff (hI : .ra ≤ I) {w : List (Arrival ℕ ℕ)}
   · obtain ⟨rfl, rfl⟩ : k = 0 ∧ v = _ := by simpa [inputOps, firstWrite] using hw
     exact absurd hv (by decide)
 
-/-- The record of an arrival at the start of the input. The value 0 replaces the value 1. -/
+/--
+At the start of a nonempty input, replace `firstWrite 1` with `firstWrite 0`.
+Keep each other first arrival unchanged.
+-/
 def recordFirst (a : Arrival ℕ ℕ) : Arrival ℕ ℕ := if a = firstWrite 1 then firstWrite 0 else a
 
 /-- The input that the checker examines for the record `l`. -/
@@ -89,7 +95,10 @@ def sharedStateChecker (I : Level) : OnlineChecker ℕ ℕ where
   step l a := if l.isEmpty then [recordFirst a] else l ++ [a]
   verdict l := Reference.search I (ofTrace (examinedInput l))
 
-/-- The state after an input is the input with a changed first arrival. -/
+/--
+For the input `a :: w`, the record is `firstWrite 0 :: w` if `a = firstWrite 1`.
+In each other case the record is `a :: w`.
+-/
 theorem run_sharedStateChecker (I : Level) (a : Arrival ℕ ℕ) (w : List (Arrival ℕ ℕ)) :
     (sharedStateChecker I).run (a :: w) = (recordFirst a :: w : List (Arrival ℕ ℕ)) := by
   induction w using List.reverseRecOn with
