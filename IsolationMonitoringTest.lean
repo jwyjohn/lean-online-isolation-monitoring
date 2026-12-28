@@ -3,3 +3,14 @@ module
 public import IsolationMonitoringTest.Audit
 public import IsolationMonitoringTest.Guards
 public import IsolationMonitoringTest.TwoKeys
+public import IsolationMonitoringTest.NotFinal
+public import IsolationMonitoringTest.SingleSession
+public import IsolationMonitoringTest.OneKey
+public import IsolationMonitoringTest.Incremental
+public import IsolationMonitoringTest.Forget
+public import IsolationMonitoringTest.Pending
+public import IsolationMonitoringTest.Staleness
+public import IsolationMonitoringTest.StalenessLong.ReadCommitted
+public import IsolationMonitoringTest.StalenessLong.ReadAtomic
+public import IsolationMonitoringTest.StalenessLong.Causal
+public import IsolationMonitoringTest.VectorTime
