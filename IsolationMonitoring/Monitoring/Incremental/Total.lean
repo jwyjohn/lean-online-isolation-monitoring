@@ -9,17 +9,18 @@ public import Mathlib.Tactic.Ring
 /-!
 # The total number of queries of the incremental checker
 
-This file adds the numbers of queries of all steps of a run. For the rule `fullRule`, the total has
-a closed form with four numbers of the last history:
+This file adds the numbers of queries of all steps of a run. Let `I ≤ cc`, and let the input satisfy
+`Admissible.prefixResolved`. Then the total for the rule `fullRule I` has a closed form with four
+numbers of the last history:
 
 * `N`: the number of transactions;
 * `s`: the number of sessions that have a transaction;
 * `W`: the number of write-read pairs;
 * `D`: the number of inferred pairs.
 
-The closed form is `total + s = N + W + 2 * D`. It is only for the rule `fullRule`. A general rule
-can select a base edge. Then the checker adds this edge a second time, and the closed form does not
-count these queries.
+The closed form is `total + s = N + W + 2 * D` (`Incremental.totalQueries_checker`). It is only for
+the rule `fullRule I` under these two conditions. A general rule can select a pair that is not an
+inferred edge, for example a base edge. The closed form does not count the queries for such a pair.
 
 ## What the count contains
 
@@ -27,8 +28,8 @@ The total contains the instructions of the query programs only: each `addEdge` a
 is one query. It does not contain these computations:
 
 * the search for the writer of each read, and the lists of the base edges;
-* the computation of the inferred edges, and the test if an edge is new;
-* for CC, the tests of paths of `so ∪ wr` in this computation;
+* the computation of the pairs that the rule selects, and the test if a pair is in the list `added`;
+* for `fullRule .cc`, the tests of paths of `so ∪ wr` in this computation;
 * the local test `selfRead` and the update of the history.
 
 Thus the total is not a time bound for the checker.
@@ -42,8 +43,9 @@ Thus the total is not a time bound for the checker.
 
 ## Main statements
 
-* `Incremental.totalQueries_concat`: the total is the sum of the numbers of the steps.
-* `Incremental.totalQueries_congr`: the total is the same for each two implementations.
+* `Incremental.totalQueries_concat`: one more arrival adds the number of queries of its step.
+* `Incremental.totalQueries_congr`: for each rule and each input, the total is the same for each two
+  implementations.
 * `Incremental.totalQueries_checker`: **the closed form** for `fullRule`, for `I ≤ cc` and an input
   that satisfies `prefixResolved`.
 * `Incremental.time_queryRun_le`: if each query uses at most `c` time units, the queries of the run
@@ -51,11 +53,14 @@ Thus the total is not a time bound for the checker.
 * `Incremental.ncard_wr_le`: `W` is at most the number of external reads.
 * `Incremental.two_mul_ncard_inferred_le`: if the history satisfies `I ≤ cc`, then
   `2 * D ≤ N * (N - 1)`.
-* `Incremental.totalQueries_le_of_sat`: the bound on the total for an input that satisfies `I`.
-* `Incremental.ncard_inferred_rc_le`, `Incremental.totalQueries_rc_le`: for RC and at most `r`
-  external reads in each transaction, the total is linear in the number of transactions.
-* `Incremental.totalQueries_rc_le_of_size_one`: the bound `2 * N` for RC and one operation in each
-  transaction.
+* `Incremental.totalQueries_le_of_sat`: the bound on the total for `fullRule I` and `I ≤ cc`. The
+  input satisfies `prefixResolved`, and its history satisfies `I`.
+* `Incremental.ncard_inferred_rc_le`: a bound on `D` for RC, if each transaction has at most `r`
+  external reads.
+* `Incremental.totalQueries_rc_le`: the bound `N * (r * r + 1)` on the total for `fullRule .rc`. The
+  input satisfies `prefixResolved`, and each transaction has at most `r` external reads.
+* `Incremental.totalQueries_rc_le_of_size_one`: the bound `2 * N` on the total for `fullRule .rc`.
+  The input satisfies `prefixResolved`, and each transaction has one operation.
 
 The names with `_of_writerFirst` give the same statements for writer-first inputs.
 -/
@@ -176,8 +181,8 @@ theorem totalQueries_le_of_prefix {l₁ l₂ : List (Arrival κ ν)} (h : l₁ <
   rw [totalQueries, totalQueries, queriesFrom_append]
   exact Nat.le_add_right _ _
 
-/-- The pairs that the checker added do not depend on the implementation. The implementations can
-be incorrect. -/
+/-- The list `added` of the checker does not depend on the implementation. This is true for each
+rule and each input, and the implementations can be incorrect. -/
 theorem checkerOf_added_congr (R : EdgeRule κ ν) (M₁ M₂ : ReachImpl TxnId)
     (l : List (Arrival κ ν)) :
     ((checkerOf R M₁).run l).1.added = ((checkerOf R M₂).run l).1.added := by
@@ -203,7 +208,8 @@ theorem totalQueries_congr (R : EdgeRule κ ν) (M₁ M₂ : ReachImpl TxnId)
 /-! ### The closed form -/
 
 omit [DecidableEq κ] [DecidableEq ν] in
-/-- The number of sessions that have a transaction, after one more arrival. -/
+/-- If the session of the arrival `a` has no transaction, the arrival increases the number of
+nonempty sessions by one. If not, this number stays the same. -/
 theorem ncard_sessions_concat (l : List (Arrival κ ν)) (a : Arrival κ ν) :
     {s | (ofTrace (l ++ [a])).session s ≠ []}.ncard =
       {s | (ofTrace l).session s ≠ []}.ncard +
@@ -223,7 +229,8 @@ theorem ncard_sessions_concat (l : List (Arrival κ ν)) (a : Arrival κ ν) :
   · exact Set.ncard_insert_of_notMem (fun hs => hs h) hfin
   · rw [Set.insert_eq_of_mem h, Nat.add_zero]
 
-/-- The number of write-read pairs after one more arrival. -/
+/-- Let `l ++ [a]` satisfy `prefixResolved`. The arrival `a` increases the number of write-read
+pairs by the number of write-read edges into the new transaction. -/
 theorem ncard_wr_concat (hw : Admissible.prefixResolved (l ++ [a])) :
     {e : TxnId × TxnId | (ofTrace (l ++ [a])).toAbs.wr e.1 e.2}.ncard =
       {e : TxnId × TxnId | (ofTrace l).toAbs.wr e.1 e.2}.ncard +
@@ -253,7 +260,8 @@ theorem ncard_wr_concat (hw : Admissible.prefixResolved (l ++ [a])) :
   obtain ⟨-, rfl⟩ := Prod.mk.inj he
   exact nextId_notMem _ _ (mem_of_wr h).2
 
-/-- The number of inferred pairs after one more arrival. -/
+/-- Let `l ++ [a]` satisfy `prefixResolved`. The arrival `a` increases the number of inferred pairs
+by the number of inferred pairs that are not in the old history. This is true for each level. -/
 theorem ncard_inferred_concat (I : Level) (hw : Admissible.prefixResolved (l ++ [a])) :
     {e : TxnId × TxnId | (ofTrace (l ++ [a])).toAbs.inferred I.premise e.1 e.2}.ncard =
       {e : TxnId × TxnId | (ofTrace l).toAbs.inferred I.premise e.1 e.2}.ncard +
@@ -296,7 +304,8 @@ theorem totalQueries_checker (hI : I ≤ .cc) (M : ReachImpl TxnId)
       ncard_wr_concat hw, ncard_inferred_concat I hw, List.length_append, List.length_singleton]
     split <;> omega
 
-/-- **The closed form of the total** (`totalQueries_checker`) for writer-first inputs. -/
+/-- **The closed form of the total** (`totalQueries_checker`), for `I ≤ cc` and a writer-first
+input. -/
 theorem totalQueries_checker_of_writerFirst (hI : I ≤ .cc) (M : ReachImpl TxnId)
     (hw : Admissible.writerFirst l) :
     totalQueries (fullRule I) M l + {s | (ofTrace l).session s ≠ []}.ncard =
@@ -320,12 +329,14 @@ theorem queryRun_ret (R : EdgeRule κ ν) (M : ReachImpl TxnId) (l : List (Arriv
     (queryRun R M l).ret = (checkerOf R M).run l := foldlT_ret _ _ _
 
 /--
-**The time of the queries of the full run.** If each query uses at most `c` time units, the queries
-of the run on `l` use at most `c * totalQueries R M l` time units. This is true for each rule, each
-implementation, and each input.
+**The time of the queries of the full run.** Let each query use at most `c` time units, from each
+state of the implementation. Then the queries of the run on `l` use at most
+`c * totalQueries R M l` time units. This is true for each rule and each input, and the
+implementation can be incorrect.
 
 The time does not contain the local computation of the steps. The checker finds the writers of the
-reads and the edge lists from the full history. For CC, this includes tests of paths of `so ∪ wr`.
+reads and the edge lists from the full history. For the rule `fullRule .cc`, this computation
+includes tests of paths of `so ∪ wr`.
 -/
 theorem time_queryRun_le (c : ℕ) (hadd : ∀ s u v, (M.addEdge s u v).time ≤ c)
     (hreach : ∀ s u v, (M.reachable s u v).time ≤ c) (R : EdgeRule κ ν)
@@ -402,8 +413,9 @@ theorem two_mul_ncard_inferred_le (hI : I ≤ .cc) (hs : ofTrace l ⊨ I) :
 
 /--
 **The total for a satisfied input.** Let `I ≤ cc`, let the input satisfy `prefixResolved`, and let
-its history satisfy `I`. Then the total number of queries is at most `N + R + N * (N - 1)`. Here `N`
-is the number of transactions, and `R` is the number of external reads.
+its history satisfy `I`. Then the total number of queries for the rule `fullRule I` is at most
+`N + R + N * (N - 1)`. Here `N` is the number of transactions, and `R` is the number of external
+reads. This is true for each implementation `M`.
 -/
 theorem totalQueries_le_of_sat (hI : I ≤ .cc) (M : ReachImpl TxnId)
     (hw : Admissible.prefixResolved l) (hs : ofTrace l ⊨ I) :
@@ -414,7 +426,8 @@ theorem totalQueries_le_of_sat (hI : I ≤ .cc) (M : ReachImpl TxnId)
   have h₃ := two_mul_ncard_inferred_le hI hs
   omega
 
-/-- **The total for a satisfied input** (`totalQueries_le_of_sat`) for writer-first inputs. -/
+/-- **The total for a satisfied input** (`totalQueries_le_of_sat`), for `I ≤ cc` and a writer-first
+input that satisfies `I`. -/
 theorem totalQueries_le_of_sat_of_writerFirst (hI : I ≤ .cc) (M : ReachImpl TxnId)
     (hw : Admissible.writerFirst l) (hs : ofTrace l ⊨ I) :
     totalQueries (fullRule I) M l ≤ (ofTrace l).numTxns + numExtReads l +
@@ -447,8 +460,9 @@ theorem ncard_inferred_rc_le {r : ℕ} (hr : ∀ a ∈ l, a.txn.extReads.length 
 
 /--
 **The total for RC is linear for small transactions.** Let the input satisfy `prefixResolved`, and
-let each transaction have at most `r` external reads. Then the total number of queries for RC is at
-most `N * (r * r + 1)`, where `N` is the number of transactions. The history can violate RC.
+let each transaction have at most `r` external reads. Then the total number of queries for the rule
+`fullRule .rc` is at most `N * (r * r + 1)`, where `N` is the number of transactions. This is true
+for each implementation `M`, also if the history violates RC.
 -/
 theorem totalQueries_rc_le {r : ℕ} (M : ReachImpl TxnId) (hw : Admissible.prefixResolved l)
     (hr : ∀ a ∈ l, a.txn.extReads.length ≤ r) :
@@ -473,15 +487,16 @@ theorem totalQueries_rc_le {r : ℕ} (M : ReachImpl TxnId) (hw : Admissible.pref
     _ = (ofTrace l).numTxns * (2 * (r * (r - 1) / 2) + r + 1) := by ring
     _ ≤ (ofTrace l).numTxns * (r * r + 1) := Nat.mul_le_mul_left _ (by omega)
 
-/-- **The total for RC is linear for small transactions** (`totalQueries_rc_le`) for writer-first
-inputs. -/
+/-- **The total for RC is linear for small transactions** (`totalQueries_rc_le`), for a writer-first
+input with at most `r` external reads in each transaction. -/
 theorem totalQueries_rc_le_of_writerFirst {r : ℕ} (M : ReachImpl TxnId)
     (hw : Admissible.writerFirst l) (hr : ∀ a ∈ l, a.txn.extReads.length ≤ r) :
     totalQueries (fullRule .rc) M l ≤ (ofTrace l).numTxns * (r * r + 1) :=
   totalQueries_rc_le M hw.prefixResolved hr
 
-/-- **The total for RC with one operation in each transaction.** It is at most two queries for each
-transaction. -/
+/-- **The total for RC with one operation in each transaction.** Let the input satisfy
+`prefixResolved`, and let each transaction have exactly one operation. Then the total for the rule
+`fullRule .rc` is at most two queries for each transaction. -/
 theorem totalQueries_rc_le_of_size_one (M : ReachImpl TxnId) (hw : Admissible.prefixResolved l)
     (h : ∀ a ∈ l, a.txn.size = 1) :
     totalQueries (fullRule .rc) M l ≤ 2 * (ofTrace l).numTxns := by

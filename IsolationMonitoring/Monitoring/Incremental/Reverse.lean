@@ -14,8 +14,8 @@ Let the transaction `t` read key `k` from the writer `w`. An inferred edge that 
 *forward* if `u` arrived before `w`. The *age* of the read is the number of transactions that
 arrived after `w` and before `t` and that write `k`.
 
-All statements are for writer-first inputs. In such an input, each edge of `so ∪ wr` goes to a later
-arrival (`rel_forward`).
+All main statements are for writer-first inputs. In such an input, each edge of `so ∪ wr` goes to a
+later arrival (`rel_forward`).
 
 ## Main definitions
 
@@ -25,12 +25,14 @@ arrival (`rel_forward`).
 
 ## Main statements
 
-* `Incremental.ncard_reverse_le_readAge`: one read gives at most as many reverse edges as its age.
-* `Incremental.saturation_forward_of_readAge_eq_zero`: if each read has the age 0, each saturation
-  edge goes from an earlier arrival to a later arrival.
-* `Incremental.sat_of_readAge_eq_zero`: if each read has the age 0, the history satisfies each level
-  of the framework.
-* `Incremental.forward_edge_closes_cycle`: the limit of the count of the reverse edges.
+* `Incremental.ncard_reverse_le_readAge`: for `I ≤ cc`, one read gives at most as many reverse edges
+  as its age.
+* `Incremental.saturation_forward_of_readAge_eq_zero`: let `I ≤ cc`. If each external read has the
+  age 0, each saturation edge goes from an earlier arrival to a later arrival.
+* `Incremental.sat_of_readAge_eq_zero`: if each external read has the age 0, the history satisfies
+  each level of the framework.
+* `Incremental.forward_edge_closes_cycle`: in `reverseCycleInput`, a forward edge closes a cycle.
+  The two reads of the transaction that gives this edge have the age 0.
 -/
 
 @[expose] public section
@@ -65,8 +67,10 @@ theorem inferred_iff_exists_read {τ : Type*} {H : AbsHistory τ κ} {u w : τ} 
 
 /--
 The age of a read of key `k` by the transaction `t` from the writer `w`. It is the number of
-transactions that write `k` and that arrived after `w` and before `t`. A read of the age 0 returns
-the version of its key that arrived last.
+transactions that write `k` and that arrived after `w` and before `t`.
+
+The definition accepts each `t`, `k`, and `w`. In a writer-first input, a read with the age 0
+returns the last version of its key that arrived before `t`.
 -/
 def readAge (l : List (Arrival κ ν)) (t : TxnId) (k : κ) (w : TxnId) : ℕ :=
   ((arrivalIds l).filter fun u => k ∈ ((ofTrace l).txn u).writeKeys ∧
@@ -95,8 +99,9 @@ theorem ncard_reverse_le_readAge (hI : I ≤ .cc) (hw : Admissible.writerFirst l
   refine List.mem_filter.mpr ⟨mem_arrivalIds.mpr (mem_of_toAbs_writes hu), decide_eq_true ?_⟩
   exact ⟨hu, hpos, transGen_rel_forward hw (transGen_of_premise hI hp)⟩
 
-/-- **The reverse edges of one read of a new transaction** (`ncard_reverse_le_readAge`). The new
-transaction is the transaction of the last arrival `a`. -/
+/-- **The reverse edges of one read of a new transaction** (`ncard_reverse_le_readAge`), for
+`I ≤ cc` and a writer-first input `l ++ [a]`. The new transaction is the transaction of the last
+arrival `a`. -/
 theorem ncard_reverse_new_le_readAge {a : Arrival κ ν} (hI : I ≤ .cc)
     (hw : Admissible.writerFirst (l ++ [a]))
     (hj : ((ofTrace (l ++ [a])).toAbs.reads (newId l a))[j]? = some (k, w)) :
@@ -127,7 +132,10 @@ theorem saturation_forward_of_readAge_eq_zero (hI : I ≤ .cc) (hw : Admissible.
 
 /--
 **Each level holds.** Let the input be writer-first, and let each external read have the age 0. Then
-the history satisfies each level `I`, also PC, SI, and SER. The arrival order is a commit order.
+the history satisfies each level `I`, also PC, SI, and SER.
+
+The proof extends the arrival order of the transactions to a strict total order on all identifiers.
+This extension is a commit order for SER.
 -/
 theorem sat_of_readAge_eq_zero (I : Level) (hw : Admissible.writerFirst l)
     (hage : ∀ t k w, (ofTrace l).toAbs.wrK k w t → readAge l t k w = 0) : ofTrace l ⊨ I := by
@@ -141,7 +149,7 @@ theorem sat_of_readAge_eq_zero (I : Level) (hw : Admissible.writerFirst l)
     omega
   exact hser.mono (by cases I <;> decide)
 
-/-! ### The limit of the count -/
+/-! ### A forward edge that closes a cycle -/
 
 /-- Four arrivals in four sessions. Key `x` is `0`, key `y` is `1`, and key `z` is `2`.
 
@@ -155,17 +163,15 @@ def reverseCycleInput : List (Arrival ℕ ℕ) :=
     ⟨2, ⟨[.read 2 2, .read 0 1]⟩⟩, ⟨3, ⟨[.read 1 1, .read 0 2]⟩⟩]
 
 /--
-**A forward edge can close a cycle.** The input `reverseCycleInput` is writer-first. For RC, RA, and
-CC, these statements are true:
+**A forward edge can close a cycle.** The input `reverseCycleInput` is writer-first, and `A` arrived
+before `B`. The two reads of `Q` have the age 0. For RC, RA, and CC, these statements are true:
 
 * the history satisfies the level after `P`, and it violates the level after `Q`;
-* the read of `x` by `P` gives the reverse edge `(B, A)`;
-* the read of `x` by `Q` gives the forward edge `(A, B)`, and this edge closes the cycle.
+* in the full history, the reader `P` gives the inferred edge `(B, A)`, which is reverse;
+* in the full history, the reader `Q` gives the inferred edge `(A, B)`, which is forward.
 
-The two reads of `Q` have the age 0, so `Q` reads the last version of each key. After the reverse
-edge, the arrival order is not a topological order of the graph. Then a forward edge can also need
-a change of the topological order. Thus the number of reverse edges does not count all changes of a
-topological order.
+The two inferred edges make a cycle. Thus an arrival can violate the level, also if each of its
+reads has the age 0 and the history before it satisfies the level.
 -/
 theorem forward_edge_closes_cycle :
     Admissible.writerFirst reverseCycleInput ∧

@@ -126,8 +126,8 @@ def selfReadInputs : List (List (Arrival ℕ ℕ)) := [selfReaderInput, selfRead
 
 /-! ### The number of queries -/
 
--- One session edge, two write-read edges, and one new inferred edge (for `y`). The inferred edge
--- for `x` is an old edge, so the step does not add it again.
+-- One session edge, two write-read edges, and one new inferred edge (for `y`). The rule selected
+-- the inferred edge for `x` for an earlier arrival, so the step does not add it again.
 #guard stepQueries (fullRule .cc) naive (satisfied.take 4) ⟨2, ⟨[.read 1 2, .read 0 2]⟩⟩ =
   1 + 2 + 2 * 1
 
@@ -217,7 +217,7 @@ def allAgeZero (l : List (Arrival ℕ ℕ)) : Bool :=
 #guard Level.all.all fun I => Reference.search I (History.ofTrace satisfied)
 #guard !allAgeZero reverseCycleInput
 
--- In `rectangle m` and in `denseRC m`, the first read has the age `m - 1`.
+-- For `1 ≤ m`, the first read of `rectangle m` and of `denseRC m` has the age `m - 1`.
 #guard readAge (rectangle 3) ⟨0, 3⟩ 0 ⟨1, 0⟩ = 2
 #guard readAge (denseRC 4) ⟨0, 2⟩ 0 ⟨0, 0⟩ = 3
 #guard verdicts (reverseCycleInput.take 3) = [true, true, true]

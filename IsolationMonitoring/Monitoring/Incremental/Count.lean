@@ -19,8 +19,11 @@ selects its pairs from the full history. For CC, the rules of this folder test p
 model. Thus the count is not a time bound for the checker.
 
 For a general rule, the count contains two queries for each pair of `newEdges`. These are the
-pairs that the rule selects, and a rule can also select a base edge. Only for the rule `fullRule`
-does this file prove that the pairs are the new inferred edges (`stepQueries_checker`).
+pairs that the rule selects for the arrival and that it did not select before. A pair that is in the
+graph only as a base edge can also cost two queries.
+
+For the rule `fullRule I`, the count contains two queries for each new inferred edge
+(`stepQueries_checker`). This statement needs `I ≤ cc` and an input that satisfies `prefixResolved`.
 
 ## Main definitions
 
@@ -31,10 +34,11 @@ does this file prove that the pairs are the new inferred edges (`stepQueries_che
 
 * `Incremental.numQueries_stepProg`, `Incremental.stepQueries_eq`: for each rule, the step makes
   one query for each base edge and two queries for each pair of `newEdges`.
-* `Incremental.mem_checker_added_iff`: after a `prefixResolved` input, the pairs that `checker I`
-  added are the inferred edges of the history.
-* `Incremental.stepQueries_checker`: **the exact count for `fullRule`.** The step makes one query
-  for each base edge into the new transaction. It makes two queries for each new inferred edge.
+* `Incremental.mem_checker_added_iff`: for `I ≤ cc` and a `prefixResolved` input, the list `added`
+  of `checker I` contains exactly the inferred edges of the history.
+* `Incremental.stepQueries_checker`: **the exact count for `fullRule`**, for `I ≤ cc` and a
+  `prefixResolved` input. The step makes one query for each base edge into the new transaction. It
+  makes two queries for each new inferred edge.
 * `Incremental.time_stepProg_le`: if each query uses at most `c` time units, the queries of the
   step use at most `c` time units for each counted query.
 
@@ -107,8 +111,12 @@ def stepQueries (R : EdgeRule κ ν) (M : ReachImpl TxnId) (l : List (Arrival κ
   M.numQueries (stepProg R ((checkerOf R M).run l).1 a) ((checkerOf R M).run l).2
 
 /--
-From each state, the step makes one query for each base edge and two queries for each pair of
-`newEdges`. These are the pairs that the rule selects and that the checker did not add before.
+From each state `c`, the step makes one query for the session edge, if it exists, and one query for
+each write-read edge. It makes two queries for each pair of `newEdges`. These are the pairs that the
+rule selects for `a` and that are not in the list `c.added`.
+
+In a run, this list contains only the pairs that the rule selected before. Thus a pair that is in
+the graph only as a base edge can cost two queries.
 -/
 theorem numQueries_stepProg (R : EdgeRule κ ν) (M : ReachImpl TxnId) (c : LocalState κ ν)
     (g : M.State) (a : Arrival κ ν) :
@@ -121,7 +129,8 @@ theorem numQueries_stepProg (R : EdgeRule κ ν) (M : ReachImpl TxnId) (c : Loca
   rfl
 
 /-- The number of queries of one step after the arrivals `l`, for each rule. The last term counts
-the pairs that the rule selects and that the checker did not add before. -/
+the pairs that the rule selects for `a` and that it selected for no arrival of `l`. A pair that is
+in the graph only as a base edge can be one of these pairs. -/
 theorem stepQueries_eq (R : EdgeRule κ ν) (M : ReachImpl TxnId) (l : List (Arrival κ ν))
     (a : Arrival κ ν) :
     stepQueries R M l a =
@@ -143,7 +152,8 @@ theorem time_stepProg_le (c : ℕ) (hadd : ∀ s u v, (M.addEdge s u v).time ≤
 /-! ### The exact count of the incremental checker -/
 
 /-- For the rule `fullRule I`, an edge is in `newEdges` under exactly two conditions. The new
-transaction gives it as an inferred edge, and the checker did not add it before. -/
+transaction gives it as an inferred edge, and it is not in the list `added`. Thus the rule did not
+select it for an earlier arrival. -/
 theorem mem_newEdges_checker_iff {e : TxnId × TxnId} :
     e ∈ newEdges (fullRule I) ((checker I M).run l).1 a ↔
       inferredBy I (ofTrace (l ++ [a])).toAbs (newId l a) e.1 e.2 ∧
@@ -152,8 +162,9 @@ theorem mem_newEdges_checker_iff {e : TxnId × TxnId} :
   rw [mem_newEdges, mem_fullRule_edges, hhist, ofTrace_concat]
   exact Iff.rfl
 
-/-- After a `prefixResolved` input, the pairs that `checker I` added are the inferred edges of the
-history. This is true for each implementation of the queries. -/
+/-- Let `I ≤ cc`, and let the input satisfy `prefixResolved`. After the input, the list `added` of
+`checker I` contains exactly the inferred edges of the history. This is true for each implementation
+of the queries. -/
 theorem mem_checker_added_iff (hI : I ≤ .cc) (hw : Admissible.prefixResolved l)
     (e : TxnId × TxnId) :
     e ∈ ((checker I M).run l).1.added ↔ (ofTrace l).toAbs.inferred I.premise e.1 e.2 := by
@@ -170,7 +181,8 @@ theorem mem_checker_added_iff (hI : I ≤ .cc) (hw : Admissible.prefixResolved l
     rw [hstep, List.mem_append, mem_newEdges_checker_iff, inferred_concat_iff hI hw, ← ih]
     by_cases h : e ∈ ((checker I M).run l).1.added <;> simp [h]
 
-/-- The added pairs are the inferred edges (`mem_checker_added_iff`) for writer-first inputs. -/
+/-- The list `added` contains exactly the inferred edges (`mem_checker_added_iff`), for `I ≤ cc` and
+a writer-first input. -/
 theorem mem_checker_added_iff_of_writerFirst (hI : I ≤ .cc) (hw : Admissible.writerFirst l)
     (e : TxnId × TxnId) :
     e ∈ ((checker I M).run l).1.added ↔ (ofTrace l).toAbs.inferred I.premise e.1 e.2 :=
@@ -204,7 +216,8 @@ theorem stepQueries_checker (hI : I ≤ .cc) (M : ReachImpl TxnId)
     exact ⟨fun h => ⟨Or.inr h.1, h.2⟩, fun h => ⟨h.1.resolve_left h.2, h.2⟩⟩
   rw [stepQueries_eq, hnew]
 
-/-- **The exact number of queries** (`stepQueries_checker`) for writer-first inputs. -/
+/-- **The exact number of queries** (`stepQueries_checker`), for `I ≤ cc` and a writer-first
+input. -/
 theorem stepQueries_checker_of_writerFirst (hI : I ≤ .cc) (M : ReachImpl TxnId)
     (hw : Admissible.writerFirst (l ++ [a])) :
     stepQueries (fullRule I) M l a =

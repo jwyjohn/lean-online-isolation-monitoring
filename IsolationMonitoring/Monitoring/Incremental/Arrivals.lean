@@ -21,15 +21,16 @@ the two.
 
 * `Incremental.so_arrivalId_iff`, `Incremental.wr_arrivalId_iff`,
   `Incremental.writes_arrivalId_iff`: the session order, the write-read relation, and the writes, as
-  conditions on the arrivals of the list.
+  conditions on the arrivals of the list. The statement about the write-read relation is for a
+  differentiated history.
 * `Incremental.writerFirst_iff_getElem?`: the predicate `Admissible.writerFirst` as a condition on
   the indices of the list.
-* `Incremental.ncard_pairs_eq`: the number of pairs of a relation on the transactions is the number
-  of the pairs of arrival positions.
+* `Incremental.ncard_pairs_eq`: if a relation contains only transactions of the history, its number
+  of pairs is the number of the related pairs of arrival positions.
 * `Incremental.rel_forward`: in a writer-first input, each edge of `so ∪ wr` goes from an earlier
   arrival to a later arrival.
-* `Incremental.sat_of_forward`: if each saturation edge goes to a later arrival, the history
-  satisfies the weak level.
+* `Incremental.sat_of_forward`: let `I ≤ cc`. If each saturation edge goes to a later arrival, the
+  history satisfies `I`.
 * `Incremental.sat_ser_of_rank`: a sufficient condition for Serializability with a rank function on
   the transactions.
 -/
@@ -52,7 +53,7 @@ length of `l`. -/
 def arrivalPos (l : List (Arrival κ ν)) (t : TxnId) : ℕ := (arrivalIds l).idxOf t
 
 /-- The identifier of the transaction with the arrival position `i`. If `i` is not a position of
-`l`, the value has no meaning. -/
+`l`, the value is the default `⟨0, 0⟩`, and it has no meaning. -/
 def arrivalId (l : List (Arrival κ ν)) (i : ℕ) : TxnId := (arrivalIds l).getD i ⟨0, 0⟩
 
 /-! ### General lemmas -/
@@ -141,7 +142,7 @@ theorem so_forward (h : (ofTrace l).so u v) : arrivalPos l u < arrivalPos l v :=
   · exact absurd h (notMem_empty u)
   · exact h.2.2
 
-/-- The session order as a condition on the arrivals. -/
+/-- The session order as a condition on the arrivals `a` and `b` with the indices `i` and `j`. -/
 theorem so_arrivalId_iff (ha : l[i]? = some a) (hb : l[j]? = some b) :
     (ofTrace l).so (arrivalId l i) (arrivalId l j) ↔ i < j ∧ a.sid = b.sid := by
   have hi := (List.getElem?_eq_some_iff.mp ha).1
@@ -165,8 +166,9 @@ theorem so_arrivalId_iff (ha : l[i]? = some a) (hb : l[j]? = some b) :
 theorem session_ofTrace_ne_nil_iff {s : ℕ} : (ofTrace l).session s ≠ [] ↔ ∃ a ∈ l, a.sid = s := by
   simp [session_ofTrace, List.filter_eq_nil_iff]
 
-/-- The number of pairs of a relation on the transactions of the history is the number of the
-pairs of arrival positions. -/
+/-- Let the two ends of each pair of the relation `ρ` be transactions of the history. Then the
+number of pairs of `ρ` is the number of pairs of arrival positions whose transactions are
+related. -/
 theorem ncard_pairs_eq {ρ : TxnId → TxnId → Prop}
     (h : ∀ u v, ρ u v → u ∈ ofTrace l ∧ v ∈ ofTrace l) :
     {e : TxnId × TxnId | ρ e.1 e.2}.ncard =
@@ -205,13 +207,15 @@ theorem writes_arrivalId_iff (h : l[i]? = some a) :
     (ofTrace l).toAbs.Writes (arrivalId l i) k ↔ a.txn.Writes k := by
   rw [toAbs_writes_iff, txn_arrivalId h]
 
-/-- In a differentiated history, the writer of a value is the arrival with this last write. -/
+/-- Let the history be differentiated. If the last write of key `k` by an arrival has the value `x`,
+its transaction is the writer of this value. -/
 theorem writer?_arrivalId (hd : (ofTrace l).Differentiated) (h : l[i]? = some a)
     (hx : a.txn.lastWrite k = some x) : (ofTrace l).writer? k x = some (arrivalId l i) :=
   (writer?_eq_some_iff hd).mpr
     ⟨arrivalId_mem (List.getElem?_eq_some_iff.mp h).1, by rw [txn_arrivalId h, hx]⟩
 
-/-- The reads of a key as a condition on the arrivals. -/
+/-- In a differentiated history, the reads of a key as a condition on the arrivals `a` and `b` with
+the indices `i` and `j`. -/
 theorem wrK_arrivalId_iff (hd : (ofTrace l).Differentiated) (ha : l[i]? = some a)
     (hb : l[j]? = some b) : (ofTrace l).toAbs.wrK k (arrivalId l i) (arrivalId l j) ↔
       ∃ x, (k, x) ∈ b.txn.extReads ∧ a.txn.lastWrite k = some x := by
@@ -220,7 +224,8 @@ theorem wrK_arrivalId_iff (hd : (ofTrace l).Differentiated) (ha : l[i]? = some a
   rw [writer?_eq_some_iff hd, txn_arrivalId ha]
   exact and_iff_right (arrivalId_mem (List.getElem?_eq_some_iff.mp ha).1)
 
-/-- The write-read relation as a condition on the arrivals. -/
+/-- In a differentiated history, the write-read relation as a condition on the arrivals `a` and `b`
+with the indices `i` and `j`. -/
 theorem wr_arrivalId_iff (hd : (ofTrace l).Differentiated) (ha : l[i]? = some a)
     (hb : l[j]? = some b) : (ofTrace l).toAbs.wr (arrivalId l i) (arrivalId l j) ↔
       ∃ kx ∈ b.txn.extReads, a.txn.lastWrite kx.1 = some kx.2 := by
@@ -289,8 +294,8 @@ theorem transGen_rel_forward (hw : Admissible.writerFirst l)
   | single h => exact rel_forward hw h
   | tail _ h ih => exact ih.trans (rel_forward hw h)
 
-/-- If each saturation edge goes from an earlier arrival to a later arrival, the history satisfies
-the weak level `I`. -/
+/-- Let `I ≤ cc`. If each saturation edge goes from an earlier arrival to a later arrival, the
+history satisfies `I`. -/
 theorem sat_of_forward (hI : I ≤ .cc)
     (h : ∀ u v, (ofTrace l).toAbs.saturation I u v → arrivalPos l u < arrivalPos l v) :
     ofTrace l ⊨ I := by

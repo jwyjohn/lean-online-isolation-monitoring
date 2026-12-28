@@ -10,9 +10,10 @@ public import IsolationMonitoring.Monitoring.Incremental.Program
 
 The incremental checker keeps the history, a violation flag, and a data structure for incremental
 reachability. For each arrival it adds the session edge and the write-read edges of the new
-transaction (the base edges). Then an edge rule selects pairs of transactions. For each new pair
-`(t₂, t₁)`, the checker asks if `t₁` reaches `t₂`, and it adds the edge. A positive answer sets the
-violation flag, and the flag stays.
+transaction (the base edges). Then an edge rule selects pairs of transactions. The checker ignores
+each pair that the rule selected for an earlier arrival. For each other pair `(t₂, t₁)`, it asks if
+`t₁` reaches `t₂`, and it adds the edge. A positive answer sets the violation flag, and the flag
+stays.
 
 The definition `checkerOf` accepts each edge rule. The checker `checker I` uses the rule that
 selects the inferred edges that the new transaction gives.
@@ -25,9 +26,11 @@ the program an online checker.
 The step makes one `addEdge` query and no `reachable` query for each base edge. A base edge goes
 into the new transaction `t`. If no edge leaves `t`, a base edge closes no cycle.
 
-An edge can leave `t` only if `t` is the writer of one of its own external reads. The writer of a
-value is the transaction whose last write of the key has this value. Then the write-read edge
-`(t, t)` is a cycle. The checker finds this case with a local test (`selfRead`), without a query.
+Let `I ≤ cc`, and let the input with `t` satisfy `Admissible.prefixResolved`. Then a saturation edge
+can leave `t` only if `t` is the writer of one of its own external reads
+(`wr_self_of_saturation_new`). The writer of a value is the transaction whose last write of the key
+has this value. In this case, the write-read edge `(t, t)` is a cycle. The checker finds this case
+with a local test (`selfRead`), without a query.
 For an `Admissible.writerFirst` input the test is always `false` (`selfRead_eq_false`). The checker
 has the test because `Admissible.prefixResolved` permits a transaction that reads from itself.
 
@@ -55,10 +58,10 @@ The step computes the edge lists from the full history. For CC, this computation
 * `Incremental.EdgeRule κ ν`: a rule that selects pairs for an arrival, and a local violation
   test.
 * `Incremental.EdgeRule.Adequate I R`: the rule `R` is correct for the level `I`.
-* `Incremental.LocalState κ ν`: the history, the pairs of the rule that the checker added, and the
-  flag.
-* `Incremental.newEdges R c a`: the pairs that the rule selects and that the checker did not add
-  before.
+* `Incremental.LocalState κ ν`: the history, the list `added` of the pairs that the rule selected
+  before, and the flag.
+* `Incremental.newEdges R c a`: the pairs that the rule selects for `a` and that are not in the list
+  `added`.
 * `Incremental.stepProg R c a`: the query program of one step.
 * `Incremental.checkerOf R M`: the online checker of a rule and an implementation.
 * `Incremental.fullRule I`: the rule that gives each inferred edge of the new transaction.
@@ -232,14 +235,22 @@ structure EdgeRule.Adequate (I : Level) (R : EdgeRule κ ν) : Prop where
 structure LocalState (κ ν : Type) where
   /-- The history of the arrivals. -/
   hist : History κ ν
-  /-- The pairs of the rule that the checker added. -/
+  /-- The pairs that the rule selected for the earlier arrivals. A pair that the checker added only
+  as a base edge is not in this list. -/
   added : List (TxnId × TxnId)
   /-- The flag. `false` means that the checker found a violation. -/
   ok : Bool
 
-/-- The pairs that the checker adds after the base edges of the arrival `a`. They are the pairs
-that the rule selects and that the checker did not add before as pairs of the rule. Each pair
-occurs one time. For `fullRule`, they are the new inferred edges (`mem_newEdges_checker_iff`). -/
+/--
+The pairs that the checker adds after the base edges of the arrival `a`. They are the pairs that the
+rule selects for `a` and that are not in the list `c.added`. Each pair occurs one time.
+
+The list `c.added` contains only the pairs that the rule selected before. If a pair is in the graph
+only as a base edge, the checker can add it again.
+
+Let `I ≤ cc`, and let the input with the arrival `a` satisfy `prefixResolved`. Then, in the run of
+`checker I`, these pairs are the new inferred edges. The theorem `stepQueries_checker` counts them.
+-/
 def newEdges (R : EdgeRule κ ν) (c : LocalState κ ν) (a : Arrival κ ν) : List (TxnId × TxnId) :=
   (R.edges c.hist a).dedup.filter fun e => e ∉ c.added
 
@@ -559,17 +570,17 @@ theorem fullRule_adequate (I : Level) : (fullRule I : EdgeRule κ ν).Adequate I
 
 /--
 The incremental checker of the level `I` with the implementation `M` of the queries. For each
-arrival it adds the session edge, the write-read edges, and each new inferred edge of the new
-transaction.
+arrival it adds the session edge and the write-read edges. Then it adds each inferred edge that the
+new transaction gives and that no earlier transaction gave at its arrival.
 
 The definition accepts each level, each implementation, and each input. The theorem
 `checker_monitors` gives correct verdicts under three hypotheses: `I ≤ cc`, `M.Correct`, and an
 input that satisfies `prefixResolved`.
 
-Two theorems give limits, for natural numbers as keys and values. On writer-first inputs, the
-checker monitors `I` only if `I ≤ cc` (`checker_monitors_iff`). It does not monitor a weak level on
-the set of all clean inputs (`checker_not_monitors_clean`). The second theorem does not give the
-largest set of inputs with correct verdicts.
+Two theorems give limits, for a correct implementation and for natural numbers as keys and values.
+On writer-first inputs, the checker monitors `I` only if `I ≤ cc` (`checker_monitors_iff`). It does
+not monitor a weak level on the set of all clean inputs (`checker_not_monitors_clean`). The second
+theorem does not give the largest set of inputs with correct verdicts.
 
 The local test `selfRead` has no effect on writer-first inputs, because it is always `false` there
 (`selfRead_eq_false`).

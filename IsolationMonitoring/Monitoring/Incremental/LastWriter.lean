@@ -256,10 +256,11 @@ The definition accepts each level, each implementation, and each input. The theo
 `lastWriterChecker_monitors` gives correct verdicts under three hypotheses: `I ≤ cc`, `M.Correct`,
 and an input that satisfies `prefixResolved`.
 
-Two theorems give limits, for natural numbers as keys and values. On writer-first inputs, the
-checker monitors `I` only if `I ≤ cc` (`lastWriterChecker_monitors_iff`). It does not monitor a
-weak level on the set of all clean inputs (`lastWriterChecker_not_monitors_clean`). The second
-theorem does not give the largest set of inputs with correct verdicts.
+Two theorems give limits, for a correct implementation and for natural numbers as keys and values.
+On writer-first inputs, the checker monitors `I` only if `I ≤ cc`
+(`lastWriterChecker_monitors_iff`). It does not monitor a weak level on the set of all clean inputs
+(`lastWriterChecker_not_monitors_clean`). The second theorem does not give the largest set of inputs
+with correct verdicts.
 -/
 def lastWriterChecker (I : Level) (M : ReachImpl TxnId) : OnlineChecker κ ν :=
   checkerOf (lastWriterRule I) M

@@ -40,13 +40,13 @@ Growth and locality:
 * `Incremental.selfReader_no_reachability_query`: only the local test `selfRead` finds the
   violation of `selfReaderInput`.
 
-The scope of the checkers:
+The scope of the checkers. All these statements are for a correct implementation (`M.Correct`):
 
 * `Incremental.checker_accepts_ser_violation`: at the level SER, the two checkers accept the
   writer-first input `crossedReadsInput`, which violates SER.
-* `Incremental.checker_monitors_iff`, `Incremental.lastWriterChecker_monitors_iff`: on writer-first
-  inputs, each checker monitors `I` if and only if `I ≤ cc`. The keys and the values are natural
-  numbers.
+* `Incremental.checker_monitors_iff`, `Incremental.lastWriterChecker_monitors_iff`: let `M` be
+  correct. On writer-first inputs, each checker monitors `I` if and only if `I ≤ cc`. The keys and
+  the values are natural numbers.
 * `Incremental.checker_not_monitors_clean`, `Incremental.lastWriterChecker_not_monitors_clean`: the
   checkers do not monitor a weak level on the set of all clean inputs. The input `lateSessionInput`
   shows this. The theorems do not give the largest set of inputs with correct verdicts.
@@ -201,7 +201,8 @@ theorem checker_accepts_ser_violation (hM : M.Correct) :
     decide +kernel
 
 /-- The arrivals of the anomaly history `Examples.longFork` are a writer-first input. The history
-violates PC, SI, and SER. For these levels the two checkers accept the input. -/
+violates PC, SI, and SER. For these levels the two checkers accept the input, for each correct
+implementation of the queries. -/
 theorem checker_accepts_longFork (hM : M.Correct) (hI : ¬ I ≤ .cc) :
     Admissible.writerFirst Examples.longFork.arrivals ∧
       ¬ ofTrace Examples.longFork.arrivals ⊨ I ∧
@@ -228,7 +229,7 @@ theorem checker_monitors_iff (hM : M.Correct) :
   exact hv ((h _ hw).mp hc)
 
 /-- **The levels of the checker with the last eligible writers.** The statement is the same as
-`checker_monitors_iff`, also for natural numbers as keys and values. -/
+`checker_monitors_iff`, also for a correct `M` and for natural numbers as keys and values. -/
 theorem lastWriterChecker_monitors_iff (hM : M.Correct) :
     (lastWriterChecker I M : OnlineChecker ℕ ℕ).Monitors I Admissible.writerFirst ↔ I ≤ .cc := by
   refine ⟨fun h => ?_, fun hI => lastWriterChecker_monitors_of_writerFirst hI hM⟩
@@ -244,7 +245,7 @@ def lateSessionInput : List (Arrival ℕ ℕ) := [⟨0, ⟨[.read 0 1]⟩⟩, �
 
 /-- The input `lateSessionInput` is clean, but it does not satisfy `prefixResolved`. It violates
 each weak level, because the session edge and the write-read edge make a cycle. At each weak level,
-the two checkers accept it. -/
+the two checkers accept it, for each correct implementation of the queries. -/
 theorem checker_accepts_lateSession (hM : M.Correct) (hI : I ≤ .cc) :
     Targets.Clean lateSessionInput ∧ ¬ Admissible.prefixResolved lateSessionInput ∧
       ¬ ofTrace lateSessionInput ⊨ I ∧
@@ -260,16 +261,18 @@ theorem checker_accepts_lateSession (hM : M.Correct) (hI : I ≤ .cc) :
     revert hI
     cases I <;> decide +kernel
 
-/-- **The set of all clean inputs is too large.** The incremental checker does not monitor a weak
-level on this set. The theorem does not give the largest set of inputs with correct verdicts. -/
+/-- **The set of all clean inputs is too large.** With a correct implementation, the incremental
+checker does not monitor a weak level on this set. The theorem does not give the largest set of
+inputs with correct verdicts. -/
 theorem checker_not_monitors_clean (hM : M.Correct) (hI : I ≤ .cc) :
     ¬ (checker I M).Monitors I Targets.Clean := by
   intro h
   obtain ⟨hw, -, hv, hc, -⟩ := checker_accepts_lateSession hM hI
   exact hv ((h _ hw).mp hc)
 
-/-- **The set of all clean inputs is too large** for the checker with the last eligible writers. The
-theorem does not give the largest set of inputs with correct verdicts. -/
+/-- **The set of all clean inputs is too large** for the checker with the last eligible writers.
+With a correct implementation, this checker does not monitor a weak level on this set. The theorem
+does not give the largest set of inputs with correct verdicts. -/
 theorem lastWriterChecker_not_monitors_clean (hM : M.Correct) (hI : I ≤ .cc) :
     ¬ (lastWriterChecker I M).Monitors I Targets.Clean := by
   intro h

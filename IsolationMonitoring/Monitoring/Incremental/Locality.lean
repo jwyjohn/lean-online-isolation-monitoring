@@ -22,9 +22,10 @@ The proof uses two parts of the predicate `prefixResolved`: the history is diffe
 external read has a writer after each arrival. The second part alone is not sufficient. If the
 history is not differentiated, a new writer can become the writer of an old read.
 
-An edge can leave `t` only if `t` is the writer of one of its own external reads. The writer of a
-value is the transaction whose last write of the key has this value. In a writer-first input
-(`Admissible.writerFirst`) this case does not occur. Then no edge leaves `t`.
+Under the same conditions, an edge of this relation can leave `t` only if `t` is the writer of one
+of its own external reads. The writer of a value is the transaction whose last write of the key has
+this value. In a writer-first input (`Admissible.writerFirst`) this case does not occur. Then no
+edge leaves `t`.
 
 ## Main definitions
 
@@ -39,7 +40,8 @@ value is the transaction whose last write of the key has this value. In a writer
 * `Incremental.saturation_concat_iff`: **locality.** The edges after the arrival are the old edges
   and the edges of the three kinds above.
 * `Incremental.saturation_concat_cases`: the same statement as a list of cases for one edge.
-* `Incremental.inferred_concat_iff`: the new inferred edges are the edges that `t` gives.
+* `Incremental.inferred_concat_iff`: the inferred edges after the arrival are the union of the old
+  inferred edges and the edges that `t` gives. The transaction `t` can also give an old edge.
 * `Incremental.wr_self_of_saturation_new`: if an edge leaves `t`, then `t` is the writer of one of
   its own external reads.
 * `Incremental.not_saturation_new`: in a writer-first input, no edge leaves `t`.
@@ -278,8 +280,9 @@ theorem saturation_concat_iff_of_writerFirst (hI : I ≤ .cc)
   saturation_concat_iff hI hw.prefixResolved
 
 /--
-**Locality, as a list of cases.** Let `t` be the new transaction. Each edge `(u, v)` of the new
-saturation relation satisfies one of these conditions:
+**Locality, as a list of cases.** Let `l ++ [a]` satisfy `prefixResolved`, let `t` be the new
+transaction, and let `I ≤ cc`. Each edge `(u, v)` of the new saturation relation satisfies one of
+these conditions:
 
 * it is an old edge;
 * it is a session edge, and `v` is `t`;
@@ -315,8 +318,9 @@ theorem saturation_concat_cases_of_writerFirst (hI : I ≤ .cc)
           I.premise (ofTrace (l ++ [a])).toAbs (fun _ _ => False) u (newId l a) j) :=
   saturation_concat_cases hI hw.prefixResolved h
 
-/-- The inferred edges after one arrival: the old inferred edges and the edges that the new
-transaction gives. -/
+/-- Let `l ++ [a]` satisfy `prefixResolved`, and let `I ≤ cc`. The inferred edges after the arrival
+are the union of the old inferred edges and the edges that the new transaction gives. The two sets
+can have common edges. -/
 theorem inferred_concat_iff (hI : I ≤ .cc) (hw : Admissible.prefixResolved (l ++ [a])) :
     (ofTrace (l ++ [a])).toAbs.inferred I.premise u v ↔
       (ofTrace l).toAbs.inferred I.premise u v ∨
@@ -342,8 +346,8 @@ theorem inferred_concat_iff_of_writerFirst (hI : I ≤ .cc)
 
 /-! ### The edges that leave the new transaction -/
 
-/-- If an edge leaves the new transaction, the new transaction is the writer of one of its own
-external reads. -/
+/-- Let `l ++ [a]` satisfy `prefixResolved`, and let `I ≤ cc`. If a saturation edge leaves the new
+transaction, the new transaction is the writer of one of its own external reads. -/
 theorem wr_self_of_saturation_new (hI : I ≤ .cc) (hw : Admissible.prefixResolved (l ++ [a]))
     (h : (ofTrace (l ++ [a])).toAbs.saturation I (newId l a) v) :
     (ofTrace (l ++ [a])).toAbs.wr (newId l a) (newId l a) := by
@@ -359,19 +363,21 @@ theorem not_wr_self_of_writerFirst (hw : Admissible.writerFirst (l ++ [a])) :
   obtain ⟨kv, hkv, hlast⟩ := exists_extRead_of_wr_self h
   exact (Admissible.writerFirst_iff_prefixResolved_and.mp hw).2 a (by simp) kv hkv hlast
 
-/-- No edge leaves the new transaction, if the new transaction does not read from itself. -/
+/-- Let `l ++ [a]` satisfy `prefixResolved`, and let `I ≤ cc`. No saturation edge leaves the new
+transaction, if the new transaction does not read from itself. -/
 theorem not_saturation_new_of_not_wr_self (hI : I ≤ .cc)
     (hw : Admissible.prefixResolved (l ++ [a]))
     (hself : ¬ (ofTrace (l ++ [a])).toAbs.wr (newId l a) (newId l a)) :
     ¬ (ofTrace (l ++ [a])).toAbs.saturation I (newId l a) v :=
   fun h => hself (wr_self_of_saturation_new hI hw h)
 
-/-- **No edge leaves the new transaction** of a writer-first input. -/
+/-- **No saturation edge leaves the new transaction** of a writer-first input, for `I ≤ cc`. -/
 theorem not_saturation_new (hI : I ≤ .cc) (hw : Admissible.writerFirst (l ++ [a])) :
     ¬ (ofTrace (l ++ [a])).toAbs.saturation I (newId l a) v :=
   not_saturation_new_of_not_wr_self hI hw.prefixResolved (not_wr_self_of_writerFirst hw)
 
-/-- No edge leaves the new transaction, if the new history satisfies the level. -/
+/-- Let `l ++ [a]` satisfy `prefixResolved`, and let `I ≤ cc`. No saturation edge leaves the new
+transaction, if the new history satisfies `I`. -/
 theorem not_saturation_new_of_sat (hI : I ≤ .cc) (hw : Admissible.prefixResolved (l ++ [a]))
     (hs : ofTrace (l ++ [a]) ⊨ I) :
     ¬ (ofTrace (l ++ [a])).toAbs.saturation I (newId l a) v :=

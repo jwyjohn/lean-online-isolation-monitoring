@@ -9,13 +9,15 @@ public import Mathlib.Algebra.BigOperators.Intervals
 The incremental checker with the rule `fullRule` can make a quadratic number of queries on an input
 that satisfies the level. This file gives two families of writer-first inputs that show this.
 
-* `rectangle m` is for RA and CC. It has `3 * m` transactions with one operation each, two
-  sessions, and one key. It satisfies each level.
-* `denseRC m` is for RC. It has `m` writers in two sessions and one transaction that reads all
-  values. It has `2 * m` operations and one key. For `2 ≤ m`, it satisfies RC and no other level.
+* `rectangle m` is for RA and CC. It has `3 * m` transactions with one operation each. It satisfies
+  each level. For `1 ≤ m`, it has one key and two sessions.
+* `denseRC m` is for RC. It has `m` writers and one transaction that reads all values. It has
+  `2 * m` operations. For `2 ≤ m`, it has one key and two sessions, and it satisfies RC and no other
+  level.
 
-The family for RC has one large transaction. If the number of external reads in each transaction has
-a fixed bound, the total for RC is linear (`Incremental.totalQueries_rc_le`).
+The family for RC has one large transaction. Let the input satisfy `prefixResolved`, and let the
+number of external reads in each transaction have a fixed bound. Then the total for RC is linear in
+the number of transactions (`Incremental.totalQueries_rc_le`).
 
 ## Main definitions
 
@@ -23,17 +25,21 @@ a fixed bound, the total for RC is linear (`Incremental.totalQueries_rc_le`).
 
 ## Main statements
 
+Each total is for the rule `fullRule` of the level, and for each implementation of the queries. The
+subtraction is the subtraction of `ℕ`.
+
 * `Incremental.rectangle_writerFirst`, `Incremental.rectangle_sat`: the input `rectangle m` is
   writer-first and satisfies each level.
 * `Incremental.totalQueries_rectangle_ra`, `Incremental.totalQueries_rectangle_cc`: the exact
-  totals `2 * m ^ 2 + 4 * m - 2` and `3 * m ^ 2 + 3 * m - 2`.
+  totals `2 * m ^ 2 + 4 * m - 2` for RA and `3 * m ^ 2 + 3 * m - 2` for CC, for each `m`.
 * `Incremental.denseRC_writerFirst`, `Incremental.denseRC_sat_iff`: the input `denseRC m` is
   writer-first, and it satisfies the level `I` if and only if `I = rc` or `m ≤ 1`.
 * `Incremental.totalQueries_denseRC`: the exact total `m ^ 2 + m - 1` for RC and `2 ≤ m`.
 * `Incremental.le_totalQueries_rectangle`, `Incremental.le_totalQueries_denseRC`: the quadratic
-  lower bounds `2 * m ^ 2` and `m * (m - 1)` for each `m`.
+  lower bounds `2 * m ^ 2` for RA and CC, and `m * (m - 1)` for RC, for each `m`.
 * `Incremental.no_linear_bound`: **no linear bound.** For RC, RA, and CC, no constant `c` bounds
-  the total by `c * (ops + 1)` on the satisfied writer-first inputs.
+  the total by `c * (ops + 1)` on all writer-first inputs that satisfy the level. The keys and the
+  values are natural numbers.
 * `Incremental.no_linear_bound_of_size_one`: for RA and CC, this is also true for the inputs with
   one operation in each transaction.
 -/
@@ -46,7 +52,7 @@ open History Relation
 
 /-! ### General lemmas -/
 
-/-- The number of pairs `(i, j)` with `j ∈ s` and `i < f j`. -/
+/-- The number of pairs `(i, j)` with `j ∈ s` and `i < f j` is the sum of `f j` for `j ∈ s`. -/
 theorem ncard_pairs_below (s : Finset ℕ) (f : ℕ → ℕ) :
     {p : ℕ × ℕ | p.2 ∈ s ∧ p.1 < f p.2}.ncard = ∑ j ∈ s, f j := by
   have himg : {p : ℕ × ℕ | p.2 ∈ s ∧ p.1 < f p.2} =
@@ -122,21 +128,25 @@ theorem intConsistent_readArrival (s v : ℕ) : (readArrival s v).txn.IntConsist
 
 /-! ### The family for RA and CC -/
 
-/-- The arrival with the index `i` of the input `rectangle m`. -/
+/-- The arrival with the index `i` of the input `rectangle m`, for `i < 3 * m`. The input does not
+use the values for a larger `i`. -/
 def rectangleArrival (m i : ℕ) : Arrival ℕ ℕ :=
   if i < m then writeArrival 0 (i + 1)
   else if i < 2 * m then writeArrival 1 (i + 1)
   else readArrival 0 (i - m + 1)
 
 /--
-The family for RA and CC. It has one key, two sessions, and `3 * m` transactions with one operation
-each:
+The family for RA and CC. It has `3 * m` transactions with one operation each. All operations are on
+key 0:
 
 * first, session 0 writes the values `1` to `m`;
 * then session 1 writes the values `m + 1` to `2 * m`;
 * then session 0 reads the values `m + 1` to `2 * m`, in the order of the writes.
 
-At RA, each of the `m` readers gives an inferred edge from each of the `m` writers of session 0.
+For `1 ≤ m`, the input has one key and two sessions. For `m = 0`, the input is empty.
+
+At RA, each of the `m` readers gives an inferred edge from each of the `m` writers of session 0. The
+edge goes to the writer that the reader reads.
 -/
 def rectangle (m : ℕ) : List (Arrival ℕ ℕ) := (List.range (3 * m)).map (rectangleArrival m)
 
@@ -256,7 +266,7 @@ theorem rectangle_writes_iff (hi : i < 3 * m) :
     (ofTrace (rectangle m)).toAbs.Writes (arrivalId (rectangle m) i) k ↔ i < 2 * m ∧ k = 0 := by
   rw [writes_arrivalId_iff (getElem?_rectangle_of_lt hi), writes_rectangleArrival]
 
-/-- The position of the transaction with the arrival position `i` in a serial order of
+/-- The position of the transaction with the arrival position `i < 3 * m` in a serial order of
 `rectangle m`. First come the writers of session 0. Then each writer of session 1 comes directly
 before its reader. -/
 def rectangleRank (m i : ℕ) : ℕ :=
@@ -451,8 +461,9 @@ theorem rectangle_ncard_inferred_cc (m : ℕ) :
   have hle : m ≤ m * m := Nat.le_mul_self m
   omega
 
-/-- **The exact total for RA** on the input `rectangle m`. It is quadratic in the number of
-transactions `3 * m`. -/
+/-- **The exact total for RA** on the input `rectangle m`. The rule `fullRule .ra` gives
+`2 * m ^ 2 + 4 * m - 2` queries, for each `m` and each implementation. The input has `3 * m`
+transactions. For `m = 0` the subtraction of `ℕ` gives 0. -/
 theorem totalQueries_rectangle_ra (M : ReachImpl TxnId) (m : ℕ) :
     totalQueries (fullRule .ra) M (rectangle m) = 2 * m ^ 2 + 4 * m - 2 := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
@@ -463,8 +474,9 @@ theorem totalQueries_rectangle_ra (M : ReachImpl TxnId) (m : ℕ) :
     rw [Nat.pow_two]
     omega
 
-/-- **The exact total for CC** on the input `rectangle m`. It is quadratic in the number of
-transactions `3 * m`. -/
+/-- **The exact total for CC** on the input `rectangle m`. The rule `fullRule .cc` gives
+`3 * m ^ 2 + 3 * m - 2` queries, for each `m` and each implementation. The input has `3 * m`
+transactions. For `m = 0` the subtraction of `ℕ` gives 0. -/
 theorem totalQueries_rectangle_cc (M : ReachImpl TxnId) (m : ℕ) :
     totalQueries (fullRule .cc) M (rectangle m) = 3 * m ^ 2 + 3 * m - 2 := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
@@ -476,7 +488,8 @@ theorem totalQueries_rectangle_cc (M : ReachImpl TxnId) (m : ℕ) :
     rw [Nat.pow_two]
     omega
 
-/-- **The quadratic lower bound for RA and CC** on the input `rectangle m`. -/
+/-- **The quadratic lower bound for RA and CC** on the input `rectangle m`. The total for `fullRule`
+is at least `2 * m ^ 2`, for each `m` and each implementation. -/
 theorem le_totalQueries_rectangle {I : Level} (hI : I = .ra ∨ I = .cc) (M : ReachImpl TxnId)
     (m : ℕ) : 2 * m ^ 2 ≤ totalQueries (fullRule I) M (rectangle m) := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
@@ -511,9 +524,12 @@ of key 0. -/
 def denseReader (m : ℕ) : Arrival ℕ ℕ := ⟨0, ⟨(List.range m).map fun i => .read 0 (i + 1)⟩⟩
 
 /--
-The family for RC. It has one key, two sessions, and `m + 1` transactions. First, `m` transactions
-write the values `1` to `m`, in the sessions 0 and 1 in turns. Then one transaction of session 0
-reads the `m` values in the order of the writes.
+The family for RC. It has `m + 1` transactions, and all operations are on key 0. First, `m`
+transactions write the values `1` to `m`, in the sessions 0 and 1 in turns. Then one transaction of
+session 0 reads the `m` values in the order of the writes.
+
+For `2 ≤ m`, the input has one key and two sessions. For `m = 1`, it has one key and one session.
+For `m = 0`, it has only the last transaction, which has no operation.
 
 At RC, the reader gives an inferred edge from each writer to each later writer.
 -/
@@ -761,8 +777,8 @@ theorem denseRC_ncard_inferred_rc (m : ℕ) :
   rw [ncard_pairs_eq fun _ _ => mem_of_inferred, hset, ncard_pairs_below _ fun j => j,
     Nat.mul_comm, Finset.sum_range_id_mul_two]
 
-/-- **The exact total for RC** on the input `denseRC m`, for `2 ≤ m`. It is quadratic in the number
-of operations `2 * m`. -/
+/-- **The exact total for RC** on the input `denseRC m`, for `2 ≤ m`. The rule `fullRule .rc` gives
+`m ^ 2 + m - 1` queries, for each implementation. The input has `2 * m` operations. -/
 theorem totalQueries_denseRC (M : ReachImpl TxnId) (hm : 2 ≤ m) :
     totalQueries (fullRule .rc) M (denseRC m) = m ^ 2 + m - 1 := by
   have h := totalQueries_checker_of_writerFirst (I := .rc) (by decide) M (denseRC_writerFirst m)
@@ -772,7 +788,8 @@ theorem totalQueries_denseRC (M : ReachImpl TxnId) (hm : 2 ≤ m) :
   rw [Nat.pow_two]
   omega
 
-/-- **The quadratic lower bound for RC** on the input `denseRC m`. -/
+/-- **The quadratic lower bound for RC** on the input `denseRC m`. The total for `fullRule .rc` is
+at least `m * (m - 1)`, for each `m` and each implementation. -/
 theorem le_totalQueries_denseRC (M : ReachImpl TxnId) (m : ℕ) :
     m * (m - 1) ≤ totalQueries (fullRule .rc) M (denseRC m) := by
   rcases Nat.lt_or_ge m 2 with hm | hm
@@ -794,12 +811,17 @@ end DenseRC
 /-! ### No linear bound -/
 
 /--
-**No linear bound with one operation in each transaction.** For RA and CC, no constant `c` bounds
-the total number of queries by `c * (ops + 1)`. This is true also if each input is writer-first,
-satisfies the level, and has one operation in each transaction.
+**No linear bound with one operation in each transaction.** Let the level be RA or CC. No constant
+`c` bounds the total for `fullRule` by `c * (ops + 1)` on all inputs with these properties:
 
-For RC this statement is false. With one operation in each transaction, the total for RC is at most
-two queries for each transaction (`totalQueries_rc_le_of_size_one`).
+* the input is writer-first, and its history satisfies the level;
+* each transaction has one operation;
+* the keys and the values are natural numbers.
+
+Here `ops` is the number of operations. The statement is true for each implementation `M`.
+
+The theorem does not include RC. For RC and inputs of this kind, the total is at most two queries
+for each transaction (`totalQueries_rc_le_of_size_one`).
 -/
 theorem no_linear_bound_of_size_one {I : Level} (hI : I = .ra ∨ I = .cc) (M : ReachImpl TxnId) :
     ¬ ∃ c : ℕ, ∀ l : List (Arrival ℕ ℕ), Admissible.writerFirst l → ofTrace l ⊨ I →
@@ -815,9 +837,10 @@ theorem no_linear_bound_of_size_one {I : Level} (hI : I = .ra ∨ I = .cc) (M : 
   omega
 
 /--
-**No linear bound.** For RC, RA, and CC, no constant `c` bounds the total number of queries by
-`c * (ops + 1)`, where `ops` is the number of operations. This is true also if each input is
-writer-first and satisfies the level. It is true for each implementation `M`.
+**No linear bound.** Let the level be RC, RA, or CC. No constant `c` bounds the total for `fullRule`
+by `c * (ops + 1)` on all writer-first inputs that satisfy the level. Here `ops` is the number of
+operations, and the keys and the values are natural numbers. The statement is true for each
+implementation `M`.
 -/
 theorem no_linear_bound {I : Level} (hI : I ≤ .cc) (M : ReachImpl TxnId) :
     ¬ ∃ c : ℕ, ∀ l : List (Arrival ℕ ℕ), Admissible.writerFirst l → ofTrace l ⊨ I →
