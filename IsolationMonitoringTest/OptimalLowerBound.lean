@@ -13,7 +13,8 @@ the number of versions and the staleness limit. In the third family, each of two
 a writer session. For all 16 relations on these keys and the other sessions, the checks use
 CC saturation, the SI front checker and the SER checker. The last family has four window
 orders and nine choices of snapshots. The tests check all 36 combinations. For fixed orders,
-the tests also check the seven matrices that violate CC.
+the tests also check the seven matrices that violate CC. With only the writer session,
+four window orders and one failure require three bits.
 -/
 
 namespace IsolationMonitoring.OptimalLowerBound
@@ -94,5 +95,13 @@ def checkMatrix (b : ℕ) : Bool :=
 #guard (List.range 2).all fun b =>
   let w := Rounds.chain (orders b) 4 ++ Rounds.orderProbe 0 (0 : Fin 2) (0 : Fin 2) 1
   [.cc, .pc, .si, .ser].all fun I => Reference.search I (ofTrace w) == (b == 0)
+
+#guard
+  let l := pair 0 ++ [⟨0, Sessions.read 0⟩]
+  decide (SI.Within 2 1 2 1 l) &&
+    [.cc, .pc, .si, .ser].all fun I => !Reference.search I (ofTrace l)
+
+example : OnlineChecker.NeedsBits .si (Admissible.updateStale 2) (SI.Within 2 2 2 1) 3 :=
+  needsBits_windows_snapshots_add_one (by decide) (by decide) le_rfl le_rfl le_rfl
 
 end IsolationMonitoring.OptimalLowerBound

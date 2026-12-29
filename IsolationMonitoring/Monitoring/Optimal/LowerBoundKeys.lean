@@ -26,8 +26,11 @@ The bounds count codes for states on `SI.Within d K V S`.
 * `windows_le_two_pow` gives `(Nat.factorial d) ^ K` codes for `1 ≤ K`, `1 ≤ S` and `d ≤ V`.
 * `windows_snapshots_le_two_pow` gives the product under both sets of limits. An order probe
   can use one session beyond the limit for the measured prefixes.
-* `pow_le_two_pow_keys` gives `d ^ (K * (S - 1))` codes when the limits on the numbers of
-  keys and sessions allow the window orders and snapshots to supply this many choices.
+* `windows_snapshots_add_one_le_two_pow` adds one code for a failure when `1 ≤ K`,
+  `1 ≤ S` and `2 ≤ d ≤ V`. The theorem `needsBits_windows_snapshots_add_one` gives the
+  corresponding lower bound in bits.
+* `pow_le_two_pow_keys` gives `d ^ (K * (S - 1))` codes if `d ≤ V` and
+  `(K - 1) * (S - 1) ≤ K * (d / 2)`.
 -/
 
 @[expose] public section
@@ -42,7 +45,7 @@ namespace Rounds
 
 variable {π : Fin K → Equiv.Perm (Fin d)} {n k v u : ℕ}
 
-/-- The value of key `k` at round `v`. Only indices inside the two limits occur in the input. -/
+/-- For `k < K` and `v < d`, return the permuted value. Otherwise return `v`. -/
 def value (π : Fin K → Equiv.Perm (Fin d)) (k v : ℕ) : ℕ :=
   if hk : k < K then if hv : v < d then (π ⟨k, hk⟩ ⟨v, hv⟩).val else v else v
 
@@ -59,7 +62,7 @@ def write (π : Fin K → Equiv.Perm (Fin d)) (k : ℕ) : ℕ → Txn ℕ ℕ
   | 0 => ⟨[.write k (value π k 0)]⟩
   | v + 1 => ⟨[.read k (value π k v), .write k (value π k (v + 1))]⟩
 
-/-- The first `n` writers in session 0. Their keys cycle from 0 through `K - 1`. -/
+/-- The first `n` writers in session 0. For `1 ≤ K`, the keys cycle from 0 through `K - 1`. -/
 def chain (π : Fin K → Equiv.Perm (Fin d)) (n : ℕ) : List (Arrival ℕ ℕ) :=
   (List.range n).map fun p => ⟨0, write π (p % K) (p / K)⟩
 
@@ -181,7 +184,7 @@ private theorem within {l : List (Arrival ℕ ℕ)} (h : Admissible.noBlindOverw
   rw [List.take_of_length_le hlen]
   exact mem_versions.mpr (writer?_ofTrace_isSome_iff.mp (h.1.2.2 p a hp kv hkv))
 
-/-- The latest round of key `k` after the first `p` writes, when `k < p`. -/
+/-- For `k < K` and `k < p`, the latest round of key `k` after `p` writes. -/
 def latest (K p k : ℕ) := (p - 1 - k) / K
 
 private theorem latest_iff {p : ℕ} (hk : k < K) (hp : k < p) :
@@ -199,7 +202,8 @@ private theorem latest_lt {p : ℕ} (hk : k < K) (hp : k < p) (hu : p ≤ d * K)
   rw [Nat.mul_comm K d] at this
   omega
 
-/-- Read the keys in `ks` at the snapshot after `p` writes. -/
+/-- Read the snapshot after `p ≤ d * K` writes. Each key `k` in `ks` must satisfy `k < K`
+and `k < p`. -/
 def read (π : Fin K → Equiv.Perm (Fin d)) (ks : List ℕ) (p : ℕ) : Txn ℕ ℕ :=
   ⟨ks.map fun k => .read k (value π k (latest K p k))⟩
 
@@ -219,12 +223,13 @@ private theorem read_spec (π : Fin K → Equiv.Perm (Fin d)) (ks : List ℕ) (p
 
 variable {ks : Fin m → List ℕ} {P : Fin m → ℕ} {j : Fin m} {q : ℕ}
 
-/-- Each reader session chooses its own snapshot after all writers arrive. -/
+/-- After all writers arrive, each reader selects its own cut.
+For a valid snapshot, `ks z` and `P z` must meet the conditions of `read`. -/
 def input (π : Fin K → Equiv.Perm (Fin d)) (ks : Fin m → List ℕ) (P : Fin m → ℕ) :
     List (Arrival ℕ ℕ) :=
   chain π (d * K) ++ readers 1 (fun z => read π (ks z) (P z))
 
-/-- Session `1 + j` reads key `k` at the snapshot after `q` writes. -/
+/-- For `k < K` and `k < q ≤ d * K`, session `1 + j` reads key `k` after `q` writes. -/
 def probe (π : Fin K → Equiv.Perm (Fin d)) (j : Fin m) (k q : ℕ) : List (Arrival ℕ ℕ) :=
   [⟨1 + j.val, read π [k] q⟩]
 
@@ -357,7 +362,7 @@ private theorem not_cc (hP : ∀ z, Fits d K (ks z) (P z)) (hm : k ∈ ks j)
   have hf : co b a := hc.rel_le _ _ (Or.inl ⟨rfl, hab, writer_mem_of_mem_reads h₀⟩)
   exact Std.Irrefl.irrefl (r := co) _ (IsTrans.trans _ _ _ hf hback)
 
-/-- A snapshot after `p` writes and its probe fit immediately before writer `p`. -/
+/-- Place the reader after `p` writes and its probe after `max p q` writes. -/
 private def rank (P : Fin m → ℕ) (q : ℕ) : ℕ → ℕ → ℕ
   | 0, p => 3 * p + 2
   | z + 1, r =>
@@ -466,7 +471,7 @@ private theorem ser (π : Fin K → Equiv.Perm (Fin d)) (hP : ∀ z, Fits d K (k
 
 /-! ### Independent choices of snapshots -/
 
-/-- All keys have their initial versions. Each further write gives one more snapshot. -/
+/-- For `1 ≤ d`, each key has an initial version. Each later write adds a snapshot. -/
 def snapshots (π : Fin K → Equiv.Perm (Fin d)) (g : Fin m → Fin (K * (d - 1) + 1)) :
     List (Arrival ℕ ℕ) :=
   input π (fun _ => List.range K) (fun z => K + (g z).val)
@@ -485,7 +490,8 @@ theorem within_snapshots (hk : 1 ≤ K) (hd : 1 ≤ d) (hv : d ≤ V)
     SI.Within d K V (m + 1) (snapshots π g) :=
   within_input _ hk hv (fun z => fits_range hd (g z))
 
-/-- The probe distinguishes the two snapshots within the same name and staleness limits. -/
+/-- For CC through SER, the probe accepts the earlier choice and rejects the later choice
+in session `1 + j`. Both traces meet the same limits. -/
 theorem separates (π : Fin K → Equiv.Perm (Fin d)) {g f : Fin m → Fin (K * (d - 1) + 1)}
     (hi : Level.cc ≤ I) (hk : 1 ≤ K) (hd : 1 ≤ d) (h : (g j).val < (f j).val) :
     ∃ w, SI.Within d K d (m + 1) (snapshots π g ++ w) ∧
@@ -510,7 +516,8 @@ theorem separates (π : Fin K → Equiv.Perm (Fin d)) {g f : Fin m → Fin (K * 
     within_probe π le_rfl hf hx hp hu j, (ser π hg hx hp hu (j := j) le_rfl).mono (Level.le_ser I),
     fun hs => not_cc hf (List.mem_range.mpr hx) hp hu (j := j) hlt (hs.mono hi)⟩
 
-/-- A probe of the first write after the earlier snapshot separates two different choices. -/
+/-- For CC through SER, a read of the previous value of the first key that changes between
+the cuts separates them. -/
 theorem distinguishable_snapshots {g f : Fin m → Fin (K * (d - 1) + 1)}
     (hi : Level.cc ≤ I) (hk : 1 ≤ K) (hd : 1 ≤ d) (hne : g ≠ f) :
     Distinguishable I (Admissible.updateStale d) (snapshots π g) (snapshots π f) := by
@@ -667,7 +674,7 @@ theorem sat_snapshots (I : Level) (hk : 1 ≤ K) (hd : 1 ≤ d)
   exact (hs.of_le (ofTrace_le_of_prefix (List.prefix_append _ _))
     (within_orderProbe π g i x x).1.1.1.1).mono (Level.le_ser I)
 
-/-- Different permutations of the same values are distinguishable on `updateStale d`. -/
+/-- For CC through SER, different window orders are distinguishable on `updateStale d`. -/
 theorem distinguishable_windows {σ : Fin K → Equiv.Perm (Fin d)}
     (hi : Level.cc ≤ I) (hne : π ≠ σ) (g f : Fin m → Fin (K * (d - 1) + 1)) :
     Distinguishable I (Admissible.updateStale d) (snapshots π g) (snapshots σ f) := by
@@ -774,8 +781,9 @@ private theorem matrix_code (hi : Level.cc ≤ I) (hk : 1 ≤ K) (hd : 1 ≤ d)
   · exact ⟨none, h⟩
 
 /--
-Fix the window orders. At most one matrix in a pairwise distinguishable family can fail.
-The remaining matrices give at most one choice per snapshot vector.
+For CC through SER, fix the orders with `1 ≤ K` and `1 ≤ d`.
+A pairwise distinguishable family on `updateStale d` has at most one failure
+and one matrix per snapshot vector.
 -/
 theorem card_le_snapshots_add_one {ι : Type} [Fintype ι] (hi : Level.cc ≤ I)
     (hk : 1 ≤ K) (hd : 1 ≤ d) (π : Fin K → Equiv.Perm (Fin d))
@@ -804,8 +812,9 @@ theorem card_le_snapshots_add_one {ι : Type} [Fintype ι] (hi : Level.cc ≤ I)
     Fintype.card_le_of_injective c hinj
 
 /--
-For fixed window orders, the snapshot vectors and one failure attain the limit on pairwise
-distinguishable matrices. The failure reads round 0 of key 0 and round 1 of key 1.
+For CC through SER, fix the orders with `2 ≤ K`, `2 ≤ d` and `1 ≤ m`.
+All snapshot vectors and one failure give a maximum pairwise distinguishable
+family on `updateStale d`.
 -/
 theorem exists_matrices (hi : Level.cc ≤ I) (hk : 2 ≤ K) (hd : 2 ≤ d) (hm : 1 ≤ m)
     (π : Fin K → Equiv.Perm (Fin d)) :
@@ -847,6 +856,20 @@ theorem exists_matrices (hi : Level.cc ≤ I) (hk : 2 ≤ K) (hd : 2 ≤ d) (hm 
     rw [he, he]
     exact distinguishable_snapshots hi hk' hd' (fun e => h (congrArg some e))
 
+/-- One permutation per key and one snapshot per reader session. -/
+private abbrev Choices (d K m : ℕ) :=
+  (Fin K → Equiv.Perm (Fin d)) × (Fin m → Fin (K * (d - 1) + 1))
+
+private theorem distinguishable_choices (hi : Level.cc ≤ I) (hk : 1 ≤ K) (hd : 1 ≤ d)
+    (a b : Choices d K m) (hne : a ≠ b) :
+    Distinguishable I (Admissible.updateStale d) (snapshots a.1 a.2) (snapshots b.1 b.2) := by
+  obtain ⟨π, g⟩ := a
+  obtain ⟨σ, f⟩ := b
+  by_cases he : π = σ
+  · subst σ
+    exact distinguishable_snapshots hi hk hd (fun e => hne (Prod.ext rfl e))
+  · exact distinguishable_windows hi he g f
+
 end Rounds
 
 /--
@@ -879,18 +902,12 @@ theorem windows_snapshots_le_two_pow (hi : Level.cc ≤ I) {C : OnlineChecker �
   cases S with
   | zero => omega
   | succ m =>
-    let F := fun p : (Fin K → Equiv.Perm (Fin d)) × (Fin m → Fin (K * (d - 1) + 1)) =>
-      Rounds.snapshots p.1 p.2
-    have hne : ∀ a b, a ≠ b → Distinguishable I (Admissible.updateStale d) (F a) (F b) := by
-      rintro ⟨π, g⟩ ⟨σ, f⟩ h
-      by_cases he : π = σ
-      · subst σ
-        exact Rounds.distinguishable_snapshots hi hk hd (fun e => h (Prod.ext rfl e))
-      · exact Rounds.distinguishable_windows hi he g f
-    have h := hc.card_le_two_pow_of_distinguishable F
-      (fun p => Rounds.within_snapshots hk hd hv p.2) hne hb
-    simpa only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_perm,
-      Nat.add_sub_cancel] using h
+    have h := hc.card_le_two_pow_of_distinguishable
+      (fun p : Rounds.Choices d K m => Rounds.snapshots p.1 p.2)
+      (fun p => Rounds.within_snapshots hk hd hv p.2)
+      (Rounds.distinguishable_choices hi hk hd) hb
+    simpa only [Rounds.Choices, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin,
+      Fintype.card_perm, Nat.add_sub_cancel] using h
 
 /--
 For CC through SER, let the checker be correct on `Admissible.updateStale d`.
@@ -902,6 +919,62 @@ theorem needsBits_windows_snapshots (hi : Level.cc ≤ I) (hk : 1 ≤ K) (hs : 1
     NeedsBits I (Admissible.updateStale d) (SI.Within d K V S)
       (Nat.clog 2 ((Nat.factorial d) ^ K * (K * (d - 1) + 1) ^ (S - 1))) :=
   fun _ hc _ hb => Nat.clog_le_of_le_pow (windows_snapshots_le_two_pow hi hk hs hd hv hc hb)
+
+/-- Session 0 reads version 0 of key 0 after it writes version 1. -/
+private def failure : List (Arrival ℕ ℕ) := pair 0 ++ [⟨0, Sessions.read 0⟩]
+
+private theorem failure_not_cc : ¬ ofTrace failure ⊨ .cc := by
+  rw [← Reference.saturation_decides le_rfl (ofTrace failure) trivial]
+  decide +kernel
+
+/--
+For CC through SER, let the checker be correct on `Admissible.updateStale d`.
+For `1 ≤ K`, `1 ≤ S` and `2 ≤ d ≤ V`, its states on `SI.Within d K V S` need one code
+per combination of window orders and snapshots and one more for a violation.
+An order probe can use a new session.
+-/
+theorem windows_snapshots_add_one_le_two_pow (hi : Level.cc ≤ I)
+    {C : OnlineChecker ℕ ℕ} {b : ℕ} (hk : 1 ≤ K) (hs : 1 ≤ S) (hd : 2 ≤ d) (hv : d ≤ V)
+    (hc : C.Monitors I (Admissible.updateStale d)) (hb : C.UsesBits (SI.Within d K V S) b) :
+    (Nat.factorial d) ^ K * (K * (d - 1) + 1) ^ (S - 1) + 1 ≤ 2 ^ b := by
+  have hbad : SI.Within d K V S failure := by
+    have h : SI.Within 2 1 2 1 failure := by decide +kernel
+    exact ⟨⟨h.1.1, h.1.2.mono hd⟩, h.2.mono hs hk (hd.trans hv)⟩
+  obtain _ | m := S
+  · omega
+  have hd' : 1 ≤ d := by omega
+  let F (p : Rounds.Choices d K m) := Rounds.snapshots p.1 p.2
+  have ok (p) : SI.Within d K V (m + 1) (F p) := Rounds.within_snapshots hk hd' hv p.2
+  have sep (p) : Distinguishable I (Admissible.updateStale d) failure (F p) := by
+    refine ⟨[], ?_⟩
+    simp only [List.append_nil]
+    exact ⟨hbad.1, (ok p).1, fun e =>
+      failure_not_cc ((e.mpr (Rounds.sat_snapshots I hk hd' p.1 p.2)).mono hi)⟩
+  let G (x : Option (Rounds.Choices d K m)) := x.elim failure F
+  have hmem : ∀ x, SI.Within d K V (m + 1) (G x)
+    | none => hbad
+    | some p => ok p
+  have hsep : ∀ x y, x ≠ y → Distinguishable I (Admissible.updateStale d) (G x) (G y) := by
+    rintro (_ | a) (_ | b) h
+    · exact absurd rfl h
+    · exact sep b
+    · exact distinguishable_symm (sep a)
+    · exact Rounds.distinguishable_choices hi hk hd' a b (fun e => h (congrArg some e))
+  simpa only [Rounds.Choices, Fintype.card_option, Fintype.card_prod, Fintype.card_fun,
+    Fintype.card_fin, Fintype.card_perm, Nat.add_sub_cancel] using
+    hc.card_le_two_pow_of_distinguishable G hmem hsep hb
+
+/--
+For CC through SER, let the checker be correct on `Admissible.updateStale d`.
+For `1 ≤ K`, `1 ≤ S` and `2 ≤ d ≤ V`, the ceiling of the binary logarithm of the combined
+count with one failure is a lower bound in bits on `SI.Within d K V S`.
+-/
+theorem needsBits_windows_snapshots_add_one (hi : Level.cc ≤ I) (hk : 1 ≤ K) (hs : 1 ≤ S)
+    (hd : 2 ≤ d) (hv : d ≤ V) :
+    NeedsBits I (Admissible.updateStale d) (SI.Within d K V S)
+      (Nat.clog 2 ((Nat.factorial d) ^ K * (K * (d - 1) + 1) ^ (S - 1) + 1)) :=
+  fun _ hc _ hb =>
+    Nat.clog_le_of_le_pow (windows_snapshots_add_one_le_two_pow hi hk hs hd hv hc hb)
 
 /--
 For CC through SER, let the checker be correct on `Admissible.updateStale d`.

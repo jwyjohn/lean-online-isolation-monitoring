@@ -902,7 +902,7 @@ namespace Subsets
 
 variable {R R' : Fin K → Fin (S - 1) → Bool} {i : Fin K} {j : Fin (S - 1)}
 
-/-- Number the sessions other than the writer of key `i` in increasing order. -/
+/-- For `K ≤ S`, number the sessions in increasing order and skip writer `i`. -/
 def slot (i : Fin K) (j : Fin (S - 1)) : Fin S :=
   ⟨if j.val < i.val then j.val else j.val + 1, by split <;> omega⟩
 
@@ -927,7 +927,7 @@ private theorem mem_keys {k : ℕ} {s : Fin S} :
     k ∈ keys R s ↔ ∃ i : Fin K, (∃ j, slot i j = s ∧ R i j = true) ∧ i.val = k := by
   simp [keys]
 
-/-- Each key has its own writer session. All sessions can read keys of other writers. -/
+/-- For `K ≤ S`, each session can select any keys that other sessions write. -/
 def input (S : ℕ) (R : Fin K → Fin (S - 1) → Bool) : List (Arrival ℕ ℕ) :=
   writers K ++ readers 0 (fun s : Fin S => readOnes (keys R s))
 
@@ -960,7 +960,7 @@ private theorem fresh (R : Fin K → Fin (S - 1) → Bool) : Fresh 1 (input S R)
 theorem sat_input (I : Level) (R : Fin K → Fin (S - 1) → Bool) : ofTrace (input S R) ⊨ I :=
   sat_of_fresh_one I (noBlind_input R).1.1 (fresh R)
 
-/-- With one writer session per key and at least two values, the input meets the limits. -/
+/-- For `K ≤ S`, `2 ≤ d` and `2 ≤ V`, each subset input meets the limits. -/
 theorem within_input (R : Fin K → Fin (S - 1) → Bool)
     (hd : 2 ≤ d) (hs : K ≤ S) (hv : 2 ≤ V) : SI.Within d K V S (input S R) := by
   refine ⟨⟨noBlind_input R, (fresh R).mono (by omega)⟩, fun a ha => ?_⟩
@@ -1139,7 +1139,7 @@ theorem sat_probe_iff (hi : Level.cc ≤ I) (R : Fin K → Fin (S - 1) → Bool)
   | false => rfl
   | true => exact absurd (hs.mono hi) (not_cc h)
 
-/-- With staleness at least two, a probe distinguishes any two different subsets. -/
+/-- For CC through SER and `2 ≤ d`, `probe` distinguishes any two different subsets. -/
 theorem distinguishable (hi : Level.cc ≤ I) (hd : 2 ≤ d) (hne : R ≠ R') :
     Distinguishable I (Admissible.updateStale d) (input S R) (input S R') := by
   obtain ⟨i, hi'⟩ := Function.ne_iff.mp hne
