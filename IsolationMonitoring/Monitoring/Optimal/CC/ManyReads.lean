@@ -20,11 +20,11 @@ namespace IsolationMonitoring.Optimal.CC.ManyKeys
 
 open History Relation
 
-/-- The transaction `u` writes version `x`. -/
+/-- The lookup `H.writer?` selects transaction `u` for version `x`. -/
 abbrev Writer (H : History ℕ ℕ) (x : Version) (u : TxnId) : Prop :=
   H.writer? x.1 x.2 = some u
 
-/-- The versions that the transactions in `B` write. -/
+/-- The versions for which `H.writer?` selects a transaction in `B`. -/
 def From (H : History ℕ ℕ) (B : TxnId → Prop) (x : Version) : Prop :=
   ∃ u, Writer H x u ∧ B u
 
@@ -139,7 +139,7 @@ theorem extend_rep (hr₀ : Rep H R₀ r₀) (hr : Rep H R r)
     (hm : ∀ i j, r₀ i j = true → r i j = true) (hp : Front r₀ A P)
     (hx : Writer H x w) : Rep H (R ⊔ Link H A x) (extend r P x) := by
   intro a b
-  simp only [extend, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  simp only [extend_apply, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
   constructor
   · rintro (h | ⟨⟨y, hy, hk, hay⟩, hxb⟩)
     · obtain ⟨u, v, hu, hv, huv⟩ := (hr a b).mp h
@@ -193,6 +193,6 @@ theorem infer_spec (hr₀ : Rep H R₀ r₀) (hp : Front r₀ A P) (rs : List Ve
       have hac := not_not.mp (mt (conflict_iff hr₀ hr ha hm hp hx).mpr h)
       exact ih (fun y hy => hread y (List.mem_cons_of_mem x hy))
         (extend_rep hr₀ hr hm hp hx) hac
-        (fun i j hij => by simp [extend, hm i j hij])
+        (fun i j hij => by simp [extend_apply, hm i j hij])
 
 end IsolationMonitoring.Optimal.CC.ManyKeys

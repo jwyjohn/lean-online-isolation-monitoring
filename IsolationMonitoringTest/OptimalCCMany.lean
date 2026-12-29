@@ -10,7 +10,9 @@ meta import IsolationMonitoring
 `causal` separates RA and CC. The other inputs test a read without a writer,
 several writes in one transaction, and cycles from one or more reads.
 `inferred` tests the difference between the writer order and the causal past.
-`codeJoint` tests the four matrices of the bit bound.
+`codeJoint` tests the four matrices that encode reached states. The code bounds their
+number and gives no bound on execution time or memory. `repeated` tests the verdict and
+the stored order after 200 reads of the same version.
 -/
 
 namespace IsolationMonitoring.Optimal.CC.ManyKeys
@@ -60,6 +62,7 @@ def joint : List (Arrival ℕ ℕ) :=
 #guard agrees joint
 #guard checker.verdictAfter joint
 #guard decide (Small 0 [])
+#guard !decide (Small 0 [⟨0, ⟨[]⟩⟩])
 #guard decide (Small 3 (joint ++ List.replicate 6 (readAt 1 (2, 0))))
 #guard !decide (Small 3 (joint ++ [writeAt 1 (0, 1)]))
 #guard agrees (joint ++ [⟨1, ⟨[.write 0 1]⟩⟩, ⟨1, ⟨[.read 0 0]⟩⟩])
@@ -95,5 +98,27 @@ def codeJoint : Bool :=
     v (1, 0) && !v (1, 1) && r (0, 2) && r (2, 0) && s (1, 0) && !s (2, 0) && p (1, 2)
 
 #guard codeJoint
+
+/-- Two independent writes followed by `n` reads of the first version in its own session. -/
+def repeated (n : ℕ) : List (Arrival ℕ ℕ) :=
+  [writeAt 0 (0, 0), writeAt 1 (0, 1)] ++ List.replicate n (readAt 0 (0, 0))
+
+#guard checker.verdictAfter (repeated 200) ==
+  (OneKey.checker ℕ).verdictAfter
+    ([⟨0, OneKey.writeTxn 0⟩, ⟨1, OneKey.writeTxn 1⟩] ++
+      List.replicate 200 ⟨0, OneKey.readTxn 0⟩)
+
+/-- Test the order lookup and equality of all finite tables with the state after the writes. -/
+def unchanged (o : Option Graph) : Bool :=
+  let initial : Option Graph := checker.run (repeated 0)
+  match o with
+  | none => false
+  | some g => !g.le (0, 1) (0, 0) && decide (some g = initial)
+
+#guard unchanged (checker.run (repeated 200))
+#guard !checker.verdictAfter (repeated 200 ++ [readAt 0 (0, 1), readAt 0 (0, 0)])
+
+-- The same reads in a single transaction also leave the state unchanged.
+#guard unchanged (checker.run (repeated 0 ++ [⟨0, ⟨List.replicate 200 (.read 0 0)⟩⟩]))
 
 end IsolationMonitoring.Optimal.CC.ManyKeys

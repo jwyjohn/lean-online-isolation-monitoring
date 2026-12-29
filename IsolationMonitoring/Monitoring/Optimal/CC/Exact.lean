@@ -20,6 +20,9 @@ A checker correct only on `Admissible.writerFirst` can reach fewer states on som
 The bridge `OnlineChecker.Exact.exactRel_writerFirst` compares inputs in one `SameFutures` class.
 These inputs admit the same writer-first continuations.
 
+The bit bounds limit the number of reached states by giving codes for them. They give no
+bound on the memory or time of the executable checker.
+
 ## Main definitions
 
 * `Optimal.CC.OneKey.Graph.after σ w`: the state after the arrivals `w` from the state `σ`.
@@ -497,10 +500,11 @@ theorem exact_noLateWriter [Infinite ν] :
 /-! ### Consequences -/
 
 /--
-Assume infinitely many values with decidable equality. On two inputs without a late writer,
-the checker reaches the same state exactly when no common admissible continuation separates
-them for CC. The comparison uses checkers correct on the larger set `Admissible.noLateWriter`.
-The writer-first result is `run_eq_iff_writerFirst`.
+Assume infinitely many values with decidable equality. On `Admissible.noLateWriter`, this
+checker reaches equal states exactly when no common admissible continuation gives different
+CC verdicts. Each checker correct on this larger set must separate distinguishable inputs.
+Another correct checker can also separate indistinguishable inputs. The writer-first result
+is `run_eq_iff_writerFirst`.
 -/
 theorem run_eq_iff [Infinite ν] (h₁ : Admissible.noLateWriter l₁)
     (h₂ : Admissible.noLateWriter l₂) :
@@ -509,11 +513,12 @@ theorem run_eq_iff [Infinite ν] (h₁ : Admissible.noLateWriter l₁)
   exact_noLateWriter.run_eq_iff monitors h₁ h₂
 
 /--
-Assume infinitely many values with decidable equality. Let `C'` be correct for CC on all of
-`Admissible.noLateWriter`. On each subset `Q` where `C'` reaches finitely many states,
-the checker reaches at most as many states as `C'`. A checker correct only on
-`Admissible.writerFirst` can reach fewer states on some sets. The bridge `exactRel_writerFirst`
-gives the comparison on writer-first inputs within one `SameFutures` class.
+Assume infinitely many values with decidable equality. Let each member of `Q` be in
+`Admissible.noLateWriter`. Let `C'` be correct for CC on all of `Admissible.noLateWriter`.
+If `C'` reaches finitely many states on `Q`, this checker reaches at most that many states on `Q`.
+A checker correct only on `Admissible.writerFirst` can reach fewer states on some sets.
+The bridge `exactRel_writerFirst` gives the comparison on writer-first inputs within one
+`SameFutures` class.
 -/
 theorem ncard_le [Infinite ν] {C' : OnlineChecker Unit ν}
     (hm : C'.Monitors .cc Admissible.noLateWriter) {Q : Set (List (Arrival Unit ν))}
@@ -522,11 +527,12 @@ theorem ncard_le [Infinite ν] {C' : OnlineChecker Unit ν}
   exact_noLateWriter.ncard_le hm hQ hfin
 
 /--
-Assume infinitely many values with decidable equality. Let `C'` be correct for CC on all of
-`Admissible.noLateWriter`. On each subset `Q`, a code of `b` bits for the states of `C'`
-gives the same bit bound for this checker. A checker correct only on `Admissible.writerFirst`
-can reach fewer states on some sets. The bridge `exactRel_writerFirst` gives the comparison
-on writer-first inputs within one `SameFutures` class.
+Assume infinitely many values with decidable equality. Let each member of `Q` be in
+`Admissible.noLateWriter`. Let `C'` be correct for CC on all of `Admissible.noLateWriter`.
+A code of `b` bits for the states of `C'` on `Q` gives the same bit bound for this checker on `Q`.
+A checker correct only on `Admissible.writerFirst` can reach fewer states on some sets.
+The bridge `exactRel_writerFirst` gives the comparison on writer-first inputs within one
+`SameFutures` class.
 -/
 theorem usesBits [Infinite ν] {C' : OnlineChecker Unit ν}
     (hm : C'.Monitors .cc Admissible.noLateWriter) {Q : List (Arrival Unit ν) → Prop}

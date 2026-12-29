@@ -139,16 +139,18 @@ theorem Live.no_past_conflict (h : Live l g) (x : Version) :
   exact hn (h.inv.rep.antisymm h.acyclic hk (h.inv.past_le hy) he)
 
 theorem Inv.extend_past (h : Inv H g) (x : Version) : extend g.le (g.past x) x = g.le := by
-  funext a b
+  apply Order.ext
+  intro a b
   rw [Bool.eq_iff_iff]
-  simp only [extend, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  simp only [extend_apply, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
   refine ⟨?_, Or.inl⟩
   rintro (hab | ⟨⟨y, hy, _, hay⟩, hxb⟩)
   · exact hab
   · exact h.rep.trans (h.rep.trans hay (h.past_le hy)) hxb
 
-/-- Assume `Live l g` and an empty frontier for the arriving session. If the only external
-read is `y`, the step passes the frontier of `y` and the old writer order to `push`. -/
+/-- Assume `Live l g` and an empty frontier for the arriving session. Let the transaction
+have one external read of `y`. The read leaves the writer order unchanged. Then `push` uses
+`g.past y` and the writes of the transaction to update the graph. -/
 theorem Live.first_step (h : Live l g) {a : Arrival ℕ ℕ} (hs : g.sess a.sid = ∅)
     (he : a.txn.extReads = [y]) :
     g.step a = some (g.push a.sid (g.past y) (writes a.txn) g.le) := by
@@ -159,8 +161,9 @@ theorem Live.first_step (h : Live l g) {a : Arrival ℕ ℕ} (hs : g.sess a.sid 
     simp [Graph.step, he, hy, Graph.parents, hs, infer, hp]
 
 theorem addWriter_empty (r : Order) (P : Finset Version) : addWriter r P ∅ = r := by
-  funext a b
-  simp [addWriter]
+  apply Order.ext
+  intro a b
+  simp [addWriter_apply]
 
 /-- Assume `Live l g`. A read of `y` in a session with an empty frontier preserves `Live`
 and sets that session's frontier to `g.past y`. -/
@@ -170,7 +173,7 @@ theorem Live.first_read (h : Live l g) (hs : g.sess s = ∅) (y : Version) :
   rw [writes_readAt] at he
   refine ⟨_, ⟨adm_read h.adm _ _, (run_concat_of_some h.run _).trans he⟩, ?_⟩
   change (g.push s (g.past y) ∅ g.le).sess s = _
-  simpa [Graph.push, addWriter_empty] using (h.inv.past y).closed h.inv
+  simpa [Graph.sess_push, addWriter_empty] using (h.inv.past y).closed h.inv
 
 theorem Live.conflict_union (h : Live l g) (P : Finset Version) (x : Version) :
     conflict g.le (P ∪ g.past x) x = conflict g.le P x := by
@@ -206,7 +209,7 @@ theorem Live.last_read {P W : Finset Version} {r : Order}
     checker.run (l ++ [readAt s x]) = none ↔ addWriter r P W x c = true := by
   rw [h.read_failure, conflict, decide_eq_true_eq]
   have hs : (g.push s P W r).sess s = close (g.vers ∪ W) (addWriter r P W) (P ∪ W) := by
-    simp [Graph.push]
+    simp [Graph.sess_push]
   rw [hs]
   constructor
   · rintro ⟨y, hy, hyk, _, hxy⟩
@@ -230,11 +233,11 @@ theorem Live.order_probe (h : Live l g) (hs : g.sess s = ∅) (hc : Unused l c)
     intro z hz _
     rcases Finset.mem_union.mp hz with hz | hz
     · have hzz := h.inv.refl (h.inv.past_mem hz).2
-      simp only [addWriter, Bool.or_eq_true, decide_eq_true_eq]
+      simp only [addWriter_apply, Bool.or_eq_true, decide_eq_true_eq]
       exact Or.inr ⟨Finset.mem_singleton_self _, Or.inr ⟨z, hz, hzz⟩⟩
-    · simp [addWriter, Finset.mem_singleton.mp hz]
+    · simp [addWriter_apply, Finset.mem_singleton.mp hz]
   rw [List.append_cons, h'.last_read hk hn (by simp) hm]
-  simp only [addWriter, Bool.or_eq_true, decide_eq_true_eq, Finset.mem_singleton, hn.symm,
+  simp only [addWriter_apply, Bool.or_eq_true, decide_eq_true_eq, Finset.mem_singleton, hn.symm,
     false_or, true_and]
   constructor
   · rintro (hxc | ⟨z, hz, hxz⟩)
@@ -242,13 +245,13 @@ theorem Live.order_probe (h : Live l g) (hs : g.sess s = ∅) (hc : Unused l c)
     · exact h.inv.rep.trans hxz (h.inv.past_le hz)
   · exact fun hxy => Or.inr ⟨y, h.inv.past_self (h.inv.le_mem hxy).2, hxy⟩
 
-/-- A new version with no other version above or below it. -/
+/-- A stored version with no other version above or below it. -/
 structure Independent (g : Graph) (c : Version) : Prop where
   /-- The version has a writer. -/
   mem : c ∈ g.vers
-  /-- The writer reaches only itself. -/
+  /-- Each version `y` with `g.le c y = true` equals `c`. -/
   above : ∀ y, g.le c y = true → y = c
-  /-- Only the writer itself reaches it. -/
+  /-- Each version `y` with `g.le y c = true` equals `c`. -/
   below : ∀ y, g.le y c = true → y = c
 
 theorem Independent.past (hc : Independent g c) (h : Inv H g) : g.past c = {c} := by
@@ -268,22 +271,22 @@ theorem Live.independent_write (h : Live l g) (ht : g.sess t = ∅) (hc : Unused
   have hv : c ∉ g.vers := h.unused hc
   refine ⟨q, ⟨hc.adm_write h.adm t, (run_concat_of_some h.run _).trans hw⟩, ?_, ?_⟩
   · refine ⟨by simp [q, Graph.push], fun y hy => ?_, fun y hy => ?_⟩
-    · simp [q, Graph.push, addWriter] at hy
+    · simp [q, Graph.push, addWriter_apply] at hy
       exact hy.resolve_left fun he => hv (h.inv.le_mem he).1
-    · simp [q, Graph.push, addWriter] at hy
+    · simp [q, Graph.push, addWriter_apply] at hy
       exact hy.resolve_left fun he => hv (h.inv.le_mem he).2
   · have he : q.sess s = close (g.vers ∪ {c}) (addWriter g.le ∅ {c}) (g.sess s) := by
-      simp [q, Graph.push, hne]
+      simp [q, Graph.sess_push, hne]
     rw [he]
     ext x
     rw [close, Finset.mem_filter]
     constructor
     · rintro ⟨_, y, hy, hk, hxy⟩
       have hn : y ≠ c := fun e => hv (e ▸ h.inv.sess_mem hy)
-      exact (h.inv.sess s).down h.inv hy hk (by simpa [addWriter, hn] using hxy)
+      exact (h.inv.sess s).down h.inv hy hk (by simpa [addWriter_apply, hn] using hxy)
     · intro hx
       have hxm := h.inv.sess_mem hx
-      exact ⟨Finset.mem_union_left _ hxm, x, hx, rfl, by simp [addWriter, h.inv.refl hxm]⟩
+      exact ⟨Finset.mem_union_left _ hxm, x, hx, rfl, by simp [addWriter_apply, h.inv.refl hxm]⟩
 
 theorem Live.read_independent (h : Live l g) (hc : Independent g c) (s : ℕ) :
     Live (l ++ [readAt s c])
@@ -314,10 +317,10 @@ theorem Live.two_reads (h : Live l g) (hc : Independent g c) (s : ℕ)
       · rw [Finset.mem_singleton.mp hy']
         exact hc.mem
     rw [addWriter_empty]
-    simp only [extend, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+    simp only [extend_apply, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
     exact Or.inr ⟨⟨y, hmem, hyk.trans hk.symm, h.inv.refl hv⟩, hcc⟩
   rw [List.append_cons, (h.read_independent hc s).last_read hk hn (by simp) hm, addWriter_empty]
-  simp only [extend, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, hcc, and_true]
+  simp only [extend_apply, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, hcc, and_true]
   have hxc : g.le x c ≠ true := fun he => hn (hc.below x he).symm
   constructor
   · rintro (he | ⟨y, hy, hyk, hxy⟩)

@@ -139,8 +139,8 @@ theorem stage_cases (h : stage H s T u v) :
     exact Or.inr ⟨(k, b), hb⟩
   · exact Or.inr ⟨x, hv⟩
 
-/-- If a writer reaches `p` in `stage`, it reaches some writer in `stage` that reaches `p`
-by causal edges alone. Either path can have length zero. -/
+/-- If a writer reaches `p` in `stage`, it reaches a writer with a causal path to `p`.
+Either path can have length zero. The causal path can pass through other writers. -/
 theorem last_writer (hx : Writer H x u) (h : ReflTransGen (stage H s T) u p) :
     ∃ y v, Writer H y v ∧ ReflTransGen (stage H s T) u v ∧ ReflTransGen H.toAbs.rel v p := by
   induction h with

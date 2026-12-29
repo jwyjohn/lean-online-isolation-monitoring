@@ -11,11 +11,14 @@ the diagonal of the writer order determines the versions. A session with an empt
 can copy each version frontier. Thus the tests for the order and the session frontiers suffice.
 
 `exact_noLateWriter` compares the checker with all checkers correct for CC on the larger set
-`Admissible.noLateWriter`. On each subset, `usesBits_of_monitors` transfers each bit bound
-of such a checker. If that checker reaches finitely many states there, `ncard_le` bounds
+`Admissible.noLateWriter`. On each subset of that set, `usesBits_of_monitors` transfers each
+bit bound of such a checker. If that checker reaches finitely many states there, `ncard_le` bounds
 the number of states too. A checker correct only on `Admissible.writerFirst` can reach fewer
 states on some sets. The bridge `exactRel_writerFirst` compares writer-first inputs with
 the same writer-first continuations.
+
+The bit bounds limit the number of reached states by giving codes for them. They give no
+bound on the memory or time of the executable checker.
 -/
 
 @[expose] public section
@@ -59,7 +62,8 @@ theorem common_session (h₁ : Live l₁ g₁) (h₂ : Live l₂ g₂) (s : ℕ)
 
 theorem le_eq (h₁ : Live l₁ g₁) (h₂ : Live l₂ g₂)
     (hd : ¬ Distinguishable .cc Admissible.noLateWriter l₁ l₂) : g₁.le = g₂.le := by
-  funext x y
+  apply Order.ext
+  intro x y
   obtain ⟨c, hk, hn, hy, hc₁, hc₂⟩ := common_version l₁ l₂ x y
   obtain ⟨s, _, hs₁, hs₂⟩ := common_session h₁ h₂ 0
   rw [Bool.eq_iff_iff, ← h₁.order_probe hs₁ hc₁ hk hn hy, ← h₂.order_probe hs₂ hc₂ hk hn hy]
@@ -125,17 +129,20 @@ theorem exact_noLateWriter :
     | none => exact he₁.symm.trans (hf.mpr he₂)
     | some g₂ => exact congrArg some (graph_eq ⟨h₁, he₁⟩ ⟨h₂, he₂⟩ hd)
 
-/-- On two inputs without a late writer, this checker reaches the same state exactly when
-no common admissible continuation separates them for CC. The comparison uses checkers correct
-on the larger set `Admissible.noLateWriter`. The writer-first result is `run_eq_iff_writerFirst`.
+/--
+On `Admissible.noLateWriter`, this checker reaches equal states exactly when no common
+admissible continuation gives different CC verdicts. Each checker correct on this larger
+set must separate distinguishable inputs. Another correct checker can also separate
+indistinguishable inputs. The writer-first result is `run_eq_iff_writerFirst`.
 -/
 theorem run_eq_iff (h₁ : Admissible.noLateWriter l₁) (h₂ : Admissible.noLateWriter l₂) :
     checker.run l₁ = checker.run l₂ ↔ ¬ Distinguishable .cc Admissible.noLateWriter l₁ l₂ :=
   exact_noLateWriter.run_eq_iff monitors h₁ h₂
 
 /--
-Let `C'` be correct for CC on all of `Admissible.noLateWriter`. On each subset `Q` where
-`C'` reaches finitely many states, this checker reaches at most as many states as `C'`.
+Let each member of `Q` be in `Admissible.noLateWriter`. Let `C'` be correct for CC on all of
+`Admissible.noLateWriter`. If `C'` reaches finitely many states on `Q`, this checker reaches
+at most that many states on `Q`.
 A checker correct only on `Admissible.writerFirst` can reach fewer states on some sets.
 The bridge `exactRel_writerFirst` gives the comparison on writer-first inputs within one
 `SameFutures` class.
@@ -146,10 +153,12 @@ theorem ncard_le {C' : OnlineChecker ℕ ℕ} (hm : C'.Monitors .cc Admissible.n
   exact_noLateWriter.ncard_le hm hQ hfin
 
 /--
-Let `C'` be correct for CC on all of `Admissible.noLateWriter`. On each subset `Q`, a code
-of `b` bits for the states of `C'` gives the same bit bound for this checker. A checker correct
-only on `Admissible.writerFirst` can reach fewer states on some sets. The bridge
-`exactRel_writerFirst` gives the comparison on writer-first inputs within one `SameFutures` class.
+Let each member of `Q` be in `Admissible.noLateWriter`. Let `C'` be correct for CC on all of
+`Admissible.noLateWriter`. A code of `b` bits for the states of `C'` on `Q` gives the same bit
+bound for this checker on `Q`.
+A checker correct only on `Admissible.writerFirst` can reach fewer states on some sets.
+The bridge `exactRel_writerFirst` gives the comparison on writer-first inputs within one
+`SameFutures` class.
 -/
 theorem usesBits_of_monitors {C' : OnlineChecker ℕ ℕ} (hm : C'.Monitors .cc Admissible.noLateWriter)
     {Q : List (Arrival ℕ ℕ) → Prop} (hQ : ∀ l, Q l → Admissible.noLateWriter l)

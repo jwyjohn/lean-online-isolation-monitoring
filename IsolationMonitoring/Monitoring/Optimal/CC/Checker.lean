@@ -19,6 +19,15 @@ to the writer of `v`. The file `CC/Correct.lean` proves correctness on
 states on this domain imply distinguishable inputs. The comparison requires other checkers to
 be correct on this full domain.
 
+## Execution
+
+The functions `ver`, `below` and `cur` can call earlier versions of these functions.
+A read of the current version leaves the state unchanged. A change of the current version
+can double the work of an order lookup. For example, let sessions 0 and 1 write the natural
+numbers 0 and 1, respectively. Let each of `k` new sessions read 0 and then 1 in two separate
+arrivals. For each pair of reads, `below 1 0` calls the previous `below 1 0` twice. The final
+lookup makes `2 ^ k` calls to the order after the two writes.
+
 ## Main definitions
 
 * `Optimal.CC.OneKey.Graph ν`: a state without a violation.

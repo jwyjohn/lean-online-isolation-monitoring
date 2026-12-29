@@ -10,8 +10,8 @@ public import Mathlib.Order.Bounds.Defs
 A correct checker reaches different states after two distinguishable inputs. A correct, exact
 checker attains the minimum number of states on each subset of its class where its image is
 finite. Relative exactness compares only inputs with the same admissible continuations.
-The bit bounds concern codes for reached states. Neither `Exact` nor `TightBits` requires the
-checker to be correct.
+The bit bounds use codes that limit the number of reached states. They give no bound on the
+memory or time of an executable checker. Neither `Exact` nor `TightBits` requires correctness.
 
 In this file, `P` is a class of inputs, `A` is the set of admissible inputs, and `I` is the level.
 The class `P` is usually closed under prefixes and is a subset of `A`. The definitions do not

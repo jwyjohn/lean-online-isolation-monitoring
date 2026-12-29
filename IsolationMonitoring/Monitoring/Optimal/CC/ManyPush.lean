@@ -66,7 +66,7 @@ theorem addWriter_rep (h : Inv H g) (ha : GoodArrival H s T) (hr : Rep H (stage 
     Rep (H.push s T) (satRel (H.push s T))
       (addWriter r (g.parents s T.extReads) (writes T)) := by
   intro a b
-  simp only [addWriter, Bool.or_eq_true, decide_eq_true_eq]
+  simp only [addWriter_apply, Bool.or_eq_true, decide_eq_true_eq]
   constructor
   · rintro (hab | ⟨hb, ha' | ⟨y, hy, hay⟩⟩)
     · obtain ⟨u, v, hu, hv, huv⟩ := (hr a b).mp hab
@@ -181,8 +181,9 @@ theorem vers_push (h : Inv H g) (ha : GoodArrival H s T) (x : Version) :
   simp only [Finset.mem_union, h.vers, writer_push ha, exists_or, exists_eq_right]
 
 /-- Assume `Inv H g` and `GoodArrival H s T`. Let the new writer order `r` extend the old one.
-Let each member of `A` have an old writer and let `P` be the old frontier of `A`. Closing
-`P ∪ W` under `r` on all versions after the arrival gives the frontier of `A ∪ W`. -/
+Let each member of `A` have an old writer and let `P` be the old frontier of `A`. For any `W`,
+closing `P ∪ W` under `r` gives the frontier of `fun i => A i ∨ i ∈ W`. The closure contains
+only versions with writers in the new history. -/
 theorem Front.close_union {A : Version → Prop} {P : Finset Version}
     (hp : Front g.le A P) (h : Inv H g) (ha : GoodArrival H s T)
     (hr : Rep (H.push s T) (satRel (H.push s T)) r)
@@ -212,16 +213,16 @@ theorem Inv.push (h : Inv H g) (ha : GoodArrival H s T) (hr : Rep H (stage H s T
   have hm : ∀ i j, g.le i j = true →
       addWriter r (g.parents s T.extReads) (writes T) i j = true := by
     intro i j hij
-    simp [addWriter, h.rep.mono hr le_sup_left i j hij]
+    simp [addWriter_apply, h.rep.mono hr le_sup_left i j hij]
   have hnew := (h.parents s T).close_union h ha hr' hm
     (fun _ ⟨u, hu, _⟩ => ⟨u, hu⟩) (writes T)
   refine ⟨vers_push h ha, hr', fun t => ?_, fun x => ?_⟩
-  · rw [session_push ha]
+  · rw [session_push ha, Graph.sess_push]
     dsimp only [Graph.push]
     split
     · exact hnew
     · simpa using (h.sess t).close_union h ha hr' hm (fun _ ⟨u, hu, _⟩ => ⟨u, hu⟩) ∅
-  · rw [past_push ha]
+  · rw [past_push ha, Graph.past_push]
     dsimp only [Graph.push]
     split
     · exact hnew

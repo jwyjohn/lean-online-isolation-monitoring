@@ -53,9 +53,9 @@ theorem inv_nil : Inv ∅ Graph.empty := by
     fun _ _ => writer?_eq_none_iff.mpr fun t ht => absurd ht (notMem_empty t)
   constructor
   · simp [Graph.empty, Writer, hw]
-  · simp [Graph.empty, Rep, Writer, hw]
-  · simp [Graph.empty, Front]
-  · simp [Graph.empty, Front]
+  · simp [Graph.empty, Rep, Writer, hw, Order.lookup]
+  · simp [Graph.empty, Front, Graph.sess, row, Order.lookup]
+  · simp [Graph.empty, Front, Graph.past, row, Order.lookup]
 
 theorem sat_nil : (∅ : History ℕ ℕ) ⊨ .cc := by
   refine (sat_iff_acyclic (le_refl _)).mpr (acyclic_iff.mpr fun u hu => ?_)

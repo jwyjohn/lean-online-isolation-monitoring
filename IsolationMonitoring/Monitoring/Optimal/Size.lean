@@ -5,10 +5,11 @@ public import IsolationMonitoring.Monitoring.Trace
 /-!
 # Size limits for inputs
 
-The bit bounds of the checkers that reach a lower bound use classes of inputs with limits. A limit
-applies to the names (session indices, keys, values) and to the number of versions. It does not
-apply to the number of arrivals or to the number of operations. This file defines the limits one
-time for all levels.
+The bit bounds use codes that limit the number of reached states. They give no bound on the
+memory or time of the executable checkers. This file limits names (session indices, keys and
+values) and the number of versions. It imposes no separate limit on arrivals or operations.
+For a positive limit, any number of empty transactions in session 0 fits. A zero limit on
+session indices excludes every arrival.
 
 ## Main definitions
 
@@ -69,8 +70,8 @@ def NamesBelow (S K V : ℕ) (l : List (Arrival ℕ ℕ)) : Prop :=
 instance (S K V : ℕ) (l : List (Arrival ℕ ℕ)) : Decidable (NamesBelow S K V l) :=
   inferInstanceAs (Decidable (∀ a ∈ l, _))
 
-/-- The names of the input are less than `n`, and the input has at most `n` versions. The number
-of arrivals and the number of operations have no limit. -/
+/-- All names are below `n` and the input has at most `n` versions. For positive `n`, the number
+of arrivals and operations can be arbitrarily large. For `n = 0`, the input must be empty. -/
 def Bounded (n : ℕ) (l : List (Arrival ℕ ℕ)) : Prop :=
   NamesBelow n n n l ∧ numVersions l ≤ n
 

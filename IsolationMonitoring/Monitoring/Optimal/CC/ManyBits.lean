@@ -13,14 +13,19 @@ public import Mathlib.Order.Prod.Lex.Basic
 /-!
 # Tight quadratic bit bounds for CC
 
-`Small n` limits the names and the number of versions. It permits any number of arrivals.
-`encode` uses four Boolean matrices. The first matrix identifies the versions.
-The other three use the lexicographic order of those versions for the indices.
-`usesBits_quadratic` gives the bound of four square matrices and one bit for a violation.
-`usesBits` gives the bound in terms of the square of half the limit.
-`tightBits` combines it with the lower bound for every checker correct for CC on all of
-`Admissible.noLateWriter`. The bounds concern codes for reached states. The separate theorem
-`monitors` proves that this checker is correct on that domain.
+`Small n` limits the names and the number of versions. For positive `n`, it permits any
+number of arrivals. Only the empty input belongs to `Small 0` (`small_zero_iff`).
+
+`encode` uses four Boolean matrices. The first matrix identifies versions by key and value.
+The order and version frontiers use version indices in lexicographic order.
+The session matrix uses session numbers for rows and version indices for columns.
+`usesBits_quadratic` gives a code of `4 * n ^ 2 + 1` bits for states on `Small n`.
+`usesBits` gives the bound `32 * (n / 2) ^ 2 + 5`. The theorem `tightBits` uses the lower
+bound for each checker correct for CC on all of `Admissible.noLateWriter`. The separate
+theorem `monitors` proves correctness on that domain.
+
+These codes bound the number of reached states. They give no bound on the memory or time
+of the executable checker. Each step updates finite tables. Lookups use only these tables.
 -/
 
 @[expose] public section
@@ -38,6 +43,16 @@ instance (n : ℕ) (l : List (Arrival ℕ ℕ)) : Decidable (Small n l) :=
   inferInstanceAs (Decidable (_ ∧ _))
 
 variable {n : ℕ} {l l₁ l₂ : List (Arrival ℕ ℕ)} {g g₁ g₂ : Graph} {x y : Version} {s : ℕ}
+
+/-- Only the empty input meets the zero limit on session numbers. -/
+theorem small_zero_iff : Small 0 l ↔ l = [] := by
+  constructor
+  · intro h
+    cases l with
+    | nil => rfl
+    | cons a l => exact absurd (h.2.1 a List.mem_cons_self).1 (Nat.not_lt_zero _)
+  · rintro rfl
+    exact ⟨Admissible.noLateWriter_nil, bounded_nil⟩
 
 /-- The input class for the bound is closed under prefixes. -/
 theorem Small.of_prefix (h : Small n l₂) (hp : l₁ <+: l₂) : Small n l₁ :=
@@ -76,7 +91,9 @@ abbrev Bits (n : ℕ) := Fin n × Fin n → Bool
 /-- Four matrices for the versions, the writer order and the two types of frontiers. -/
 abbrev Code (n : ℕ) := Bits n × Bits n × Bits n × Bits n
 
-/-- Encode the graph with the versions in lexicographic order. -/
+/-- Encode versions by key and value. Use session numbers for the rows of the session matrix.
+Use version indices in lexicographic order for its columns and for both axes of the other
+two matrices. -/
 def encode (n : ℕ) (g : Graph) : Code n :=
   let v := slot g.vers
   ⟨fun p => decide ((p.1.val, p.2.val) ∈ g.vers),
@@ -129,7 +146,8 @@ theorem encode_inj (h₁ : Small n l₁) (h₂ : Small n l₂)
     (hc : encode n g₁ = encode n g₂) : g₁ = g₂ := by
   have hv := Finset.Subset.antisymm (vers_subset h₁ he₁ hc) (vers_subset h₂ he₂ hc.symm)
   refine Graph.ext hv ?_ ?_ ?_
-  · funext x y
+  · apply Order.ext
+    intro x y
     exact Bool.eq_iff_iff.mpr ⟨le_of_encode h₁ he₁ hc hv, le_of_encode h₂ he₂ hc.symm hv.symm⟩
   · funext s
     exact Finset.ext fun _ => ⟨sess_of_encode h₁ he₁ hc hv,
