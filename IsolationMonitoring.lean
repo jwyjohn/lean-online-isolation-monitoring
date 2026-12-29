@@ -94,6 +94,14 @@ public import IsolationMonitoring.Monitoring.Optimal.Bridge
 public import IsolationMonitoring.Monitoring.Optimal.CC.Checker
 public import IsolationMonitoring.Monitoring.Optimal.CC.Correct
 public import IsolationMonitoring.Monitoring.Optimal.CC.Exact
+public import IsolationMonitoring.Monitoring.Optimal.CC.ManyBits
+public import IsolationMonitoring.Monitoring.Optimal.CC.ManyChecker
+public import IsolationMonitoring.Monitoring.Optimal.CC.ManyCorrect
+public import IsolationMonitoring.Monitoring.Optimal.CC.ManyExact
+public import IsolationMonitoring.Monitoring.Optimal.CC.ManyModel
+public import IsolationMonitoring.Monitoring.Optimal.CC.ManyProbes
+public import IsolationMonitoring.Monitoring.Optimal.CC.ManyPush
+public import IsolationMonitoring.Monitoring.Optimal.CC.ManyReads
 public import IsolationMonitoring.Monitoring.Optimal.CC.Model
 public import IsolationMonitoring.Monitoring.Optimal.EmptyInput
 public import IsolationMonitoring.Monitoring.Optimal.EraseReads

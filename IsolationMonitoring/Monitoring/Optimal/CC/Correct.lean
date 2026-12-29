@@ -184,7 +184,8 @@ theorem transGen_extra_eq_link (inv : Inv l σ) {t : ν} {w : TxnId}
     · exact TransGen.single (Or.inl h)
     · obtain ⟨wm, hwm, ⟨p, hp, hwp⟩, -⟩ := inv.curSome a.sid m hcur
       obtain rfl : wm = x := Option.some.inj (hwm.symm.trans hx)
-      refine TransGen.single (Or.inr ⟨(hsrc y).mpr rfl, fun e => hmt ?_, ⟨m, hx⟩, p, Or.inl hp, hwp⟩)
+      refine TransGen.single (Or.inr
+        ⟨(hsrc y).mpr rfl, fun e => hmt ?_, ⟨m, hx⟩, p, Or.inl hp, hwp⟩)
       exact writer?_injective _ m t y (e ▸ hx) ht
 
 /-! ### One step -/
