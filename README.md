@@ -796,6 +796,14 @@ The same checker has proofs `monitors_si` and `monitors_ser`. For the SI window,
 - For CC, let `2 ≤ d`, `1 ≤ K`, `2 ≤ V` and `1 ≤ S`. No checker correct on `stale d`
   is exact on the inputs there with `Optimal.NamesBelow S K V` (`not_exact`).
   The CC window checker also fails `ExactRel` on `stale 2` (`not_exactRel_two`).
+- A second CC window checker projects the state after each step. It monitors CC on
+  `stale d` for every `d`. On each subset of `stale d`, it inherits every `UsesBits`
+  bound of the original window checker. It satisfies `ExactRel` on `stale d` for `d ≤ 1`.
+- At `d = 2`, two inputs in `stale 2` have the same version list for each key and admit
+  the same continuations. They reach different projected states. No common admissible
+  continuation separates them at CC. Thus the projected checker fails `ExactRel` on
+  `stale 2`. The library has no CC window checker with a proof of `ExactRel` on `stale d`
+  for every `d`.
 - `ExactRel` gives no comparison between inputs with different admissible continuations.
   For the SI and SER windows, each input in `Q` must belong to `updateStale d` and admit
   the same continuations as one fixed input. Compare with each checker correct on
@@ -805,12 +813,13 @@ The same checker has proofs `monitors_si` and `monitors_ser`. For the SI window,
   These results give no general minimum on all of `SI.Within d K V S`.
 - The `exactRel` theorems for the SI and SER windows use natural number keys and values.
   `OnlineChecker.ExactRel.mono` permits name limits on the prefixes.
-  A separating continuation can still use a value larger than every value in both inputs.
-  The library gives no such SER theorem for a finite value type throughout.
+  For SER, a separating continuation can still use a natural number larger than every
+  value in both prefixes. The library gives no such SER theorem with a finite value
+  type for both prefixes and continuations.
 - For SI, `exactRel_of_infinite` permits any key type and any infinite value type.
   Both types must have decidable equality.
-- When keys and values both have type `Fin 2` in prefixes and continuations, the SI
-  window checker fails `ExactRel` at `d = 2` (`not_exactRel_fin_two`).
+- In the SI counterexample, keys and values have type `Fin 2` in both prefixes and
+  continuations. The SI window checker then fails `ExactRel` at `d = 2` (`not_exactRel_fin_two`).
 - For natural number keys and values, a correct exact SI checker on all of `updateStale d`
   exists exactly when `d ≤ 1` (`SI.Front.exists_exact_iff`).
 

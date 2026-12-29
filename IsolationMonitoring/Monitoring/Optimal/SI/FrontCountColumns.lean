@@ -25,7 +25,8 @@ open History Staleness Optimal Relation
 
 variable {d K V S : ℕ} {l r : List (Arrival ℕ ℕ)} {σ τ : Core ℕ ℕ}
 
-/-- With bounded values, the number of versions of a key is at most the value limit. -/
+/-- Assume `NamesBelow S K V l` and a differentiated history. Each key has at most
+`V` versions. -/
 theorem length_versions_le (hd : (ofTrace l).Differentiated)
     (hn : NamesBelow S K V l) (k : ℕ) : (versions l k).length ≤ V := by
   rw [← List.toFinset_card_of_nodup (versions_nodup hd k)]

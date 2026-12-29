@@ -131,8 +131,9 @@ private theorem edge_first (hl : updateStale d l) (hf : (ofTrace l).toAbs.NoFork
       exact ⟨v, repeat_mem.mpr ⟨ht, hno⟩, writer_first hl hw⟩
     · simpa using congrArg base e
 
-/-- Without a fork, an SI path from a first transaction to either transaction of
-a pair exists exactly when the original transactions have a SER path. -/
+/-- Assume `updateStale d l` and no fork in the original history. Let `y` be a
+transaction in the expansion. The SI graph has a path from `first x` to `y` exactly
+when the SER graph has a path from `x` to `base y`. The paths can have length zero. -/
 theorem path_expand_iff (hl : updateStale d l) (hf : (ofTrace l).toAbs.NoFork)
     (hy : y ∈ ofTrace (expand l)) :
     ReflTransGen (ofTrace (expand l)).toAbs.siGraph (first x) y ↔

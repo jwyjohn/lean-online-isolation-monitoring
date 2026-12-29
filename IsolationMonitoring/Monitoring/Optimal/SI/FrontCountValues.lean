@@ -5,16 +5,17 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountJoint
 /-!
 # Codes from the value limit for the SI front checker
 
-With names below `V`, a window of size `V` contains all versions. Its path tests
-determine those of the checker with the specified depth `d`. Thus a code for the
+On `SI.Within d K V S`, a window of size `V` contains all versions of each key.
+Its path tests determine those of the checker at depth `d`. Thus a code for the
 states reached at depth `V` gives a code at depth `d`. A bound in bits gives an
 injective code of reached states on the specified class.
 
-For `K ≤ S`, `2 ≤ d`, `2 ≤ V` and `V - 1 ≤ M * (d - 1)`, the comparison factor
-depends only on `M`. The lower bound uses the smaller of the value and staleness limits.
-The comparison checkers must be correct for SI on all of `Admissible.updateStale d`.
-For `K ≤ C * S`, use the lower bound on `min K S` keys. The factor increases by
-at most `C ^ 2`.
+Assume `2 ≤ d`, `2 ≤ V`, `1 ≤ M` and `V - 1 ≤ M * (d - 1)`.
+For `K ≤ S`, the comparison factor is `valueFactor M * 61`.
+The lower bound uses the smaller of the value and staleness limits.
+For `1 ≤ C` and `K ≤ C * S`, apply the lower bound with key limit `min K S`.
+The comparison factor is then `C ^ 2 * (valueFactor M * 61)`.
+Both comparisons require correct SI verdicts on all of `Admissible.updateStale d`.
 -/
 
 @[expose] public section
@@ -25,7 +26,7 @@ open History Staleness OnlineChecker
 
 variable {d K V S : ℕ} {l r : List (Arrival ℕ ℕ)} {σ τ ζ : Core ℕ ℕ}
 
-/-- A window with a cell for each possible value contains every version. -/
+/-- Each input in `SI.Within d K V S` also belongs to `SI.Within V K V S`. -/
 theorem within_values (hl : SI.Within d K V S l) : SI.Within V K V S l := by
   refine ⟨⟨hl.1.1, ?_⟩, hl.2⟩
   intro p a hp kv hkv
@@ -151,7 +152,9 @@ theorem usesBits_values (d K V S : ℕ) :
   exact e₁.symm.trans ((run_eq_of_value_eq h₁ h₂
     (hf _ _ (within_values h₁) (within_values h₂) he)).trans e₂)
 
-/-- The smaller limit gives a lower bound for the specified promise and value limit. -/
+/-- Assume `2 ≤ d`, `2 ≤ V` and `K ≤ S`. On `SI.Within d K V S`, the lower bound
+uses depth `min d V`. It applies to every SI checker correct on all of
+`Admissible.updateStale d`. -/
 theorem needsBits_values (d K V S : ℕ) (hd : 2 ≤ d) (hv : 2 ≤ V) (hs : K ≤ S) :
     NeedsBits .si (Admissible.updateStale d) (SI.Within d K V S)
       (jointBits (min d V) K S) := by
@@ -239,9 +242,10 @@ theorem usesBits_ratio (M d K V S : ℕ) (hm : 1 ≤ M) (hd : 2 ≤ d) (hv : 2 �
   exact (full_scale hm (le_min hd hv) hk hr).trans
     (Nat.mul_le_mul_left _ (full_estimate (le_min hd hv) hk hs))
 
-/-- For all `K ≤ S`, at least two values, and staleness at least two, the factor
-depends only on an upper bound `M` on the ratio of `V - 1` to `d - 1`. There is no
-additive term. Compare with all SI checkers correct on `Admissible.updateStale d`. -/
+/-- Assume `1 ≤ M`, `2 ≤ d`, `2 ≤ V` and `V - 1 ≤ M * (d - 1)`.
+For `K ≤ S`, the factor on `SI.Within d K V S` is `valueFactor M * 61`.
+The additive term is zero. Compare with each SI checker correct on all of
+`Admissible.updateStale d`. -/
 theorem tightBits_ratio (M d V : ℕ) (hm : 1 ≤ M) (hd : 2 ≤ d) (hv : 2 ≤ V)
     (h : V - 1 ≤ M * (d - 1)) :
     (checker ℕ ℕ d).TightBits .si (Admissible.updateStale d)
@@ -287,17 +291,20 @@ private theorem scale_keys {C k : ℕ} (hc : 1 ≤ C) (hk : 1 ≤ k) (hv : 2 ≤
   · rw [Nat.mul_left_comm (C ^ 2)]
     exact Nat.mul_le_mul_left _ h₃
 
-/-- For any key and session limits, use at most one key per session in the lower
-bound. The checker must be correct for SI on all of `Admissible.updateStale d`. -/
+/-- For `2 ≤ d`, `2 ≤ V` and any key and session limits, apply the lower bound
+with depth `min d V` and key limit `min K S`. A session can access several keys.
+The bound on `SI.Within d K V S` applies to each SI checker correct on all of
+`Admissible.updateStale d`. -/
 theorem needsBits_min (d K V S : ℕ) (hd : 2 ≤ d) (hv : 2 ≤ V) :
     NeedsBits .si (Admissible.updateStale d) (SI.Within d K V S)
       (jointBits (min d V) (min K S) S) :=
   (needsBits_values _ _ _ _ hd hv (min_le_right K S)).mono
     fun _ h => ⟨h.1, h.2.mono le_rfl (min_le_left K S) le_rfl⟩
 
-/-- For `K ≤ C * S` and `V - 1 ≤ M * (d - 1)` with `d,V ≥ 2`, only the two ratio
-limits affect the factor. There is no additive term. The comparison checkers must
-be correct for SI on all of `Admissible.updateStale d`. -/
+/-- Assume `1 ≤ C`, `1 ≤ M`, `2 ≤ d`, `2 ≤ V` and `V - 1 ≤ M * (d - 1)`.
+For `K ≤ C * S`, the factor on `SI.Within d K V S` is `C ^ 2 * (valueFactor M * 61)`.
+The additive term is zero. Compare with each SI checker correct on all of
+`Admissible.updateStale d`. -/
 theorem tightBits_proportional (C M d V : ℕ) (hc : 1 ≤ C) (hm : 1 ≤ M)
     (hd : 2 ≤ d) (hv : 2 ≤ V) (h : V - 1 ≤ M * (d - 1)) :
     (checker ℕ ℕ d).TightBits .si (Admissible.updateStale d)

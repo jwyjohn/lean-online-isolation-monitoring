@@ -7,8 +7,9 @@ public import Mathlib.Data.Finset.Max
 /-!
 # Orders of sources for the SI front checker
 
-For each key, order the sources by the first writer of the key that they reach.
-Writers form a chain, so each source reaches a suffix of that chain.
+Assume a differentiated history with `Chains l`. For each key, order the sources
+by the first writer of that key that they reach. Each source reaches a suffix
+of the chain of writers of that key.
 `sourceRank` counts the sources with a superset of this suffix. It also applies to
 sources that reach no writer of the key.
 The rank calculation uses the finite SI graph of the input.
@@ -124,7 +125,8 @@ theorem lag_of_writes (hd : (ofTrace l).Differentiated) {u : ℕ}
   obtain ⟨_, hv⟩ := exists_writer_of_writes hd hw
   exact writer_lag hv
 
-/-- A writer that receives only the first of two sources puts them in strict order. -/
+/-- Assume a differentiated history with `Chains l`. If a writer of key `k` receives
+only the first of two sources, that source has the smaller rank on `k`. -/
 theorem rank_lt_of_feeds (hd : (ofTrace l).Differentiated) (hc : Chains l)
     (hw : (ofTrace l).toAbs.Writes w k.val) (hx : Feeds l x w) (hy : ¬ Feeds l y w) :
     sourceRank l k x < sourceRank l k y := by
@@ -152,8 +154,9 @@ theorem feeds_of_rank_le (hd : (ofTrace l).Differentiated) (hc : Chains l)
   by_contra hn
   exact (rank_lt_of_feeds hd hc hw hx hn).not_ge h
 
-/-- If a source misses a writer but reaches each child on the key, its rank gives the
-strict cut for the sources that reach this writer. -/
+/-- Assume a differentiated history with `Chains l`. Suppose a source misses a writer
+but reaches each child of that writer on the key. The writer receives exactly the
+sources with smaller rank on that key. -/
 theorem feeds_iff_rank_lt (hd : (ofTrace l).Differentiated) (hc : Chains l)
     (hw : (ofTrace l).toAbs.Writes w k.val) (hx : ¬ Feeds l x w)
     (hn : ∀ t, (ofTrace l).toAbs.Child k.val w t → Feeds l x t) :
@@ -253,8 +256,10 @@ theorem key_of_position_eq (h : position p = position q) : p.2 = q.2 := by
   rw [he] at h
   exact Fin.ext (Nat.add_left_cancel h)
 
-/-- If a later witness misses a source, its writer receives exactly the sources with
-smaller rank. The two witnesses can belong to the same transaction. -/
+/-- Assume a differentiated history with `Chains l` and a witness for source `x`
+in session `s`. Suppose `x` misses the writer at a later position in `s`.
+That writer receives exactly the sources with smaller rank than `x` on the later key.
+Both positions can belong to the same transaction. -/
 theorem Visit.later (hd : (ofTrace l).Differentiated) (hc : Chains l)
     (hp : Visit l s x p) (hq : Touch l s q t) (he : position p < position q)
     (hx : ¬ Feeds l x t) : Feeds l y t ↔ sourceRank l q.2 y < sourceRank l q.2 x := by

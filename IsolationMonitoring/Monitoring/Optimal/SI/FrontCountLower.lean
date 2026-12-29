@@ -155,8 +155,9 @@ private theorem round_successor (F : Choices d m) (t : Fin (d - 1)) (i : Fin m) 
   · rw [toAbs_writes_iff, rounds_txn hy]
     exact round_writes.mpr rfl
 
-/-- In a new session read the version of the second group and then the preceding
-version of the key of the first group. -/
+/-- In session `2 * m`, read version `t.val + 1` of the key in the second group.
+Then read version `t.val` of the key in the first group.
+This session lies outside the prefix limit when `S = 2 * m`. -/
 def roundProbe (t : Fin (d - 1)) (i j : Fin m) : List (Arrival ℕ ℕ) :=
   [readProbe (2*m) (m+j.val) (t.val+1), readProbe (2*m) i.val t.val]
 
@@ -207,8 +208,9 @@ theorem distinguishable_rounds {G : Choices d m} (h : F ≠ G) :
     ((not_not.mp (fun hne => hn ⟨_, hf, hg, hne⟩)).trans hg')
   cases h₁ : F t i j <;> cases h₂ : G t i j <;> simp_all
 
-/-- With two groups of `m` keys and a session per key, each correct SI checker on
-`Admissible.updateStale d` needs one bit per pair and round after initialization. -/
+/-- Assume `2 * m ≤ K`, `2 * m ≤ S` and `d ≤ V`. On `SI.Within d K V S`, each SI
+checker correct on all of `Admissible.updateStale d` needs at least `(d - 1) * m ^ 2` bits.
+Each round after initialization contributes one bit per pair of keys from different groups. -/
 theorem needsBits_rounds (d m K V S : ℕ) (hk : 2*m ≤ K) (hs : 2*m ≤ S) (hv : d ≤ V) :
     NeedsBits .si (Admissible.updateStale d) (SI.Within d K V S) ((d - 1) * m ^ 2) := by
   intro C hc b hb
@@ -217,8 +219,8 @@ theorem needsBits_rounds (d m K V S : ℕ) (hk : 2*m ≤ K) (hs : 2*m ≤ S) (hv
     (fun F => within_rounds F hk hs hv) (fun _ _ he => distinguishable_rounds he) hb
   simpa [Choices, ← Nat.pow_mul, pow_two, Nat.mul_comm (m*m)] using h
 
-/-- For `K ≤ S`, use two groups of `K / 2` keys. The comparison checkers must be
-correct for SI on all of `Admissible.updateStale d`. -/
+/-- For `K ≤ S` and `d ≤ V`, use two groups of `K / 2` keys. The path bound on
+`SI.Within d K V S` applies to each SI checker correct on all of `Admissible.updateStale d`. -/
 theorem needsBits_paths (d K V S : ℕ) (hs : K ≤ S) (hv : d ≤ V) :
     NeedsBits .si (Admissible.updateStale d) (SI.Within d K V S)
       ((d - 1) * (K / 2) ^ 2) :=

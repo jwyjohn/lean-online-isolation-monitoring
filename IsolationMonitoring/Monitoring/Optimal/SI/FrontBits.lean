@@ -18,7 +18,7 @@ A bound of `b` bits gives an injective code for the reached states. Thus the che
 reaches at most `2 ^ b` states on the specified input class.
 
 * `usesBits_code` counts the cells of the two finite arrays.
-  The code has one cell per session and key for an optional minimum lag.
+  In this code, each session has one optional minimum lag per key on acceptance.
 * `extraBits` is the part of the upper bound that does not depend on `S`.
 * `usesBits` gives an upper bound with coefficient `2 * K` on `(S - 1) * Nat.log 2 d`.
   The count concerns codes for the reached states.

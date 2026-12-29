@@ -12,14 +12,15 @@ The checker itself uses two finite maps. The code shares one table of ranks amon
 the sessions. One session uses at most `K + Nat.clog 2 (K * (K * (d - 1)) + 1)` bits.
 
 For `K ≤ S` and `2 ≤ d ≤ V`, take the larger of the lower bounds from subsets of keys
-and from snapshots. Each bound applies to all checkers correct on `Admissible.updateStale d`.
-For `K ≤ M`, the upper bound is at most three times this lower bound plus a term that
-depends only on `d`, `M` and `V`.
+and from snapshots. The bound applies at each level from CC through SER.
+Each checker must be correct at its level on all of `Admissible.updateStale d`.
+For `K ≤ M`, the SI code uses at most three times this bound plus `countExtra d M V` bits.
+If `countExtra d K V ≤ (S - 1) * sessionRate d K`, the factor is four with no additive term.
 
 The rate lies between the maximum and the sum of `K` and `Nat.log 2 d` for positive
-key and staleness limits. For each positive divisor, `not_needsBits_scaled` excludes
-the product bound divided by that divisor when both terms and the session limit
-are sufficiently large.
+key and staleness limits. Assume `1 ≤ c`, `8 * c ≤ K`, `8 * c ≤ Nat.log 2 d` and
+`countExtra d K V < S - 1`. Then `not_needsBits_scaled` excludes
+`K * ((S - 1) * Nat.log 2 d) / c` as a lower bound for SI.
 -/
 
 @[expose] public section
@@ -94,8 +95,9 @@ theorem usesBits_count (d K V S : ℕ) :
   obtain ⟨f, hf⟩ := countCode_inj d K V S
   exact ⟨fun σ => e (f σ), fun l r hl hr he => hf l r hl hr (e.injective he)⟩
 
-/-- When the session code saves at least one bit per session and the savings exceed
-the cost of the tables and the first session, the full product is no lower bound. -/
+/-- Assume `sessionBits d K < K * Nat.log 2 d` and `tableBits d K V + sessionBits d K < S - 1`.
+The product `K * ((S - 1) * Nat.log 2 d)` gives no lower bound on `SI.Within d K V S`
+for all SI checkers correct on `Admissible.updateStale d`. -/
 theorem not_needsBits_product (d K V S : ℕ) (h : sessionBits d K < K * Nat.log 2 d)
     (hs : tableBits d K V + sessionBits d K < S - 1) :
     ¬ NeedsBits .si (Admissible.updateStale d) (SI.Within d K V S)
@@ -132,8 +134,9 @@ theorem sessionRate_bounds {d K : ℕ} (hd : 1 ≤ d) (hk : 1 ≤ K) :
   exact hu.trans_lt (Nat.mul_lt_mul_of_pos_left
     (Nat.lt_pow_succ_log_self Nat.one_lt_two d) (Nat.two_pow_pos _))
 
-/-- The lower bound from the two families applies from CC through SER. The checker
-must be correct on all of `Admissible.updateStale d`. -/
+/-- Assume `2 ≤ d ≤ V` and `K ≤ S`. The lower bound on `SI.Within d K V S` is
+`(S - 1) * sessionRate d K` bits for each level from CC through SER.
+The checker must be correct at that level on all of `Admissible.updateStale d`. -/
 theorem needsBits_count {I : Level} {d K V S : ℕ} (hi : Level.cc ≤ I)
     (hd : 2 ≤ d) (hs : K ≤ S) (hv : d ≤ V) :
     NeedsBits I (Admissible.updateStale d) (SI.Within d K V S)
@@ -244,9 +247,9 @@ theorem tightBits_count (d M V : ℕ) (hd : 2 ≤ d) (hv : d ≤ V) :
   rintro ⟨⟨S, K⟩, _, hk⟩
   exact (usesBits_rate d K V S).mono_bits (Nat.add_le_add_left (countExtra_mono d V hk) _)
 
-/-- For enough sessions to absorb the shared tables, the factor is four with no
-additive term and no fixed cap on the number of keys. The comparison checkers must
-be correct for SI on all of `Admissible.updateStale d`. -/
+/-- Assume `2 ≤ d ≤ V`, `K ≤ S` and `countExtra d K V ≤ (S - 1) * sessionRate d K`.
+The factor on `SI.Within d K V S` is four. There is no additive term or fixed upper
+limit on `K`. Compare with each SI checker correct on all of `Admissible.updateStale d`. -/
 theorem tightBits_count_large (d V : ℕ) (hd : 2 ≤ d) (hv : d ≤ V) :
     (checker ℕ ℕ d).TightBits .si (Admissible.updateStale d)
       (fun p : {p : ℕ × ℕ // p.2 ≤ p.1 ∧ countExtra d p.2 V ≤ (p.1 - 1) * sessionRate d p.2} =>

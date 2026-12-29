@@ -183,8 +183,8 @@ theorem names_rounds (F : Choices d m) : NamesBelow (2*m) (2*m) d (rounds F d) :
   · obtain rfl := List.mem_singleton.mp h
     exact ⟨hk, hr⟩
 
-/-- The family uses `2 * m` keys, as many sessions, and at most `d` values.
-It has no blind overwrite and meets the staleness limit. -/
+/-- Each input uses at most `2 * m` keys, at most `2 * m` sessions and at most `d` values.
+For `2 * m ≤ K`, `2 * m ≤ S` and `d ≤ V`, it belongs to `SI.Within d K V S`. -/
 theorem within_rounds (F : Choices d m) (hk : 2*m ≤ K) (hs : 2*m ≤ S) (hv : d ≤ V) :
     SI.Within d K V S (rounds F d) := by
   have h := noBlind_rounds F d

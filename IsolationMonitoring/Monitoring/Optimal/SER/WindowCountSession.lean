@@ -8,13 +8,15 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCorrect
 /-!
 # One order per key for SER session columns
 
+Assume that the SER window checker accepts `l` in `SI.Within d K V S`.
+The expanded history is differentiated and satisfies `SI.Front.Chains (expand l)`.
 A source is a writer with a parent in the window. For each key, order sources by
-the first writer of that key they reach. A source that reaches no such writer comes
-last. The order can have ties. The theorem `feeds_expand_iff` identifies the paths
-used in the rank table of the expansion with paths in the original SER graph.
+the first writer of that key they reach. Sources that reach no such writer come
+last. The order can have ties.
 
-The same table serves all sessions. The theorem `session_code` gives one code per
-session for each accepted input in `SI.Within d K V S`. An empty column needs no
+The theorem `feeds_expand_iff` identifies the paths in the rank table of the
+expansion with paths in the original SER graph. The same table serves all sessions.
+The theorem `session_code` gives one code per session. An empty column needs no
 source. Otherwise the code gives one source, one key and a set of keys. Use a weak
 rank comparison on the one key and strict comparisons on the keys in the set.
 -/
@@ -33,8 +35,9 @@ private theorem writer_expand (hl : updateStale d l) (hw : Writer l k i w) :
   obtain ⟨v, hv, hw⟩ := hw
   exact ⟨v, by rwa [versions_expand], writer_first hl hw⟩
 
-/-- Without a fork, the sources that reach a transaction in the SI graph of the
-expansion are those that reach the original transaction in the SER graph. -/
+/-- Assume `updateStale d l` and no fork in the original history. A source reaches
+a transaction in the expanded SI graph exactly when it reaches the original
+transaction in the SER graph. -/
 theorem feeds_expand_iff (hl : updateStale d l) (hf : (ofTrace l).toAbs.NoFork)
     (hw : w ∈ ofTrace (expand l)) (x : SI.Front.Source d K) :
     Feeds (expand l) x w ↔ x.2.val + 1 < ((versions l x.1.val).take d).length ∧

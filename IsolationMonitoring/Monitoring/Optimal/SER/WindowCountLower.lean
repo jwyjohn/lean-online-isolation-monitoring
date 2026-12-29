@@ -6,16 +6,21 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountLower
 /-!
 # Paths between writers in successive rounds
 
-The two groups of keys in `SI.Front.rounds` have one writer session per key.
+The family `SI.Front.rounds` assigns a writer session to each key in two groups of `m` keys.
+Each input uses at most `2 * m` keys, at most `2 * m` sessions and at most `d` values.
 Every anti-dependency goes to a later round. Inside a round, a path can only be
 one selected read from the first group to the second group.
 
 * `sat_rounds` proves SER for every choice of reads.
 * `roundProbe_iff` tests one choice at any level from CC to SER.
-* `needsBits_rounds` and `needsBits_paths_of_le` bound the bits for codes of states
-  on `SI.Within d K V S` from below at each of these levels.
-  Each comparison checker must be correct on all of `Admissible.updateStale d`.
-* `needsBits_paths` gives the bound for SER.
+
+The lower bounds count bits for codes of states reached on `SI.Within d K V S`.
+Each checker must be correct at its level on all of `Admissible.updateStale d`.
+
+* For `2 * m ≤ K`, `2 * m ≤ S` and `d ≤ V`, `needsBits_rounds` gives
+  `(d - 1) * m ^ 2` bits at each level from CC to SER.
+* For `K ≤ S` and `d ≤ V`, `needsBits_paths_of_le` uses two groups of `K / 2` keys.
+  The theorem `needsBits_paths` gives this bound for SER under the same conditions.
 -/
 
 @[expose] public section
@@ -173,7 +178,7 @@ private theorem probe_not_cc (F : Choices d m) (t : Fin (d - 1)) (i j : Fin m)
 
 /-- The two reads preserve membership in `updateStale d`. At every level from CC
 to SER the extension satisfies the level exactly when the selected bit is false.
-The session of the probe can lie outside the limits on the prefix. -/
+The probe uses session `2 * m`, outside the prefix limit when `S = 2 * m`. -/
 theorem roundProbe_iff (hi : Level.cc ≤ I) (F : Choices d m) (t : Fin (d - 1)) (i j : Fin m) :
     updateStale d (rounds F d ++ roundProbe t i j) ∧
     (ofTrace (rounds F d ++ roundProbe t i j) ⊨ I ↔ F t i j = false) := by
@@ -194,9 +199,9 @@ theorem distinguishable_rounds (hi : Level.cc ≤ I) {G : Choices d m} (hne : F 
     ((not_not.mp (fun h => hn ⟨_, hf, hg, h⟩)).trans hg')
   cases h₁ : F t i j <;> cases h₂ : G t i j <;> simp_all
 
-/-- With at least `2*m` keys, `2*m` sessions and `d` values, each checker correct on
-`updateStale d` at a level from CC to SER needs at least `(d - 1) * m ^ 2` bits on
-`SI.Within d K V S`. -/
+/-- Assume `2 * m ≤ K`, `2 * m ≤ S` and `d ≤ V`. The lower bound on `SI.Within d K V S`
+is `(d - 1) * m ^ 2` bits at each level from CC to SER.
+The checker must be correct at that level on all of `updateStale d`. -/
 theorem needsBits_rounds (hi : Level.cc ≤ I) (d m K V S : ℕ)
     (hk : 2*m ≤ K) (hs : 2*m ≤ S) (hv : d ≤ V) :
     NeedsBits I (updateStale d) (SI.Within d K V S) ((d - 1) * m ^ 2) := by
