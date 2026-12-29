@@ -162,6 +162,16 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontBits
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontChecker
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCode
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCorrect
+public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCount
+public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountCode
+public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountColumns
+public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountFull
+public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountGraph
+public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountJoint
+public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountLower
+public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountRounds
+public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountSession
+public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountValues
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontEdges
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontExact
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontExactFinite
