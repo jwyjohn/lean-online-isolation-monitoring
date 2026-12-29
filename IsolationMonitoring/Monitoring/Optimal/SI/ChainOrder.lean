@@ -19,11 +19,13 @@ position `2 * d`. A transaction that reads this version and does not write has t
 
 ## Main statements
 
-* `Chain.optLt_strictTotal`, `Chain.lexCo_strictTotal`: the two orders are strict total orders.
+* `Chain.optLt_strictTotal`, `Chain.lexCo_strictTotal`: a strict total `blt` gives a strict
+  total `optLt`. For `lexCo`, also require a strict total `tie`.
 * `Chain.lexCo_of_some`: the order for two transactions with a label.
-* `Chain.isCommitOrder_ser_of_labels`: let the order `lexCo` contain `so ∪ wr`. Let the writers
-  have even positions and different labels. Let each reader of a version have the block of the
-  version and the next position. Then `lexCo` is a commit order for Serializability.
+* `Chain.isCommitOrder_ser_of_labels`: assume both strict total orders. Let `lexCo` contain
+  `so ∪ wr`. Writers have even positions and distinct labels for each key. Each read source
+  writes the key. Use its block and position `p`. Give the reader position `p + 2` if it
+  writes the key and `p + 1` otherwise. Then `lexCo` is a commit order for Serializability.
 -/
 
 @[expose] public section
@@ -39,7 +41,8 @@ def optLt (blt : ρ → ρ → Prop) : Option ρ → Option ρ → Prop
   | some x, some y => blt x y
   | _, none => False
 
-theorem optLt_strictTotal [IsStrictTotalOrder ρ blt] : IsStrictTotalOrder (Option ρ) (optLt blt) where
+theorem optLt_strictTotal [IsStrictTotalOrder ρ blt] :
+    IsStrictTotalOrder (Option ρ) (optLt blt) where
   trichotomous x y hxy hyx := by
     cases x <;> cases y
     · rfl
@@ -87,7 +90,8 @@ theorem lexCo_strictTotal [IsStrictTotalOrder ρ blt] [IsStrictTotalOrder τ tie
         grind [lexCo] }
 
 /-- The order for two transactions with a label. -/
-theorem lexCo_of_some {r r' : ρ} {p p' : ℕ} (ha : lab a = some (r, p)) (hb : lab b = some (r', p')) :
+theorem lexCo_of_some {r r' : ρ} {p p' : ℕ}
+    (ha : lab a = some (r, p)) (hb : lab b = some (r', p')) :
     lexCo blt tie lab a b ↔ blt r r' ∨ (r = r' ∧ (p < p' ∨ (p = p' ∧ tie a b))) := by
   simp [lexCo, blk, pos, ha, hb, optLt]
 
@@ -102,7 +106,8 @@ theorem lexCo_of_none_none (ha : lab a = none) (hb : lab b = none) :
   simp [lexCo, blk, pos, ha, hb, optLt]
 
 /--
-**A commit order for Serializability from labels.** Let the order `lexCo` contain `so ∪ wr`.
+**A commit order for Serializability from labels.** Let `blt` and `tie` be strict total orders.
+Let the order `lexCo` contain `so ∪ wr`.
 Let each writer have an even position, and let two different writers of a key have different
 labels. Let the writer of each read write the key. Let a reader of a version have the block of
 the version: the position is the position of the version plus `2` if the reader writes the key,

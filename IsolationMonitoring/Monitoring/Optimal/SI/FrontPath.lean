@@ -1,0 +1,176 @@
+module
+
+public import IsolationMonitoring.Monitoring.Optimal.SI.FrontInv
+
+/-!
+# Paths to the new roles of the front checker
+
+The new transaction ends the session of the arrival. Each write shifts the lags of the
+versions of its key and removes the old readers from the role for that key.
+
+* `isNew` gives the paths from the new transaction.
+* `Inv.fromOld` gives the paths from old writers.
+* `Inv.path` gives all the paths that the checker needs after a change of the source lags.
+-/
+
+@[expose] public section
+
+namespace IsolationMonitoring.SI.Front
+
+open History Staleness Relation
+
+variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν]
+  {l : List (Arrival κ ν)} {a : Arrival κ ν} {σ : Core κ ν}
+  {k u : κ} {d i : ℕ} {w x : TxnId} {r : Role κ}
+
+theorem last_keep {s : ℕ} (hs : s ≠ a.sid) :
+    Group (l ++ [a]) (.last s) = Group l (.last s) := by
+  funext t
+  apply propext
+  simp only [Group, ofTrace_concat, add, mem_push]
+  constructor
+  · rintro ⟨ht | rfl, he⟩
+    · exact ⟨ht, he⟩
+    · exact absurd he.symm hs
+  · exact fun h => ⟨Or.inl h.1, h.2⟩
+
+variable (ha : Admissible.noBlindOverwrite (l ++ [a]))
+include ha
+
+theorem last_new : Reach (graph (l ++ [a])) w (Group (l ++ [a]) (.last a.sid)) ↔
+    ReflTransGen (graph (l ++ [a])) w (node l a) := by
+  constructor
+  · rintro ⟨t, p, ht, he⟩
+    rw [ofTrace_concat, add, mem_push] at ht
+    rcases ht with ht | rfl
+    · exact p.tail (Or.inl ((rel_concat ha).mpr (Or.inr ⟨Or.inl ⟨ht, he⟩, rfl⟩)))
+    · exact p
+  · intro p
+    exact ⟨_, p, nextId_mem_ofTrace_split l [] a, rfl⟩
+
+theorem no_readers (hu : a.txn.Writes u) :
+    ¬ Group (l ++ [a]) (.readers u) x := by
+  rintro ⟨y, t, hy, hr, _⟩
+  obtain rfl := (writer_zero ha hu).mp hy
+  rcases (wr_concat ha).mp hr with hr | ⟨hr, _⟩
+  · exact nextId_notMem _ _ (writer_mem_of_mem_reads hr)
+  · exact nextId_notMem _ _ hr.mem
+
+variable (hl : Latest l a)
+include hl
+
+/-- From the new node a path can only reach the node itself. -/
+theorem isNew :
+    r.isNew a = true ↔ Reach (graph (l ++ [a])) (node l a) (Group (l ++ [a]) r) := by
+  rw [graph_concat ha hl]
+  simp only [Reach, reflTransGen_iff_eq (new_node l a).out_extend, exists_eq_left]
+  cases r with
+  | last s =>
+    have hm : node l a ∈ ofTrace (l ++ [a]) := nextId_mem_ofTrace_split l [] a
+    simp only [Role.isNew, decide_eq_true_eq, Group, hm, true_and]
+    exact eq_comm
+  | version u j =>
+    have hn : ∀ i, ¬ Writer l u i (node l a) :=
+      fun _ hw => nextId_notMem _ _ hw.mem
+    by_cases hu : a.txn.Writes u
+    · cases j <;> simp [Role.isNew, Group, hu, writer_zero ha hu, writer_succ ha hu, hn]
+    · simp [Role.isNew, Group, hu, writer_keep ha hu, hn]
+  | readers u =>
+    refine ⟨fun he => (by cases he), ?_⟩
+    rintro ⟨_, _, _, _, he⟩
+    rcases (rel_concat ha).mp he with he | ⟨hp, _⟩
+    · exact absurd (mem_of_rel he).1 (nextId_notMem _ _)
+    · exact absurd hp (new_node l a).pred
+
+namespace Inv
+
+variable (h : Inv d l σ) (hf : Fresh d (l ++ [a]))
+include h hf
+
+omit hl in
+theorem readers_keep (hu : ¬ a.txn.Writes u) :
+    Group (l ++ [a]) (.readers u) x ↔
+      Group l (.readers u) x ∨ ((u, 0) ∈ σ.reads d a ∧ Pred l a x) := by
+  constructor
+  · rintro ⟨y, t, hy, hr, he⟩
+    have hw := (writer_keep ha hu).mp hy
+    rcases (wr_concat ha).mp hr with hold | ⟨hnew, rfl⟩
+    · have ho := ((rel_concat ha).mp he).resolve_right fun hn =>
+        ne_nextId_of_mem (mem_of_mem_reads hold) hn.2
+      exact Or.inl ⟨y, t, hw, hold, ho⟩
+    · have hp := ((rel_concat ha).mp he).resolve_left fun hn =>
+        nextId_notMem _ _ (mem_of_rel hn).2
+      obtain ⟨i, hi, _⟩ := hnew.lag hf
+      exact Or.inr ⟨h.mem_reads.mpr ⟨by omega, y, hw, hnew⟩, hp.1⟩
+  · rintro (⟨y, t, hw, hr, he⟩ | ⟨hm, hp⟩)
+    · exact ⟨y, t, (writer_keep ha hu).mpr hw, (wr_concat ha).mpr (Or.inl hr),
+        (rel_concat ha).mpr (Or.inl he)⟩
+    · obtain ⟨_, y, hw, hr⟩ := h.mem_reads.mp hm
+      exact ⟨y, node l a, (writer_keep ha hu).mpr hw, (wr_concat ha).mpr (Or.inr ⟨hr, rfl⟩),
+        (rel_concat ha).mpr (Or.inr ⟨hp, rfl⟩)⟩
+
+theorem reach_readers (hu : ¬ a.txn.Writes u) :
+    Reach (graph (l ++ [a])) w (Group (l ++ [a]) (.readers u)) ↔
+      Reach (graph (l ++ [a])) w (Group l (.readers u)) ∨
+        ((u, 0) ∈ σ.reads d a ∧ Reach (graph l) w (Pred l a)) := by
+  have he : Reach (graph (l ++ [a])) w (Pred l a) ↔ Reach (graph l) w (Pred l a) := by
+    rw [graph_concat ha hl, (new_node l a).reach_pred]
+  rw [← he]
+  simp only [Reach, h.readers_keep ha hf hu, and_or_left, exists_or]
+  exact or_congr_right (by
+    constructor
+    · rintro ⟨x, p, hm, hp⟩
+      exact ⟨hm, x, p, hp⟩
+    · rintro ⟨hm, x, p, hp⟩
+      exact ⟨x, p, hm, hp⟩)
+
+/-- The checker computes the paths to the new groups from each old source. -/
+theorem fromOld (hw : Writer l k i w) (hi : i + 2 ≤ d) (hr : r.valid d = true) :
+    σ.fromOld d a k i r = true ↔ Reach (graph (l ++ [a])) w (Group (l ++ [a]) r) := by
+  cases r with
+  | last s =>
+    rw [Core.fromOld]
+    by_cases hs : s = a.sid
+    · subst s
+      rw [ite_eq_left rfl, last_new ha, h.incoming hf ha hl hw hi]
+    · rw [ite_eq_right hs, last_keep hs, h.inherited hf ha hl hw hi hr]
+  | version u j =>
+    rw [Core.fromOld.eq_def]
+    dsimp only
+    by_cases hu : a.txn.Writes u
+    · rw [ite_eq_left hu]
+      cases j with
+      | zero =>
+        simpa only [Group, Reach, writer_zero ha hu, exists_eq_right]
+          using h.incoming hf ha hl hw hi
+      | succ j =>
+        have hj : (Role.version u j).valid d = true := by
+          simp only [Role.valid, decide_eq_true_eq] at hr ⊢
+          omega
+        simpa only [Group, Reach, writer_succ ha hu] using h.inherited hf ha hl hw hi hj
+    · rw [ite_eq_right hu]
+      simpa only [Group, Reach, writer_keep ha hu] using h.inherited hf ha hl hw hi hr
+  | readers u =>
+    rw [Core.fromOld]
+    by_cases hu : a.txn.Writes u
+    · simp [hu, Reach, no_readers ha hu]
+    · rw [ite_eq_right hu, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+        h.inherited hf ha hl hw hi hr, h.direct hf hw hi, h.reach_readers ha hl hf hu]
+
+/-- The path query uses the new lag of the writer. -/
+theorem path (hw : Writer (l ++ [a]) k i w) (hi : i + 2 ≤ d) (hr : r.valid d = true) :
+    σ.path d a r k i = true ↔ Reach (graph (l ++ [a])) w (Group (l ++ [a]) r) := by
+  rw [Core.path.eq_def]
+  by_cases hk : a.txn.Writes k
+  · rw [ite_eq_left hk]
+    cases i with
+    | zero =>
+      obtain rfl := (writer_zero ha hk).mp hw
+      exact isNew ha hl
+    | succ j => exact h.fromOld ha hl hf ((writer_succ ha hk).mp hw) (by omega) hr
+  · rw [ite_eq_right hk]
+    exact h.fromOld ha hl hf ((writer_keep ha hk).mp hw) hi hr
+
+end Inv
+
+end IsolationMonitoring.SI.Front

@@ -22,8 +22,7 @@ The other direction uses the chain of the writers of each key
 * `AbsHistory.Sat.noFork_of_si`, `AbsHistory.Sat.acyclic_siGraph`: the two conditions are
   necessary for each abstract history.
 * `Admissible.resolvedUpdate.sat_si_of_acyclic`: the two conditions are sufficient for an input
-  of the set `resolvedUpdate`. Each strict total order that contains the graph is a commit
-  order.
+  of the set `resolvedUpdate`. The proof takes a strict total extension of the graph.
 * `Admissible.resolvedUpdate.sat_si_iff`, `Admissible.noBlindOverwrite.sat_si_iff`: the
   equivalence.
 -/
@@ -36,8 +35,8 @@ open Relation
 
 variable {τ κ' : Type*} {H : AbsHistory τ κ'} {co : τ → τ → Prop}
 
-/-- A history with a commit order for Snapshot Isolation has no fork. The later child of two
-children satisfies the premise of the axiom Conflict for the earlier child. -/
+/-- A history with a commit order for Snapshot Isolation has no fork. The earlier child meets
+the Conflict premise for the read of the later child. -/
 theorem IsCommitOrder.noFork_of_si (hco : IsCommitOrder .si H co) : H.NoFork := by
   have := hco.strictTotal
   have key : ∀ k t₁ t₂ t₂', H.Child k t₁ t₂ → H.Child k t₁ t₂' → ¬ co t₂ t₂' := by
@@ -92,11 +91,12 @@ variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {l : List (Arrival κ 
 /--
 **The two conditions are sufficient.** Let the input be in the set `resolvedUpdate`. Let the
 history have no fork, and let its graph be acyclic. Then the history satisfies Snapshot
-Isolation: each strict total order that contains the graph is a commit order.
+Isolation.
 
 Let `t₃` read key `k` from `t₁`, and let `t₂ ≠ t₁` write `k`. The writers of `k` are one chain.
-If `t₂` is before `t₁` in the chain, then `t₂` commits before `t₁`. If `t₂` is after `t₁`, then
-each of the two premises gives a path of the graph from the child of `t₁` back to this child.
+If `t₂` is before `t₁` in the chain, then `t₂` commits before `t₁`. If `t₂` is after `t₁`,
+either premise gives a transaction `x` with a graph path through the child of `t₁` to `t₂`.
+The premise also puts `t₂` at or before `x` in the selected order. This contradicts strictness.
 -/
 theorem resolvedUpdate.sat_si_of_acyclic (h : resolvedUpdate l)
     (hf : (ofTrace l).toAbs.NoFork) (hac : Acyclic (ofTrace l).toAbs.siGraph) :

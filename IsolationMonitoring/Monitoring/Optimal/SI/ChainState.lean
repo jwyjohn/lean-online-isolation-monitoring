@@ -13,9 +13,9 @@ This file gives the properties of a state of the chain checker that do not depen
   indices of each chain are the numbers below its length, and the first version of a chain is
   its name. The relation `before` is a strict partial order on the first versions. The entry of
   each session is the entry of a version.
-* `Chain.LabLe b x y`: the label `x` is not after the label `y`. A label is a chain and a
-  position. The relation `b` gives the order of the chains. No label is the least label.
-* `Chain.Core.bound σ s`: the largest label of a transaction of session `s`.
+* `Chain.LabLe b x y`: the label `x` precedes or equals `y`. A label is a chain and a
+  position. The relation `b` gives the order of the chains. `none` is the least element.
+* `Chain.Core.bound σ s`: the reader position for the current version of session `s`, or `none`.
 
 ## Main statements
 
@@ -24,8 +24,9 @@ This file gives the properties of a state of the chain checker that do not depen
 * `Chain.Core.WF.join_irrefl`, `Chain.Core.WF.join_trans`: the order `join` is a strict partial
   order if the chain of `r` is not before the chain of the session.
 * `Chain.Core.wf_empty`, `Chain.Core.WF.move`, `Chain.Core.WF.newRoot`,
-  `Chain.Core.WF.newChild`: the first state is well-formed, and the three operations keep a
-  well-formed state.
+  `Chain.Core.WF.newChild`: the first state is well-formed. A successful move to an existing
+  entry preserves this property. New versions must be fresh. A child must extend the last
+  version of its chain.
 * `Chain.Core.step_nil_none`, `Chain.Core.step_nil_some`, `Chain.Core.step_cons`: the step for
   the cases of the resolved reads and the write.
 -/
@@ -36,9 +37,8 @@ namespace IsolationMonitoring.Chain
 
 variable {ν : Type}
 
-/-- The label `x` is not after the label `y`. The two labels are in one chain and the position
-of `x` is not larger, or the chain of `x` is before the chain of `y` in the relation `b`. No
-label is the least label. -/
+/-- The label `x` precedes or equals `y`. In one chain the positions can be equal or increase.
+The relation `b` gives the chain order. The least element is `none`. -/
 def LabLe (b : ν → ν → Bool) (x y : Option (ν × ℕ)) : Prop :=
   match x with
   | none => True
@@ -115,7 +115,8 @@ theorem join_iff : σ.join s r p q = true ↔ σ.before p q = true ∨
 theorem before_le_join (h : σ.before p q = true) : σ.join s r p q = true :=
   join_iff.mpr (Or.inl h)
 
-/-- After the operation `join`, the chain of the session is before the chain of `r`. -/
+/-- If the session has a current entry with a root other than `r`, `join` puts this
+root before `r`. -/
 theorem join_cur (hx : σ.cur s = some x) (hne : x.1 ≠ r) : σ.join s r x.1 r = true :=
   join_iff.mpr (Or.inr ⟨x, hx, hne, Or.inl rfl, Or.inl rfl⟩)
 
@@ -150,14 +151,14 @@ theorem move_eq_none_iff : σ.move s y = none ↔ σ.blocked s y = true := by
   unfold move
   cases hb : σ.blocked s y <;> simp
 
-/-! ### The largest label of a session -/
+/-! ### An upper bound for a session -/
 
-/-- The largest label of a transaction of session `s`: the chain of the version of the session,
-and the position of a reader of this version. -/
+/-- For a current entry `(r, d)`, the bound is `some (r, 2 * d + 1)`.
+Without a current entry it is `none`. -/
 def bound (σ : Core ν) (s : ℕ) : Option (ν × ℕ) := (σ.cur s).map fun x => (x.1, 2 * x.2 + 1)
 
-/-- After the operation `join`, the largest label of the session is not after a label of the
-chain of `r`, if the position is large enough. -/
+/-- After `join`, the session bound precedes or equals `some (r, d)` if `d` covers the
+current reader position when the roots agree. -/
 theorem labLe_bound_join {d : ℕ} (hx : ∀ x, σ.cur s = some x → x.1 = r → 2 * x.2 + 1 ≤ d) :
     LabLe (σ.join s r) (σ.bound s) (some (r, d)) := by
   cases hc : σ.cur s with
@@ -259,8 +260,8 @@ theorem WF.join_irrefl (h : σ.WF)
       · exact hf (e' ▸ hp)
       · exact hf (h.before_trans hq hp)
 
-/-- The order `join` relates first versions only, if `r` is a first version after the
-operation. -/
+/-- In a well-formed state, let the new lookup preserve all old roots and give `r` the entry
+`(r, 0)`. Then `join` relates only first versions in the new lookup. -/
 theorem WF.join_root (h : σ.WF) {f : ν → Option (ν × ℕ)}
     (hold : ∀ {w : ν}, σ.ver w = some (w, 0) → f w = some (w, 0)) (hr : f r = some (r, 0))
     (hpq : σ.join s r p q = true) : f p = some (p, 0) ∧ f q = some (q, 0) := by

@@ -5,15 +5,15 @@ public import IsolationMonitoring.Checker.Online
 /-!
 # The chain checker for one key
 
-This file defines an online checker for Snapshot Isolation and Serializability with one key. With
-one key, the two levels give the same verdict, and the update anomaly "lost update" separates
-them from Causal Consistency and Prefix Consistency.
+This file defines an online checker for Snapshot Isolation and Serializability with one key.
+`ChainLevel` proves that the two levels give the same verdict. `ChainCorrect` proves correctness
+on `Admissible.noLateWriter`. `ChainExact` proves that lost update separates both levels from
+Causal Consistency.
 
-A transaction that reads a version and writes the key gives the next version of a chain. A
-transaction that writes the key and reads no version starts a new chain. In each commit order,
-the writers of one chain are one block: no writer of a different chain is between them. The
-checker keeps the chains, a strict partial order on the chains, and one version for each
-session.
+In a successful step, a transaction that reads a version and writes the key gives the next
+version of a chain. A transaction that writes the key and reads no version starts a new chain.
+The checker keeps the chains, a strict partial order on them and a current entry for each
+session that read or wrote a version.
 
 ## Main definitions
 
@@ -21,16 +21,16 @@ session.
   * `ver v`: the entry of the version `v`. The entry `(r, d)` means that `v` is the version with
     index `d` of the chain whose first version is `r`.
   * `len r`: the number of versions of the chain with the first version `r`.
-  * `before r r'`: the chain of `r` is before the chain of `r'` in each commit order.
+  * `before r r'`: the chain of `r` precedes the chain of `r'` in the stored order.
   * `cur s`: the entry of the last version that a transaction of session `s` read or wrote.
-* `Chain.Core.lt σ x y`: the version with entry `x` is before the version with entry `y` in each
-  commit order.
+* `Chain.Core.lt σ x y`: the version with entry `x` precedes the version with entry `y`
+  by chain index or the stored order.
 * `Chain.Core.link σ m t`: the order `before` with the new pair `(m, t)` and the pairs that
   follow from it.
 * `Chain.Core.blocked σ s y`: the version with entry `y` is before the version of the session
   `s`.
-* `Chain.Core.join σ s r`: the order `before` after the chain of the session `s` becomes a chain
-  before the chain of `r`.
+* `Chain.Core.join σ s r`: if session `s` has a different root, put that root before `r`.
+  Otherwise keep `before`.
 * `Chain.Core.move σ s y`: the session `s` moves to the entry `y`. The result is `none` if the
   version of `y` is before the version of the session.
 * `Chain.Core.newRoot`, `Chain.Core.newChild`: the state with a new first version of a chain,
@@ -38,8 +38,8 @@ session.
 * `Chain.Core.step σ a`: the state after the arrival `a`. The result is `none` for a violation.
 * `Chain.chainChecker ν`: the online checker. Its state is `Option (Chain.Core ν)`.
 
-The step ignores an external read of a value that is not a version. Thus the checker accepts
-the inputs without a late writer, where such a read has no writer in the input.
+The step ignores an external read of a value that is not a version. On inputs without a late
+writer, such a read has no writer in the input.
 -/
 
 @[expose] public section
@@ -66,8 +66,8 @@ def empty : Core ν := ⟨fun _ => none, fun _ => 0, fun _ _ => false, fun _ => 
 
 variable [DecidableEq ν]
 
-/-- The version with entry `x` is before the version with entry `y` in each commit order: it has
-a smaller index in the same chain, or its chain is before the chain of `y`. -/
+/-- The version with entry `x` has a smaller index in the same chain as `y`, or its chain
+precedes the chain of `y` in the stored order. -/
 def lt (σ : Core ν) (x y : ν × ℕ) : Bool :=
   if x.1 = y.1 then decide (x.2 < y.2) else σ.before x.1 y.1
 
@@ -82,9 +82,8 @@ def blocked (σ : Core ν) (s : ℕ) (y : ν × ℕ) : Bool :=
   | none => false
   | some x => σ.lt y x
 
-/-- The order `before` after the chain of the session `s` becomes a chain before the chain of
-`r`. The order does not change if the session has no version or if its version is in the chain
-of `r`. -/
+/-- If session `s` has a current entry with a root other than `r`, put that root before `r`.
+Otherwise keep the order `before`. -/
 def join (σ : Core ν) (s : ℕ) (r : ν) : ν → ν → Bool :=
   match σ.cur s with
   | none => σ.before
@@ -101,8 +100,8 @@ def move (σ : Core ν) (s : ℕ) (y : ν × ℕ) : Option (Core ν) :=
     before := σ.join s y.1
     cur := Function.update σ.cur s (some y) }
 
-/-- The state with the new chain of the version `c`, written in session `s`. The chain of the
-session becomes a chain before the new chain. -/
+/-- Start a chain for the new version `c` in session `s`. If the session has a current
+version, put its chain before the new one. -/
 def newRoot (σ : Core ν) (s : ℕ) (c : ν) : Core ν where
   ver := Function.update σ.ver c (some (c, 0))
   len := Function.update σ.len c 1

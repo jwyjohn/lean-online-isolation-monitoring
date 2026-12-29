@@ -1,0 +1,173 @@
+module
+
+public import IsolationMonitoring.Monitoring.Optimal.SI.FrontChecker
+
+/-!
+# The tests of the front checker for Snapshot Isolation
+
+`Inv` relates the windows and the minimum lags to the SI graph. With no blind overwrite
+and arrival staleness at most `d`, each target is a child in the window. The test for a fork
+uses the written keys. The test for a cycle uses paths from these children.
+
+* `Inv.accept` proves the two tests.
+* `Inv.incoming` and `Inv.inherited` give the paths to the new node and to old groups.
+-/
+
+@[expose] public section
+
+namespace IsolationMonitoring.SI.Front
+
+open History Staleness Relation
+
+variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν]
+  {l : List (Arrival κ ν)} {a : Arrival κ ν} {σ : Core κ ν}
+  {k : κ} {d i : ℕ} {w : TxnId} {r : Role κ}
+
+/-- The writers form chains. The graph is acyclic. Each window contains the last `d` versions.
+The minimum lag answers each path query from a possible child to a valid role. -/
+structure Inv (d : ℕ) (l : List (Arrival κ ν)) (σ : Core κ ν) : Prop where
+  /-- Each child is the next writer. -/
+  chains : Chains l
+  /-- The SI graph has no cycle. -/
+  acyclic : Acyclic (graph l)
+  /-- The window contains the newest versions in order. -/
+  window : ∀ k, σ.window k = (versions l k).take d
+  /-- A lag at or above the minimum gives a path to the role. -/
+  covers : ∀ {k i w r}, Writer l k i w → i + 2 ≤ d → r.valid d = true →
+    (σ.covers r k i = true ↔ Reach (graph l) w (Group l r))
+
+theorem Reads.lag (h : Reads l a k w) (hf : Fresh d (l ++ [a])) :
+    ∃ i, i < d ∧ Writer l k i w := by
+  obtain ⟨v, he, hw⟩ := h
+  have hm : v ∈ (versions l k).take d := (fresh_concat.mp hf).2 (k, v) he
+  obtain ⟨i, hi⟩ := List.getElem?_of_mem hm
+  have hd := Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp hi).1 (List.length_take_le _ _)
+  rw [List.getElem?_take_of_lt hd] at hi
+  exact ⟨i, hd, v, hi, hw⟩
+
+theorem mem_children : (k, i) ∈ σ.children d a ↔ (k, i + 1) ∈ σ.reads d a := by
+  rw [Core.children, List.mem_filterMap]
+  constructor
+  · rintro ⟨⟨u, _ | j⟩, he, hg⟩
+    · contradiction
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hg)
+      exact he
+  · exact fun he => ⟨(k, i + 1), he, rfl⟩
+
+namespace Inv
+
+variable (h : Inv d l σ)
+include h
+
+theorem mem_reads : (k, i) ∈ σ.reads d a ↔ i < d ∧ ∃ w, Writer l k i w ∧ Reads l a k w := by
+  simp only [Core.reads, List.mem_map, List.mem_filter, decide_eq_true_eq, Prod.mk.injEq]
+  constructor
+  · rintro ⟨⟨⟨u, v⟩, j⟩, ⟨hp, hv⟩, rfl, rfl⟩
+    rw [List.mem_product, List.mem_range] at hp
+    obtain ⟨he, hj⟩ := hp
+    change (σ.window u)[j]? = some v at hv
+    rw [h.window, List.getElem?_take_of_lt hj] at hv
+    have hm := mem_versions.mp (List.mem_of_getElem? hv)
+    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (writer?_ofTrace_isSome_iff.mpr hm)
+    exact ⟨hj, w, ⟨v, hv, hw⟩, v, he, hw⟩
+  · rintro ⟨hi, w, ⟨v, hv, hw⟩, b, hb, ht⟩
+    obtain rfl := Option.some.inj ((lastWrite_of_writer? hw).symm.trans (lastWrite_of_writer? ht))
+    refine ⟨((k, v), i), ⟨List.mem_product.mpr ⟨hb, List.mem_range.mpr hi⟩, ?_⟩, rfl, rfl⟩
+    change (σ.window k)[i]? = some v
+    rwa [h.window, List.getElem?_take_of_lt hi]
+
+theorem child (hc : (k, i) ∈ σ.children d a) :
+    i + 2 ≤ d ∧ ∃ t, Writer l k i t ∧ Target l a t := by
+  obtain ⟨hi, w, hw, hr⟩ := h.mem_reads.mp (mem_children.mp hc)
+  obtain ⟨t, ht⟩ := hw.newer (Nat.le_succ i)
+  exact ⟨hi, t, ht, k, w, hr, (h.chains hw).mpr ⟨i, rfl, ht⟩⟩
+
+variable (hf : Fresh d (l ++ [a]))
+include hf
+
+theorem child_any {f : κ → ℕ → Bool} {Q : TxnId → Prop}
+    (he : ∀ {u j t}, Writer l u j t → j + 2 ≤ d → (f u j = true ↔ Q t)) :
+    (σ.children d a).any (fun p => f p.1 p.2) = true ↔ ∃ t, Target l a t ∧ Q t := by
+  rw [List.any_eq_true]
+  constructor
+  · rintro ⟨⟨u, j⟩, hc, hj⟩
+    obtain ⟨hd, t, ht, hq⟩ := h.child hc
+    exact ⟨t, hq, (he ht hd).mp hj⟩
+  · rintro ⟨t, ⟨u, w, hr, hc⟩, hq⟩
+    obtain ⟨i, hi, hw⟩ := hr.lag hf
+    obtain ⟨j, rfl, ht⟩ := (h.chains hw).mp hc
+    exact ⟨(u, j), mem_children.mpr (h.mem_reads.mpr ⟨hi, w, hw, hr⟩), (he ht hi).mpr hq⟩
+
+theorem fork (ha : Admissible.noBlindOverwrite (l ++ [a])) :
+    ¬ σ.fork d a = true ↔ Latest l a := by
+  rw [Core.fork, List.any_eq_true]
+  constructor
+  · intro hn
+    apply latest_of_reads ha
+    intro u t hu hr
+    obtain ⟨i, hi, hw⟩ := hr.lag hf
+    cases i with
+    | zero => exact hw
+    | succ j =>
+      exact False.elim (hn ⟨(u, j), mem_children.mpr (h.mem_reads.mpr ⟨hi, t, hw, hr⟩),
+        decide_eq_true hu⟩)
+  · rintro hl ⟨⟨u, j⟩, hc, hu⟩
+    obtain ⟨_, t, ht, hr⟩ := h.mem_reads.mp (mem_children.mp hc)
+    obtain ⟨x, hx⟩ := ht.newer (Nat.le_succ j)
+    have hc' := (h.chains (t := x) ht).mpr ⟨j, rfl, hx⟩
+    obtain ⟨i, he, _⟩ := (h.chains ((hl (of_decide_eq_true hu)).mp hr)).mp hc'
+    omega
+
+theorem direct (hw : Writer l k i w) (hi : i + 2 ≤ d) :
+    σ.direct d a k i = true ↔ Reach (graph l) w (Pred l a) := by
+  unfold Pred
+  rw [Core.direct, Bool.or_eq_true, h.covers hw hi (r := .last _) rfl, List.any_eq_true, reach_or]
+  apply or_congr_right
+  constructor
+  · rintro ⟨⟨u, j⟩, hj, he⟩
+    obtain ⟨hd, t, ht, hr⟩ := h.mem_reads.mp hj
+    obtain ⟨x, p, hx⟩ := (h.covers hw hi (r := .version u j) (decide_eq_true hd)).mp he
+    obtain rfl := ht.unique hx
+    exact ⟨t, p, u, hr⟩
+  · rintro ⟨t, p, u, hr⟩
+    obtain ⟨j, hd, ht⟩ := hr.lag hf
+    exact ⟨(u, j), h.mem_reads.mpr ⟨hd, t, ht, hr⟩,
+      (h.covers hw hi (r := .version u j) (decide_eq_true hd)).mpr ⟨t, p, ht⟩⟩
+
+/-- The checker accepts exactly when the new history satisfies SI. -/
+theorem accept (ha : Admissible.noBlindOverwrite (l ++ [a])) :
+    ¬ (σ.fork d a || σ.cycle d a) = true ↔ ofTrace (l ++ [a]) ⊨ .si := by
+  have hc : σ.cycle d a = true ↔ ∃ t, Target l a t ∧ Reach (graph l) t (Pred l a) :=
+    h.child_any hf (f := σ.direct d a) (fun hw hi => h.direct hf hw hi)
+  rw [sat_concat ha h.chains h.acyclic, Bool.or_eq_true, not_or, h.fork hf ha, hc]
+
+variable (ha : Admissible.noBlindOverwrite (l ++ [a])) (hl : Latest l a)
+include ha hl
+
+/-- A path from an old writer to the arrival reaches a predecessor or the source of
+an edge to a reader of a version that the arrival updates. -/
+theorem incoming (hw : Writer l k i w) (hi : i + 2 ≤ d) :
+    σ.incoming d a k i = true ↔ ReflTransGen (graph (l ++ [a])) w (node l a) := by
+  have hn : w ≠ node l a := ne_nextId_of_mem hw.mem
+  rw [Core.incoming, Bool.or_eq_true, List.any_eq_true, h.direct hf hw hi,
+    graph_concat ha hl, (new_node l a).reach_new, or_iff_right hn]
+  apply or_congr_right
+  constructor
+  · rintro ⟨u, hu, he⟩
+    obtain ⟨x, p, hx⟩ := (h.covers hw hi (r := .readers u) rfl).mp he
+    exact ⟨x, p, u, hu, hx⟩
+  · rintro ⟨x, p, u, hu, hx⟩
+    exact ⟨u, hu, (h.covers hw hi (r := .readers u) rfl).mpr ⟨x, p, hx⟩⟩
+
+/-- The updated graph can give paths to old groups through new edges to children. -/
+theorem inherited (hw : Writer l k i w) (hi : i + 2 ≤ d) (hr : r.valid d = true) :
+    σ.inherited d a k i r = true ↔ Reach (graph (l ++ [a])) w (Group l r) := by
+  rw [Core.inherited, Bool.or_eq_true, Bool.and_eq_true, h.covers hw hi hr, h.direct hf hw hi,
+    graph_concat ha hl, (new_node l a).reach_old (Q := Group l r)
+      (fun hg => nextId_notMem _ _ hg.mem)]
+  exact or_congr Iff.rfl (and_congr Iff.rfl (h.child_any hf (f := σ.covers r)
+    (fun ht hj => h.covers ht hj hr)))
+
+end Inv
+
+end IsolationMonitoring.SI.Front

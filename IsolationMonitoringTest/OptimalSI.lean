@@ -1,13 +1,15 @@
 module
 
 public import IsolationMonitoring
+public import IsolationMonitoringTest.Staleness
 meta import IsolationMonitoring
+meta import IsolationMonitoringTest.Staleness
 
 /-!
-# Executable checks for Snapshot Isolation with a promise on the input
+# Executable checks for Snapshot Isolation and Serializability
 
-The checks run the chain checker for one key, the search checker, and the decision procedures of
-the input conditions. A wrong result makes `lake test` fail.
+The checks run the chain checker for one key, the front checker, the search checker, and the
+decision procedures of the input conditions. A wrong result makes `lake test` fail.
 
 ## Main definitions
 
@@ -19,13 +21,17 @@ the input conditions. A wrong result makes `lake test` fail.
   arrivals `al`.
 * `OptimalSI.agrees ls`: on each input of `ls`, the chain checker gives the verdict of the search
   checker for Snapshot Isolation and for Serializability.
+* `OptimalSI.frontAgrees d l` checks the promise and the front checker at each prefix.
 
 ## Kinds of checks
 
 * The chain checker and the search checker agree on each input of a small family.
+* Probes test for a version and for membership of two versions in one chain.
 * Lost update with one key: Causal Consistency and Prefix Consistency hold. Snapshot Isolation
   and Serializability do not hold, and the chain checker reports a violation.
 * Write skew with two keys: Snapshot Isolation holds, and Serializability does not hold.
+* The front checker detects lost update, a long fork and a read of an older version in a session.
+* Two reads in one transaction distinguish two write orders at Read Committed.
 * The decision procedures of the input conditions.
 -/
 
@@ -81,8 +87,7 @@ def agrees (ls : List (List (Arrival Unit ℕ))) : Bool :=
 #guard (inputs (alphabet 2 2) 3).length = 1825
 #guard agrees (inputs (alphabet 2 2) 3)
 
-/-- Three sessions and three versions: the second and the third session see the two chains in
-different orders. -/
+/-- Sessions 2 and 3 see two chains in different orders. -/
 def crossedChains : List (Arrival Unit ℕ) :=
   [wr1 0 1, wr1 1 2, rd1 2 1, rd1 2 2, rd1 3 2, rd1 3 1]
 
@@ -99,12 +104,26 @@ def crossedChains : List (Arrival Unit ℕ) :=
 #guard chain [wr1 0 1, rd1 1 7, rd2 1 7 1]
 #guard verdicts [wr1 0 1, rd1 1 7, rd2 1 7 1] = [true, true, true, true, true, true]
 
+/-! ### Probes of the chain checker -/
+
+#guard chain [wr1 0 2, rd2 0 2 1]
+#guard !chain [wr1 0 1, wr1 0 2, rd2 0 2 1]
+
+/-- Session 1 reads version 1 and starts a chain. Session 2 reads this chain and version 2. -/
+def chainProbe : List (Arrival Unit ℕ) := [rd1 1 1, wr1 1 3, rd1 2 3, rd1 2 2]
+
+#guard !chain ([wr1 0 1, upd 0 1 2] ++ chainProbe)
+#guard chain ([wr1 0 1, wr1 0 2] ++ chainProbe)
+#guard agrees [[wr1 0 2, rd2 0 2 1], [wr1 0 1, wr1 0 2, rd2 0 2 1],
+  [wr1 0 1, upd 0 1 2] ++ chainProbe, [wr1 0 1, wr1 0 2] ++ chainProbe]
+
 /-! ### Lost update with one key separates SI and SER from CC and PC -/
 
 /-- Two sessions read the first version and write a new version. -/
-def lostUpdate1 : List (Arrival Unit ℕ) := [wr1 0 1, upd 1 1 2, upd 2 1 3]
+def lostUpdate1 : List (Arrival Unit ℕ) := Optimal.CC.OneKey.lostUpdate
 
 #guard decide (Admissible.noLateWriter lostUpdate1)
+#guard decide (Admissible.writerFirst lostUpdate1)
 #guard verdicts lostUpdate1 = [true, true, true, true, false, false]
 #guard !chain lostUpdate1
 #guard chain lostUpdate1.dropLast
@@ -113,6 +132,57 @@ def lostUpdate1 : List (Arrival Unit ℕ) := [wr1 0 1, upd 1 1 2, upd 2 1 3]
 
 #guard verdicts writeSkew.arrivals = [true, true, true, true, true, false]
 #guard verdicts lostUpdate.arrivals = [true, true, true, true, false, false]
+
+/-! ### Snapshot Isolation with no blind overwrite and bounded arrival staleness -/
+
+/-- Test the promise and the verdict of the front checker at each prefix. -/
+def frontAgrees (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
+  l.inits.all fun p => decide (Admissible.noBlindOverwrite p) && Staleness.isStale d p &&
+    (SI.Front.checker ℕ ℕ d).verdictAfter p == Reference.search .si (ofTrace p)
+
+/-- The two writers read the values that they replace. Each reader sees only one update. -/
+def longForkUpdates : List (Arrival ℕ ℕ) :=
+  [⟨0, ⟨[.write 0 0, .write 1 0]⟩⟩, ⟨1, ⟨[.read 0 0, .write 0 1]⟩⟩,
+    ⟨2, ⟨[.read 1 0, .write 1 1]⟩⟩, ⟨3, ⟨[.read 0 1, .read 1 0]⟩⟩,
+    ⟨4, ⟨[.read 1 1, .read 0 0]⟩⟩]
+
+/-- The first reader sees the old value of key 1 before its update arrives. -/
+def earlyReader : List (Arrival ℕ ℕ) :=
+  [⟨0, ⟨[.write 0 0, .write 1 0]⟩⟩, ⟨1, ⟨[.read 0 0, .write 0 1]⟩⟩,
+    ⟨3, ⟨[.read 0 1, .read 1 0]⟩⟩, ⟨2, ⟨[.read 1 0, .write 1 1]⟩⟩,
+    ⟨4, ⟨[.read 1 1, .read 0 0]⟩⟩]
+
+/-- Session 1 reads version 1. After a write, the lag of version 1 increases to 1.
+The last read in session 1 uses the older version 0. -/
+def shifted : List (Arrival ℕ ℕ) :=
+  [⟨0, ⟨[.write 0 0]⟩⟩, ⟨0, ⟨[.read 0 0, .write 0 1]⟩⟩, ⟨1, ⟨[.read 0 1]⟩⟩,
+    ⟨0, ⟨[.read 0 1, .write 0 2]⟩⟩, ⟨1, ⟨[.read 0 0]⟩⟩]
+
+#guard frontAgrees 0 [⟨0, ⟨[.write 0 1]⟩⟩, ⟨1, ⟨[]⟩⟩]
+#guard frontAgrees 1 shifted.dropLast
+#guard frontAgrees 2 lostUpdate.arrivals
+#guard frontAgrees 2 writeSkew.arrivals
+#guard frontAgrees 2 longForkUpdates
+#guard frontAgrees 2 earlyReader
+#guard frontAgrees 3 shifted
+#guard !(SI.Front.checker ℕ ℕ 2).verdictAfter longForkUpdates
+#guard !(SI.Front.checker ℕ ℕ 2).verdictAfter earlyReader
+#guard !(SI.Front.checker ℕ ℕ 3).verdictAfter shifted
+
+#guard match SI.Front.encode 3 1 3 2 ((SI.Front.checker ℕ ℕ 3).run shifted.dropLast) with
+  | none => false
+  | some (window, front) => window (0, 1) == some 1 && front (.inl 1, 0) == some 1
+
+/-! ### The order of two reads at Read Committed -/
+
+/-- Session 0 reads values 0 and 1 after two writes. -/
+def twoReadsAfter (x y : ℕ) : List (Arrival ℕ ℕ) :=
+  Forget.twoWrites x y ++ [⟨0, ⟨[.read 0 0, .read 0 1]⟩⟩]
+
+#guard Staleness.isStale 2 (twoReadsAfter 0 1)
+#guard Staleness.isStale 2 (twoReadsAfter 1 0)
+#guard Reference.search .rc (ofTrace (twoReadsAfter 0 1))
+#guard !Reference.search .rc (ofTrace (twoReadsAfter 1 0))
 
 /-! ### The decision procedures of the input conditions -/
 

@@ -8,11 +8,11 @@ public import IsolationMonitoring.Monitoring.Staleness.Basic
 /-!
 # The empty input and exact checkers on writer-first inputs
 
-Let each admissible input be writer-first. Then a continuation of the empty input reads no value
-of a different input `l`. Thus the continuation has the same verdict after the empty input and
-after `l`, if the history of `l` satisfies the level. The empty input is not distinguishable from
-`l`. An exact checker is thus in its initial state after each input of its class that satisfies
-the level. A correct checker cannot do this if two such inputs are distinguishable.
+Let all admissible inputs be writer-first. Let `w` and `l ++ w` be admissible.
+Each external read in `w` has a writer in `w`. If the history of `l` satisfies the level,
+both extensions give the same verdict. On a class that contains `[]`, exactness then gives
+the initial state for each input in the class that satisfies the level. If two such inputs
+are distinguishable, no correct checker is exact on this class.
 
 ## Main definitions
 
@@ -32,16 +32,17 @@ the level. A correct checker cannot do this if two such inputs are distinguishab
   the level.
 * `OnlineChecker.not_distinguishable_nil`: let each admissible input be writer-first. Then the
   empty input is not distinguishable from an input whose history satisfies the level.
-* `OnlineChecker.Exact.run_eq_nil`: an exact checker on a class with the empty input is in its
-  initial state after each input of the class whose history satisfies the level.
-* `OnlineChecker.not_exact_of_distinguishable`: let the class contain the empty input and two
-  distinguishable inputs whose histories satisfy the level. Then no correct checker is exact on
-  the class.
+* `OnlineChecker.Exact.run_eq_nil`: assume all admissible inputs are writer-first. An exact
+  checker on a class with the empty input is in its initial state after each input of the
+  class whose history satisfies the level.
+* `OnlineChecker.not_exact_of_distinguishable`: assume all admissible inputs are writer-first.
+  Let the class contain the empty input and two distinguishable inputs whose histories satisfy
+  the level. Then no correct checker is exact on the class.
 * `OnlineChecker.not_exact_writerFirst`: an instance with three inputs for the writer-first
   inputs and each level.
-* `OnlineChecker.not_exact_stale`: no correct checker is exact on a class with three inputs of two
-  writes, for the inputs with arrival staleness `2 ≤ d` and each level from Read Atomic to
-  Serializability.
+* `OnlineChecker.not_exact_stale`: for each level and `2 ≤ d`, no checker correct on
+  `Admissible.stale d` is exact on a class that contains `twoWrites 0 1`, `twoWrites 2 3`
+  and `twoWrites 1 0`.
 -/
 
 @[expose] public section
@@ -518,8 +519,8 @@ variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {C : OnlineChecker κ 
 /--
 **The empty input is not distinguishable from an input that satisfies the level.** Let each
 admissible input be writer-first, and let the history of `l` satisfy the level `I`. Then no
-continuation gives different verdicts after the empty input and after `l`. The reason is that a
-continuation that is admissible after the empty input reads no value of `l`.
+common admissible continuation gives different verdicts after the empty input and after `l`.
+Each external read of such a continuation has its writer in that continuation.
 -/
 theorem not_distinguishable_nil (hA : ∀ l, A l → Admissible.writerFirst l)
     (hl : ofTrace l ⊨ I) : ¬ Distinguishable I A [] l := by
@@ -594,21 +595,35 @@ theorem distinguishable_twoWrites_stale {d : ℕ} (hd : 2 ≤ d) (hI : .ra ≤ I
   · exact (by decide +kernel : ¬ ofTrace (twoWrites 0 1 ++ [⟨0, ⟨[.read 0 0]⟩⟩]) ⊨ .ra)
       ((h.mpr (Sat.mono (Level.le_ser I) (by decide +kernel))).mono hI)
 
+/-- For Read Committed and arrival staleness at least two, two reads in one transaction
+distinguish the two orders of the writes. -/
+theorem distinguishable_twoWrites_stale_rc {d : ℕ} (hd : 2 ≤ d) :
+    Distinguishable .rc (Admissible.stale d) (twoWrites 0 1) (twoWrites 1 0) := by
+  refine ⟨[⟨0, ⟨[.read 0 0, .read 0 1]⟩⟩], Admissible.stale.mono hd ?_,
+    Admissible.stale.mono hd ?_, ?_⟩
+  · exact ⟨by decide +kernel, fresh_concat.mpr ⟨(stale_twoWrites_zero_one 2).2, by decide⟩⟩
+  · exact ⟨by decide +kernel, fresh_concat.mpr ⟨(stale_twoWrites_one_zero 2).2, by decide⟩⟩
+  · decide +kernel
+
 /--
-**No correct checker is exact at arrival staleness `d`** on a class that contains three inputs of
-two writes, for `2 ≤ d` and each level from Read Atomic to Serializability. The first and the
-third input are distinguishable. The second input has different values, and it is not
-distinguishable from the first input or from the third input.
+For each level and `2 ≤ d`, no checker correct on `Admissible.stale d` is exact on a class
+that contains `twoWrites 0 1`, `twoWrites 2 3` and `twoWrites 1 0`. The first and third
+inputs are distinguishable. The second input shares no value with the other two.
+No common admissible continuation distinguishes it from either one.
 -/
-theorem not_exact_stale {d : ℕ} (hd : 2 ≤ d) (hI : .ra ≤ I) {C : OnlineChecker ℕ ℕ}
+theorem not_exact_stale {d : ℕ} (hd : 2 ≤ d) {C : OnlineChecker ℕ ℕ}
     (hC : C.Monitors I (Admissible.stale d)) {P : List (Arrival ℕ ℕ) → Prop}
     (h₁ : P (twoWrites 0 1)) (h₂ : P (twoWrites 2 3)) (h₃ : P (twoWrites 1 0)) :
     ¬ C.Exact I (Admissible.stale d) P := by
   have hclean : ∀ l : List (Arrival ℕ ℕ), Admissible.stale d l → Targets.Clean l :=
     fun l h => h.1.clean
-  refine not_exact_of_not_trans hC h₁ h₂ h₃ ?_ ?_ (distinguishable_twoWrites_stale hd hI)
+  refine not_exact_of_not_trans hC h₁ h₂ h₃ ?_ ?_ ?_
   · exact fun h => not_distinguishable_twoWrites I (by omega) (h.mono hclean)
   · exact fun h => not_distinguishable_twoWrites I (by omega) (h.mono hclean)
+  · by_cases hI : I = .rc
+    · subst I
+      exact distinguishable_twoWrites_stale_rc hd
+    · exact distinguishable_twoWrites_stale hd (Level.ra_le_of_ne_rc hI)
 
 end OnlineChecker
 

@@ -6,10 +6,10 @@ public import IsolationMonitoring.Monitoring.Optimal.NoLateWriter
 # Inputs without a blind overwrite
 
 This file defines an assumption about the input of an online checker for Snapshot Isolation and
-Serializability with more than one key. A transaction that writes a key reads the key before,
-except if it is the first writer of the key. With blind overwrites, the check of these two levels
-needs a search for a commit order. Without them, the versions of a key are one chain, and each
-level is a condition on a graph.
+Serializability with more than one key. A transaction that writes a key reads the key first,
+unless it is the first writer of the key. In the absence of a blind overwrite and a fork,
+the writers of each key form a chain. This file defines graphs for SI and SER.
+`SI/GraphForm.lean` proves the SI criterion.
 
 ## Main definitions
 
@@ -39,8 +39,8 @@ level is a condition on a graph.
   input of one of the two sets is in the same set.
 * `Admissible.noBlindOverwrite_concat_iff`, `Admissible.resolvedUpdate_concat_iff`: the
   conditions for one more arrival.
-* `Admissible.resolvedUpdate.exists_root`: for each key, one transaction reaches each writer of
-  the key through children.
+* `Admissible.resolvedUpdate.exists_root`: for each key, some identifier reaches all its
+  writers in zero or more child steps.
 * `Admissible.resolvedUpdate.chain`, `Admissible.noBlindOverwrite.chain`: without a fork, the
   writers of a key are one chain of children.
 
@@ -103,7 +103,7 @@ theorem Child.wr (h : H.Child k t₁ t₂) : H.wr t₁ t₂ := h.1.wr
 /-- A child of a transaction is a successor of the transaction in `so ∪ wr`. -/
 theorem Child.rel (h : H.Child k t₁ t₂) : H.rel t₁ t₂ := Or.inr h.wr
 
-/-- A sub-history has fewer children. -/
+/-- Each child edge of a sub-history is a child edge of the larger history. -/
 theorem Child.mono (h : H₁ ≤ H₂) (hc : H₁.Child k t₁ t₂) : H₂.Child k t₁ t₂ :=
   ⟨(h.2.2 t₂).subset hc.1, hc.2.mono h⟩
 
@@ -296,8 +296,8 @@ instance (l : List (Arrival κ ν)) : Decidable (resolvedUpdate l) :=
 /-! ### The chain of the writers of a key -/
 
 /--
-For each key, one transaction reaches each writer of the key through children. This transaction
-is the first writer of the key, if the key has a writer.
+For each key, some identifier reaches all its writers in zero or more child steps.
+For a used key, the proof takes the first writer. For an unused key, any identifier suffices.
 -/
 theorem resolvedUpdate.exists_root (h : resolvedUpdate l) (k : κ) :
     ∃ r, ∀ t, (ofTrace l).toAbs.Writes t k →
@@ -358,7 +358,7 @@ theorem resolvedUpdate.chain (h : resolvedUpdate l) (hf : (ofTrace l).toAbs.NoFo
   obtain ⟨r, hr⟩ := h.exists_root k
   exact hf.total (hr t₂ h₂) (hr t₂' h₂')
 
-/-- For each key, one transaction reaches each writer of the key through children. -/
+/-- For each key, some identifier reaches all its writers in zero or more child steps. -/
 theorem noBlindOverwrite.exists_root (h : noBlindOverwrite l) (k : κ) :
     ∃ r, ∀ t, (ofTrace l).toAbs.Writes t k →
       ReflTransGen ((ofTrace l).toAbs.Child k) r t :=
