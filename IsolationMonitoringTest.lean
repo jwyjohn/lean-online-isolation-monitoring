@@ -16,6 +16,7 @@ public import IsolationMonitoringTest.StalenessLong.Causal
 public import IsolationMonitoringTest.StalenessLowerBound
 public import IsolationMonitoringTest.OptimalCC
 public import IsolationMonitoringTest.OptimalLowerBound
+public import IsolationMonitoringTest.OptimalSER
 public import IsolationMonitoringTest.OptimalSI
 public import IsolationMonitoringTest.VectorTime
 
