@@ -107,7 +107,7 @@ structure TagLimits where
   hd : 2 ≤ d
   /-- Each group of keys is nonempty. -/
   hk : 3 ≤ K
-  /-- At least half the sessions are readers. -/
+  /-- At least half the session indices are available to readers. -/
   hs : 2 * tagWriters d K ≤ S
 
 /-- For all triples in `TagLimits`, use the value limit `(K / 3) * d`. The window

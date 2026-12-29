@@ -17,6 +17,10 @@ the window can still affect a verdict through its key tag.
 `Tags.records_tags` locates each choice in the window state. `Tags.sat_probe_iff`
 gives the CC verdict after each probe. `needsBits_tags` counts the independent
 choices for each reader, source version and target key.
+
+`prefixFrom` also permits a smaller set of links. The first `c` source numbers
+can send signals. This needs only `c` distinct values on each target and signal key.
+`sat_prefix_iff` tests a link from this set.
 -/
 
 @[expose] public section
@@ -32,18 +36,20 @@ variable {d s u k : ℕ} {l : List (Arrival ℕ ℕ)} {g : Graph} {a x b y z : V
   {P : Finset Version}
 
 /-- A successful run on an input with the given staleness bound. -/
-private structure Good (d : ℕ) (l : List (Arrival ℕ ℕ)) (g : Graph) : Prop where
+structure Good (d : ℕ) (l : List (Arrival ℕ ℕ)) (g : Graph) : Prop where
+  /-- Each read is admissible at depth `d`. -/
   adm : Admissible.stale d l
+  /-- The graph is the result of the full checker. -/
   run : checker.run l = some g
 
-private theorem Good.live (h : Good d l g) : Live l g := ⟨h.adm.1.noLateWriter, h.run⟩
+theorem Good.live (h : Good d l g) : Live l g := ⟨h.adm.1.noLateWriter, h.run⟩
 
 private theorem Good.unused (h : Good d l g) (hb : b ∉ g.vers) : Unused l b := by
   intro a ha
   refine ⟨fun he => hb ?_, fun hw => hb ((vers_run h.run _).mpr ⟨a, ha, hw⟩)⟩
   exact (vers_run h.run _).mpr (readsResolved_ofTrace_iff.mp h.adm.1.readsResolved a ha b he)
 
-private theorem Good.write (h : Good d l g) (s : ℕ) (hb : b ∉ g.vers) :
+theorem Good.write (h : Good d l g) (s : ℕ) (hb : b ∉ g.vers) :
     Good d (l ++ [writeAt s b]) (g.push s (g.sess s) {b} g.le) := by
   have hn := (h.unused hb).adm_write h.live.adm s
   refine ⟨Admissible.stale_iff.mpr ⟨hn.1, hn.2.1,
@@ -292,32 +298,21 @@ abbrev Source (m w : ℕ) := Fin m × Fin w
 /-- A source and one of the next `m` keys. -/
 abbrev Link (m w : ℕ) := Source m w × Fin m
 
+/-- Reserve one session for each source and one for each of the first `c * m` links. -/
+def reserve (m w c : ℕ) := m * w + c * m
+
 /-- The number of writer sessions. Each source and each link has its own session. -/
-def writers (m w : ℕ) := m * w + m * w * m
+def writers (m w : ℕ) := reserve m w (m * w)
 
 variable {m w n : ℕ} {i j : Source m w} {t v : Link m w}
 
 /-- The number of a pair in row order. -/
 def pack {a b : ℕ} (i : Fin a) (j : Fin b) : Fin (a * b) :=
-  ⟨i.val * b + j.val, by
-    have h := Nat.mul_le_mul_right b i.isLt
-    rw [Nat.succ_mul] at h
-    omega⟩
+  finProdFinEquiv (i, j)
 
 private theorem pack_inj {a b : ℕ} {i i' : Fin a} {j j' : Fin b}
-    (h : (pack i j).val = (pack i' j').val) : i = i' ∧ j = j' := by
-  simp only [pack] at h
-  have e : i = i' := by
-    rcases lt_trichotomy i.val i'.val with he | he | he
-    · have := Nat.mul_le_mul_right b he
-      rw [Nat.succ_mul] at this
-      omega
-    · exact Fin.ext he
-    · have := Nat.mul_le_mul_right b he
-      rw [Nat.succ_mul] at this
-      omega
-  subst i'
-  exact ⟨rfl, Fin.ext (Nat.add_left_cancel h)⟩
+    (h : (pack i j).val = (pack i' j').val) : i = i' ∧ j = j' :=
+  Prod.mk.inj (finProdFinEquiv.injective (Fin.ext h))
 
 /-- A source version. -/
 def source (i : Source m w) : Version := (i.1.val, i.2.val)
@@ -337,34 +332,49 @@ def target (t : Link m w) : Version := (m + t.2.val, (number t.1).val)
 /-- The signal version of a link. -/
 def signal (t : Link m w) : Version := (2 * m + t.2.val, (number t.1).val)
 
+/-- Select reader sessions after the reserved writer indices. -/
+def selectedFrom (c : ℕ) (R : Link m w × Fin n → Bool) (t : Link m w) :=
+  ((List.finRange n).filter fun r => R (t, r)).map fun r => reserve m w c + r.val
+
 /-- The selected reader sessions for this link. -/
 def selected (R : Link m w × Fin n → Bool) (t : Link m w) :=
-  ((List.finRange n).filter fun r => R (t, r)).map fun r => writers m w + r.val
+  selectedFrom (m * w) R t
 
 /-- The initial source writes. -/
 def start (is : List (Source m w)) :=
   is.map fun i => writeAt (number i).val (source i)
 
+/-- The two writes and selected reads when the first `c` sources can send signals. -/
+def blockFrom (c : ℕ) (R : Link m w × Fin n → Bool) (t : Link m w) :=
+  send (sender t) (source t.1) (target t) (signal t) (selectedFrom c R t)
+
 /-- The target write, signal write and selected reads. -/
 def block (R : Link m w × Fin n → Bool) (t : Link m w) :=
-  send (sender t) (source t.1) (target t) (signal t) (selected R t)
+  blockFrom (m * w) R t
+
+/-- Start all sources. Send the signals in `ts` with reader indices from `reserve m w c`. -/
+def prefixFrom (c : ℕ) (R : Link m w × Fin n → Bool) (ts : List (Link m w)) :=
+  start (Subsets.items m w) ++ ts.flatMap (blockFrom c R)
 
 /-- A prefix through the links in `ts`. -/
 def prefixFor (R : Link m w × Fin n → Bool) (ts : List (Link m w)) :=
-  start (Subsets.items m w) ++ ts.flatMap (block R)
+  prefixFrom (m * w) R ts
 
 /-- All links, with one occurrence of each link. -/
 def links (m w : ℕ) := ((Subsets.items m w) ×ˢ (List.finRange m)).dedup
 
-/-- The measured input. The window has size `w + 1` and the input has `n` reader
-sessions in addition to the writer sessions. Each link gives each reader one bit. -/
+/-- The measured input. The window has size `w + 1`. The family reserves `n` reader sessions.
+A reader occurs only if it reads a signal. Each link gives each reader one bit. -/
 def input (R : Link m w × Fin n → Bool) := prefixFor R (links m w)
+
+/-- Probe a link with the reader indices of `prefixFrom`. -/
+def probeFrom (c : ℕ) (t : Link m w) (r : Fin n) :=
+  test (reserve m w c + n) (reserve m w c + r.val) (source t.1)
+    ((target t).1, m * w) ((source t.1).1, w)
 
 /-- The fresh target uses a value above all signal values. The fresh source write
 uses the last position of the source window. -/
-def probe (t : Link m w) (r : Fin n) :=
-  test (writers m w + n) (writers m w + r.val) (source t.1)
-    ((target t).1, m * w) ((source t.1).1, w)
+def probe (t : Link m w) (r : Fin n) := probeFrom (m * w) t r
 
 private theorem source_inj : Function.Injective (source (m := m) (w := w)) := by
   intro i j h
@@ -376,8 +386,13 @@ private theorem number_inj (h : (number i).val = (number j).val) : i = j :=
 private theorem value_inj (h : (linkId t).val = (linkId v).val) : t = v :=
   Prod.ext (number_inj (congrArg Fin.val (pack_inj h).1)) (pack_inj h).2
 
-private theorem sender_lt (t : Link m w) : sender t < writers m w := by
-  unfold sender writers
+variable {c : ℕ}
+
+private theorem sender_lt (ht : (number t.1).val < c) : sender t < reserve m w c := by
+  have he := Nat.mul_le_mul_right m ht
+  rw [Nat.succ_mul] at he
+  change m * w + (t.2.val + m * (number t.1).val) < m * w + c * m
+  rw [Nat.mul_comm m (number t.1).val]
   omega
 
 private theorem xy (i : Source m w) (t : Link m w) : (source i).1 ≠ (target t).1 := by
@@ -393,30 +408,26 @@ private theorem yz (t v : Link m w) : (target t).1 ≠ (signal v).1 := by
   omega
 
 private theorem mem_selected {R : Link m w × Fin n → Bool} {s : ℕ} :
-    s ∈ selected R t ↔ ∃ r : Fin n, R (t, r) = true ∧ writers m w + r.val = s := by
-  simp [selected]
+    s ∈ selectedFrom c R t ↔ ∃ r : Fin n, R (t, r) = true ∧ reserve m w c + r.val = s := by
+  simp [selectedFrom]
 
-private theorem mem_item (i : Source m w) : i ∈ Subsets.items m w := by
-  obtain ⟨u, v⟩ := i
-  simp [Subsets.items, List.mem_product]
-
-private theorem mem_link (t : Link m w) : t ∈ links m w := by
+theorem mem_link (t : Link m w) : t ∈ links m w := by
   obtain ⟨i, j⟩ := t
-  simp [links, List.mem_product, mem_item]
+  simp [links, List.mem_product, Subsets.mem_items]
 
 variable {R : Link m w × Fin n → Bool} {ts : List (Link m w)}
 
-private theorem events {a : Arrival ℕ ℕ} (ha : a ∈ prefixFor R ts) :
+private theorem events {a : Arrival ℕ ℕ} (ha : a ∈ prefixFrom c R ts) :
     (∃ i : Source m w, a = writeAt (number i).val (source i)) ∨
     ∃ t ∈ ts, a = readWriteAt (sender t) (source t.1) (target t) ∨
       a = writeAt (sender t) (signal t) ∨
-      ∃ r : Fin n, a = Probes.read (writers m w + r.val) (signal t) := by
+      ∃ r : Fin n, a = Probes.read (reserve m w c + r.val) (signal t) := by
   rcases List.mem_append.mp ha with ha | ha
   · obtain ⟨i, _, rfl⟩ := List.mem_map.mp ha
     exact Or.inl ⟨i, rfl⟩
   obtain ⟨t, ht, ha⟩ := List.mem_flatMap.mp ha
   refine Or.inr ⟨t, ht, ?_⟩
-  simp only [block, send, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha
+  simp only [blockFrom, send, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha
   rcases ha with (he | he) | hm
   · exact Or.inl he
   · exact Or.inr (.inl he)
@@ -424,7 +435,8 @@ private theorem events {a : Arrival ℕ ℕ} (ha : a ∈ prefixFor R ts) :
   obtain ⟨r, _, rfl⟩ := mem_selected.mp hs
   exact Or.inr (.inr ⟨r, rfl⟩)
 
-private theorem available (h : Good (w + 1) (prefixFor R ts) g) (ht : t ∉ ts) :
+private theorem available (h : Good (w + 1) (prefixFrom c R ts) g) (ht : t ∉ ts)
+    (hc : (number t.1).val < c) :
     g.sess (sender t) = ∅ := by
   apply h.live.empty_session
   intro a ha
@@ -432,9 +444,9 @@ private theorem available (h : Good (w + 1) (prefixFor R ts) g) (ht : t ∉ ts) 
   · exact ((number i).isLt.trans_le (Nat.le_add_right _ _)).ne
   · exact fun e => ht ((value_inj (Nat.add_left_cancel (show sender v = sender t from e))) ▸ hv)
   · exact fun e => ht ((value_inj (Nat.add_left_cancel (show sender v = sender t from e))) ▸ hv)
-  · exact ((sender_lt t).trans_le (Nat.le_add_right _ r.val)).ne'
+  · exact ((sender_lt hc).trans_le (Nat.le_add_right _ r.val)).ne'
 
-private theorem versions_cases (h : Good (w + 1) (prefixFor R ts) g) (hx : x ∈ g.vers) :
+private theorem versions_cases (h : Good (w + 1) (prefixFrom c R ts) g) (hx : x ∈ g.vers) :
     (∃ i : Source m w, x = source i) ∨ ∃ t ∈ ts, x = target t ∨ x = signal t := by
   obtain ⟨a, ha, he⟩ := (vers_run h.run x).mp hx
   have hw : x ∈ writes a.txn := mem_writes.mpr he
@@ -444,7 +456,7 @@ private theorem versions_cases (h : Good (w + 1) (prefixFor R ts) g) (hx : x ∈
   · exact Or.inr ⟨v, hv, .inr (by simpa using hw)⟩
   · simp at hw
 
-private theorem absent (h : Good (w + 1) (prefixFor R ts) g) (ht : t ∉ ts) :
+private theorem absent (h : Good (w + 1) (prefixFrom c R ts) g) (ht : t ∉ ts) :
     target t ∉ g.vers ∧ signal t ∉ g.vers := by
   constructor
   · intro hm
@@ -462,10 +474,10 @@ private theorem absent (h : Good (w + 1) (prefixFor R ts) g) (ht : t ∉ ts) :
         (Fin.ext (Nat.add_left_cancel (Prod.mk.inj he).1))
       exact ht (e.symm ▸ hv)
 
-private theorem source_fresh (h : Good (w + 1) (prefixFor R ts) g) (i : Source m w) :
-    (source i).2 ∈ (versions (prefixFor R ts) (source i).1).take w := by
+private theorem source_fresh (h : Good (w + 1) (prefixFrom c R ts) g) (i : Source m w) :
+    (source i).2 ∈ (versions (prefixFrom c R ts) (source i).1).take w := by
   let key := (source i).1
-  have bound : (versions (prefixFor R ts) key).length ≤ w := by
+  have bound : (versions (prefixFrom c R ts) key).length ≤ w := by
     rw [← List.toFinset_card_of_nodup (versions_nodup h.adm.1.1 key)]
     refine (Finset.card_le_card (t := Finset.range w) ?_).trans (Finset.card_range w).le
     intro v hv
@@ -476,7 +488,7 @@ private theorem source_fresh (h : Good (w + 1) (prefixFor R ts) g) (i : Source m
     · exact (xz i t (Prod.mk.inj ht).1).elim
   rw [List.take_of_length_le bound]
   refine mem_versions.mpr ⟨writeAt (number i).val (source i),
-    List.mem_append_left _ (List.mem_map.mpr ⟨i, mem_item i, rfl⟩), mem_writes.mp ?_⟩
+    List.mem_append_left _ (List.mem_map.mpr ⟨i, Subsets.mem_items i, rfl⟩), mem_writes.mp ?_⟩
   simp
 
 private theorem initial (is : List (Source m w)) (hn : is.Nodup) :
@@ -507,7 +519,7 @@ private theorem initial (is : List (Source m w)) (hn : is.Nodup) :
     · rfl
 
 private theorem chosen (R : Link m w × Fin n → Bool) (t : Link m w) (r : Fin n) :
-    writers m w + r.val ∈ selected R t ↔ R (t, r) = true := by
+    reserve m w c + r.val ∈ selectedFrom c R t ↔ R (t, r) = true := by
   rw [mem_selected]
   constructor
   · rintro ⟨r', hr', he⟩
@@ -525,35 +537,38 @@ private theorem same_link :
 
 /-- At the end of any list of different links, each reader has exactly the
 selected tags for those links. Later signals preserve all earlier choices. -/
-private theorem record (R : Link m w × Fin n → Bool) (ts : List (Link m w)) (hn : ts.Nodup) :
-    ∃ g, Good (w + 1) (prefixFor R ts) g ∧ (∀ i : Source m w, Root g (source i)) ∧
-      ∀ (v : Link m w) (r : Fin n), Has g (writers m w + r.val) (source v.1) (target v).1 ↔
+private theorem record (R : Link m w × Fin n → Bool) (hn : ts.Nodup)
+    (hc : ∀ t ∈ ts, (number t.1).val < c) :
+    ∃ g, Good (w + 1) (prefixFrom c R ts) g ∧ (∀ i : Source m w, Root g (source i)) ∧
+      ∀ (v : Link m w) (r : Fin n), Has g (reserve m w c + r.val) (source v.1) (target v).1 ↔
         v ∈ ts ∧ R (v, r) = true := by
   induction ts using List.reverseRecOn with
   | nil =>
     obtain ⟨g, hg, hr⟩ := initial (Subsets.items m w) (List.nodup_dedup _)
-    refine ⟨g, by simpa [prefixFor] using hg, fun _ => hr _, ?_⟩
+    refine ⟨g, by simpa [prefixFrom] using hg, fun _ => hr _, ?_⟩
     intro v r
-    have he := hg.live.empty_session (s := writers m w + r.val) (by
+    have he := hg.live.empty_session (s := reserve m w c + r.val) (by
       intro a ha
       obtain ⟨i, _, rfl⟩ := List.mem_map.mp ha
-      change (number i).val ≠ writers m w + r.val
-      unfold writers
+      change (number i).val ≠ reserve m w c + r.val
+      unfold reserve
       omega)
     simp [Has, Hits, he]
   | append_singleton ts t ih =>
     have ht := (List.nodup_cons.mp (List.nodup_append_comm.mp hn)).1
     obtain ⟨g, h, hr, htags⟩ := ih (List.nodup_append'.mp hn).1
+      (fun v hv => hc v (List.mem_append_left _ hv))
+    have htc := hc t (by simp)
     obtain ⟨hb, hz⟩ := absent h ht
-    obtain ⟨q, hq, _, hr', htags'⟩ := h.send_tags (available h ht)
+    obtain ⟨q, hq, _, hr', htags'⟩ := h.send_tags (available h ht htc)
       (List.take_subset_take_left _ (Nat.le_succ w) (source_fresh h t.1)) (hr t.1)
-      hb hz (fun e => yz t t (congrArg Prod.fst e.symm)) (selected R t)
+      hb hz (fun e => yz t t (congrArg Prod.fst e.symm)) (selectedFrom c R t)
     have hxb (i : Source m w) : source i ≠ target t := fun e => xy i t (congrArg Prod.fst e)
     have hxz (i : Source m w) : source i ≠ signal t := fun e => xz i t (congrArg Prod.fst e)
-    rw [prefixFor, List.flatMap_append, List.flatMap_singleton, ← List.append_assoc]
+    rw [prefixFrom, List.flatMap_append, List.flatMap_singleton, ← List.append_assoc]
     refine ⟨q, hq, fun i => hr' _ (hxb i) (hxz i) (hr i), ?_⟩
     intro v r
-    have hu := ((sender_lt t).trans_le (Nat.le_add_right _ r.val)).ne'
+    have hu := ((sender_lt htc).trans_le (Nat.le_add_right _ r.val)).ne'
     rw [htags' _ _ _ hu (hxb _) (hxz _) (yz v t) (xy t.1 v).symm, htags v r,
       chosen, same_link, List.mem_append, List.mem_singleton, or_and_right]
     by_cases he : v = t
@@ -561,26 +576,31 @@ private theorem record (R : Link m w × Fin n → Bool) (ts : List (Link m w)) (
       simp
     · simp [he]
 
-private theorem names (R : Link m w × Fin n → Bool) (hm : 1 ≤ m) :
-    NamesBelow (writers m w + n) (3 * m) (m * w) (input R) := by
-  have hw : w ≤ m * w := by simpa using Nat.mul_le_mul_right w hm
+/-- A prefix with links from the first `c` sources uses values below `V` if
+both `w` and `c` are at most `V`. The sessions start with the reserved writers. -/
+theorem names_prefix {V : ℕ} (R : Link m w × Fin n → Bool)
+    (hc : ∀ t ∈ ts, (number t.1).val < c) (hw : w ≤ V) (hv : c ≤ V) :
+    NamesBelow (reserve m w c + n) (3 * m) V (prefixFrom c R ts) := by
   intro a ha
-  rcases events ha with ⟨i, rfl⟩ | ⟨t, _, he | he | ⟨r, he⟩⟩
+  rcases events ha with ⟨i, rfl⟩ | ⟨t, ht, he | he | ⟨r, he⟩⟩
   · refine ⟨?_, ?_⟩
-    · change (number i).val < writers m w + n
-      unfold writers
+    · change (number i).val < reserve m w c + n
+      unfold reserve
       omega
     · simp [writeAt, source, Op.key, Op.val]
       omega
   · subst a
-    refine ⟨(sender_lt t).trans_le (Nat.le_add_right _ _), ?_⟩
+    have := hc _ ht
+    refine ⟨(sender_lt this).trans_le (Nat.le_add_right _ _), ?_⟩
     simp [readWriteAt, source, target, Op.key, Op.val]
     omega
   · subst a
-    refine ⟨(sender_lt t).trans_le (Nat.le_add_right _ _), ?_⟩
+    have := hc _ ht
+    refine ⟨(sender_lt this).trans_le (Nat.le_add_right _ _), ?_⟩
     simp [writeAt, signal, Op.key, Op.val]
     omega
   · subst a
+    have := hc _ ht
     refine ⟨Nat.add_lt_add_left r.isLt _, ?_⟩
     simp [Probes.read, signal, Op.key, Op.val]
     omega
@@ -592,10 +612,13 @@ theorem records_tags (R : Link m w × Fin n → Bool) (hw : 1 ≤ w) :
       ∀ (t : Link m w) (r : Fin n),
         (.inl (writers m w + r.val), source t.1, some (target t).1) ∈ σ.paths ↔
           R (t, r) = true := by
-  obtain ⟨g, hg, _, ht⟩ := record R (links m w) (List.nodup_dedup _)
+  obtain ⟨g, hg, _, ht⟩ := record R (ts := links m w) (List.nodup_dedup _)
+    (fun t _ => (number t.1).isLt)
   have h := sim_run (by omega) hg.adm
   rw [hg.run] at h
   unfold input
+  change Sim _ (prefixFor R (links m w)) (some g)
+    ((windowChecker _).run (prefixFor R (links m w))) at h
   cases hs : (windowChecker (w + 1)).run (prefixFor R (links m w)) with
   | none => rw [hs] at h; exact False.elim h
   | some σ =>
@@ -606,13 +629,22 @@ theorem records_tags (R : Link m w × Fin n → Bool) (hw : 1 ≤ w) :
     rw [h.2, keep, and_iff_right rfl, and_iff_right hv]
     exact (ht t r).trans (and_iff_right (mem_link t))
 
-/-- All probes are admissible at window size `w + 1`. CC holds after the probe
-exactly when the selected reader skipped this link. -/
-theorem sat_probe_iff (R : Link m w × Fin n → Bool) (t : Link m w) (r : Fin n) :
-    Admissible.stale (w + 1) (input R ++ probe t r) ∧
-      (ofTrace (input R ++ probe t r) ⊨ .cc ↔ R (t, r) = false) := by
-  obtain ⟨g, hg, _, ht⟩ := record R (links m w) (List.nodup_dedup _)
-  have hn := names R (show 1 ≤ m by have := t.2.isLt; omega)
+/-- A list of distinct links from the first `c` sources gives a prefix with
+arrival staleness `w + 1`. -/
+theorem stale_prefix (R : Link m w × Fin n → Bool) (hn : ts.Nodup)
+    (hc : ∀ t ∈ ts, (number t.1).val < c) : Admissible.stale (w + 1) (prefixFrom c R ts) := by
+  obtain ⟨_, hg, _⟩ := record R hn hc
+  exact hg.adm
+
+/-- For distinct links from the first `c ≤ m * w` sources, a probe of any included
+link is admissible. CC holds exactly when the selected reader skipped that link. -/
+theorem sat_prefix_iff (R : Link m w × Fin n → Bool) (hn : ts.Nodup)
+    (hc : ∀ t ∈ ts, (number t.1).val < c) (hv : c ≤ m * w) (hmem : t ∈ ts) (r : Fin n) :
+    Admissible.stale (w + 1) (prefixFrom c R ts ++ probeFrom c t r) ∧
+      (ofTrace (prefixFrom c R ts ++ probeFrom c t r) ⊨ .cc ↔ R (t, r) = false) := by
+  obtain ⟨g, hg, _, ht⟩ := record R hn hc
+  have hm : 1 ≤ m := by have := t.2.isLt; omega
+  have hn := names_prefix R hc (by simpa using Nat.mul_le_mul_right w hm) hv
   have hb : ((target t).1, m * w) ∉ g.vers := by
     intro hm
     obtain ⟨a, ha, he⟩ := (vers_run hg.run _).mp hm
@@ -625,7 +657,14 @@ theorem sat_probe_iff (R : Link m w × Fin n → Bool) (t : Link m w) (r : Fin n
     · exact xz t.1 v (Prod.mk.inj he).1
   have h := hg.test_tag (fun a ha => (hn a ha).1) (Nat.add_lt_add_left r.isLt _)
     hb hc (source_fresh hg t.1) rfl (xy t.1 t)
-  exact ⟨h.1, h.2.trans (by rw [ht, and_iff_right (mem_link t), Bool.eq_false_iff])⟩
+  exact ⟨h.1, h.2.trans (by rw [ht, and_iff_right hmem, Bool.eq_false_iff])⟩
+
+/-- All probes are admissible at window size `w + 1`. CC holds after the probe
+exactly when the selected reader skipped this link. -/
+theorem sat_probe_iff (R : Link m w × Fin n → Bool) (t : Link m w) (r : Fin n) :
+    Admissible.stale (w + 1) (input R ++ probe t r) ∧
+      (ofTrace (input R ++ probe t r) ⊨ .cc ↔ R (t, r) = false) :=
+  sat_prefix_iff R (List.nodup_dedup _) (fun v _ => (number v.1).isLt) le_rfl (mem_link t) r
 
 private theorem distinguishable (R R' : Link m w × Fin n → Bool) (he : R ≠ R') :
     Distinguishable .cc (Admissible.stale (w + 1)) (input R) (input R') := by
@@ -645,9 +684,10 @@ theorem needsBits_links (m w n : ℕ) (hm : 1 ≤ m) :
       (fun l => Admissible.stale (w + 1) l ∧ NamesBelow (writers m w + n) (3 * m) (m * w) l)
       (m * w * m * n) := by
   refine NeedsBits.of_distinguishable_card (input (m := m) (w := w) (n := n))
-    (fun R => ⟨?_, names R hm⟩) distinguishable ?_
-  · obtain ⟨_, hg, _⟩ := record R (links m w) (List.nodup_dedup _)
-    exact hg.adm
+    (fun R => ⟨?_, ?_⟩) distinguishable ?_
+  · exact stale_prefix R (ts := links m w) (List.nodup_dedup _) (fun t _ => (number t.1).isLt)
+  · exact names_prefix R (ts := links m w) (fun t _ => (number t.1).isLt)
+      (by simpa using Nat.mul_le_mul_right w hm) le_rfl
   · simp [Link, Source]
 
 end Tags

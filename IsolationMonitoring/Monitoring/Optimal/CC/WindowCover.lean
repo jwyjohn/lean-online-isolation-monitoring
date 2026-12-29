@@ -1,6 +1,6 @@
 module
 
-public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCanon
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowProjected
 
 /-!
 # A covered key tag at window size two
@@ -8,7 +8,7 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCanon
 Only the two writers of key 0 can reach a version of that key. Until the next
 write of key 0, a row can differ in a key tag of the older writer if the newer
 writer already has that tag in the row. The tag must refer to a different key.
-The next write removes the older source. `not_exactRel_canon_two` uses two
+The next write removes the older source. `not_exactRel_project_two` uses two
 prefixes that differ in one such tag after projection.
 -/
 
@@ -375,10 +375,10 @@ different projected states, although no admissible continuation separates them a
 theorem pair :
     Admissible.stale 2 first ∧ Admissible.stale 2 second ∧
     SameFutures (Admissible.stale 2) first second ∧
-    (canonChecker 2).run first ≠ (canonChecker 2).run second ∧
+    (projectChecker 2).run first ≠ (projectChecker 2).run second ∧
     ¬ Distinguishable .cc (Admissible.stale 2) first second := by
   refine ⟨stale_first, stale_second, futures, ?_, ?_⟩
-  · rw [run_canon stale_first, run_canon stale_second]
+  · rw [run_project stale_first, run_project stale_second]
     change (result first).map (project 2) ≠ (result second).map (project 2)
     decide +kernel
   · rintro ⟨w, hw, hw', hn⟩
@@ -394,8 +394,8 @@ end Cover
 
 /-- At window size two the projected CC checker keeps a tag that no admissible
 continuation can observe. It fails relative exactness on `Admissible.stale 2`. -/
-theorem not_exactRel_canon_two :
-    ¬ (canonChecker 2).ExactRel .cc (Admissible.stale 2) (Admissible.stale 2) := by
+theorem not_exactRel_project_two :
+    ¬ (projectChecker 2).ExactRel .cc (Admissible.stale 2) (Admissible.stale 2) := by
   intro h
   obtain ⟨hl, hr, hf, he, hn⟩ := Cover.pair
   exact hn (h _ _ hl hr hf he)

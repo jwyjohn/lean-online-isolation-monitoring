@@ -4,6 +4,7 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowBits
 public import IsolationMonitoring.Monitoring.Optimal.CC.ManyProbes
 public import Mathlib.Data.List.ProdSigma
 public import Mathlib.Data.List.Sort
+public import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # A lower bound for CC with blind overwrites
@@ -42,40 +43,26 @@ def A (i : Item m d) : Version := (2 * i.1.val, i.2.val)
 def B (i : Item m d) : Version := (2 * i.1.val + 1, i.2.val)
 
 /-- The writers of a pair occupy a block of `d` session indices. -/
-def writer (i : Item m d) := i.1.val * d + i.2.val
+def writer (i : Item m d) := (finProdFinEquiv i).val
 
 /-- Skip the block of writers of the selected pair. -/
 def reader (r : Field m d S) : ℕ :=
   if r.2.val < r.1.1.val * d then r.2.val else r.2.val + d
 
-private theorem writer_lt (i : Item m d) (hs : m * d ≤ S) : writer i < S := by
-  have h := Nat.mul_le_mul_right d i.1.isLt
-  rw [Nat.succ_mul] at h
-  unfold writer
-  omega
+theorem writer_lt (i : Item m d) (hs : m * d ≤ S) : writer i < S :=
+  (finProdFinEquiv i).isLt.trans_le hs
 
-private theorem writer_inj : Function.Injective (writer (m := m) (d := d)) := by
-  intro i j h
-  unfold writer at h
-  have e : i.1 = j.1 := by
-    rcases lt_trichotomy i.1.val j.1.val with he | he | he
-    · have := Nat.mul_le_mul_right d he
-      rw [Nat.succ_mul] at this
-      omega
-    · exact Fin.ext he
-    · have := Nat.mul_le_mul_right d he
-      rw [Nat.succ_mul] at this
-      omega
-  rw [e] at h
-  exact Prod.ext e (Fin.ext (Nat.add_left_cancel h))
+theorem writer_inj : Function.Injective (writer (m := m) (d := d)) :=
+  fun _ _ h => finProdFinEquiv.injective (Fin.ext h)
 
 private theorem reader_lt (r : Field m d S) : reader r < S := by
   unfold reader
   split <;> omega
 
 private theorem reader_ne (r : Field m d S) (h : i.1 = r.1.1) : reader r ≠ writer i := by
-  unfold reader writer
-  rw [h]
+  change reader r ≠ i.2.val + d * i.1.val
+  unfold reader
+  rw [h, Nat.mul_comm d]
   split <;> omega
 
 private theorem field_eq {r t : Field m d S} (h : r.1 = t.1) (he : reader r = reader t) :
@@ -113,7 +100,7 @@ def pair (i : Item m d) := [writeAt (writer i) (A i), writeAt (writer i) (B i)]
 def items (m d : ℕ) : List (Item m d) :=
   ((List.finRange m) ×ˢ (List.finRange d)).dedup
 
-private theorem mem_items (i : Item m d) : i ∈ items m d := by
+theorem mem_items (i : Item m d) : i ∈ items m d := by
   obtain ⟨a, b⟩ := i
   simp [items, List.mem_product]
 

@@ -14,7 +14,8 @@ public import Mathlib.Tactic.Ring
 `usesBits_code` counts the positions and path marks in the code. The bound is independent
 of the number of arrivals. `usesBits` uses the expression `(S - 1) * Nat.log 2 d`.
 For `1 ≤ K` and `d ≤ V`, `needsBits` in `WindowOptimal` proves this lower bound.
-These statements concern codes for reached states.
+`usesBits_of_window` transfers a code to a checker whose state is a function of
+the window state on the measured class. These statements concern codes for reached states.
 -/
 
 @[expose] public section
@@ -72,6 +73,26 @@ theorem usesBits_code (d K V S : ℕ) :
   · cases h
   · cases h
   · exact congrArg some (encode_inj (fits_run hw hn hs) (fits_run hw' hn' ht) (Option.some.inj h))
+
+/-- If a checker state on `P` is a function of the window state at depth `d`,
+each bit bound on the latter states also holds for the former states. -/
+theorem usesBits_of_window {d b : ℕ} {P : List (Arrival ℕ ℕ) → Prop}
+    {C : OnlineChecker ℕ ℕ} (f : Option State → C.State)
+    (hr : ∀ l, P l → C.run l = f ((windowChecker d).run l))
+    (hb : (windowChecker d).UsesBits P b) : C.UsesBits P b := by
+  classical
+  obtain ⟨enc, he⟩ := hb
+  let repr := fun s : C.State => if h : ∃ l, P l ∧ C.run l = s then h.choose else []
+  have spec (l) (hl : P l) : P (repr (C.run l)) ∧ C.run (repr (C.run l)) = C.run l := by
+    unfold repr
+    split
+    next h => exact h.choose_spec
+    next h => exact (h ⟨l, hl, rfl⟩).elim
+  refine ⟨fun s => enc ((windowChecker d).run (repr s)), ?_⟩
+  intro l r hl hr' h
+  obtain ⟨hl', el⟩ := spec l hl
+  obtain ⟨hr'', er⟩ := spec r hr'
+  rw [← el, ← er, hr _ hl', hr _ hr'', he _ _ hl' hr'' h]
 
 /-- A staleness bound of zero or one needs no bits, even with unrestricted names. -/
 theorem usesBits_zero {d : ℕ} (hd : d ≤ 1) :

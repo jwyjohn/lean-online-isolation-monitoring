@@ -18,6 +18,9 @@ state equality and the sizes of both finite sets after 300 reads.
 `coveredTag` tests a difference that remains after projection at window size two.
 `checkCompact` reconstructs the marks when each key has at most two versions.
 `checkTag` tests a link after its target and signal have left the window.
+`checkNarrow` restricts each state of a larger window.
+`checkLimited` tests the ten links of five active sources with six source versions.
+`checkRounds` reads the same value after two different rounds of blind writes.
 -/
 
 namespace IsolationMonitoring.Optimal.CC.Window
@@ -151,36 +154,36 @@ def oneMark : Bool :=
   | _, _ => false
 
 #guard oneMark
-#guard (canonChecker 2).run (Forget.twoWrites 0 1) = (canonChecker 2).run oldRead
+#guard (projectChecker 2).run (Forget.twoWrites 0 1) = (projectChecker 2).run oldRead
 
 /-- The projected checker gives the projection of each original state.
 Projecting this state again has no effect. -/
 def checkProject (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
   l.inits.all fun p =>
     let o : Option State := (windowChecker d).run p
-    let q : Option State := (canonChecker d).run p
+    let q : Option State := (projectChecker d).run p
     Staleness.isStale d p && decide (q = o.map (project d) ∧ q.map (project d) = q)
 
 #guard checkProject 0 opposite.dropLast
 #guard [1, 2, 3].all fun d => checkProject d moving
 #guard [across, causal, oldRead, opposite, Cover.first, Cover.second].all (checkProject 2)
-#guard (canonChecker 2).run (repeated 300) = (canonChecker 2).run (repeated 1)
+#guard (projectChecker 2).run (repeated 300) = (projectChecker 2).run (repeated 1)
 #guard agrees 2 Cover.first
 #guard agrees 2 Cover.second
 
 /-- In the row of session 2 both states have the tag for the newer source.
 The read adds the tag for the older source. A write of key 0 removes the difference. -/
 def coveredTag : Bool := Id.run do
-  let some σ := ((canonChecker 2).run Cover.first : Option State) | return false
-  let some τ := ((canonChecker 2).run Cover.second : Option State) | return false
+  let some σ := ((projectChecker 2).run Cover.first : Option State) | return false
+  let some τ := ((projectChecker 2).run Cover.second : Option State) | return false
   let p : Index × Mark := (.inl 2, (0, 0), some 1)
   let q : Index × Mark := (.inl 2, (0, 1), some 1)
   let w := [writeAt 3 (0, 2)]
   let l := Cover.first ++ w
   let r := Cover.second ++ w
   return decide (σ.cells = τ.cells ∧ p ∉ σ.paths ∧ q ∈ σ.paths ∧ τ.paths = insert p σ.paths) &&
-    agrees 2 l && agrees 2 r && (canonChecker 2).verdictAfter l &&
-    decide ((canonChecker 2).run l = (canonChecker 2).run r)
+    agrees 2 l && agrees 2 r && (projectChecker 2).verdictAfter l &&
+    decide ((projectChecker 2).run l = (projectChecker 2).run r)
 
 #guard coveredTag
 
@@ -226,5 +229,55 @@ def checkTag (hit : Bool) : Bool := Id.run do
 
 #guard checkTag false
 #guard checkTag true
+
+/-- Restrict the depth six state at each prefix, including rejected prefixes. -/
+def checkNarrow (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
+  l.inits.all fun p =>
+    let o : Option State := (windowChecker 6).run p
+    let q : Option State := (windowChecker d).run p
+    Staleness.isStale d p && decide (q = o.map (narrow d))
+
+#guard checkNarrow 0 opposite.dropLast
+#guard [1, 2, 3].all fun d => checkNarrow d moving
+#guard [across, opposite, expired].all (checkNarrow 2)
+
+/-- Choose one target per active source. Check each read probe at depth four
+with values below five on the prefix. The sixth source sends no signal. -/
+def checkLimited : Bool := Id.run do
+  let R : Tags.Choices 5 2 1 := fun p => p.1.1.val % 2 == p.1.2.val
+  let l := Tags.limited 3 R
+  unless decide (NamesBelow 17 6 5 l) && checkNarrow 4 l do return false
+  for i in List.finRange 5 do
+    for j in List.finRange 2 do
+      let t := Tags.linkAt (w := 3) (by decide) i j
+      let q := l ++ Tags.probeFrom 5 t (0 : Fin 1)
+      let hit := R ((i, j), 0)
+      unless Staleness.isStale 4 q && (windowChecker 4).verdictAfter q != hit &&
+          Reference.saturation .cc (ofTrace q) != hit do return false
+  return true
+
+#guard checkLimited
+#guard active 4 6 5 = 5
+#guard valueWriters 4 6 5 = 16
+#guard valueBits 4 6 5 32 = 160
+#guard valueBits 3 9 27 48 = tagBits 3 9 48
+#guard valueBits 3 9 (2 ^ 2048) 48 = 554
+
+/-- One value occurs in opposite rounds. The read in its writer session
+succeeds only when that value occurs in the second round. -/
+def checkRounds : Bool := Id.run do
+  let x : ValueCount.Place 2 2 → Fin 2 := fun _ => 0
+  let z : ValueCount.Place 2 2 → Fin 2 := fun _ => 1
+  let l := ValueCount.both x (fun i => some (z i))
+  let r := ValueCount.both z (fun _ => none)
+  unless decide (NamesBelow 4 2 6 l ∧ NamesBelow 4 2 6 r) do return false
+  for i in Subsets.items 2 2 do
+    let q := [Probes.read (ValueCount.session i) (ValueCount.name i (some (z i)))]
+    unless agrees 4 (l ++ q) && agrees 4 (r ++ q) &&
+        (windowChecker 4).verdictAfter (l ++ q) &&
+        !(windowChecker 4).verdictAfter (r ++ q) do return false
+  return true
+
+#guard checkRounds
 
 end IsolationMonitoring.Optimal.CC.Window

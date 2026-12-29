@@ -14,7 +14,8 @@ reach its writer. If all versions fit, these two tables determine every path mar
 at each position. `usesBits_compact` bounds the code size when the value limit is
 the window size. The checker keeps its original state. For comparisons across
 window sizes, `retainingChecker` uses the same step with room for all versions.
-`run_retaining` proves equality of states on the measured classes.
+For `2 ≤ d`, `run_retaining` gives equal states on `Admissible.stale d`
+with `NamesBelow S K d`.
 -/
 
 @[expose] public section
@@ -26,8 +27,9 @@ open History ManyKeys Staleness
 variable {d K V S : ℕ} {l : List (Arrival ℕ ℕ)} {σ τ : State} {g : Graph}
   {i : Index} {a y : Version}
 
-/-- All target versions of path marks have their own rows. The first mark in the
-test gives frontier membership. The second gives the path to the target writer. -/
+/-- A mark is present exactly when a version `y` satisfies the two mark tests
+and `Tag`. The first test checks frontier membership. The second checks the path
+to the writer of `y`. The separate predicate `Fits` supplies the cell conditions. -/
 def Recoverable (σ : State) : Prop :=
   ∀ i a t, (i, a, t) ∈ σ.paths ↔ ∃ y : Version, (i, y, some y.1) ∈ σ.paths ∧
     (.inr y, a, some y.1) ∈ σ.paths ∧ Tag a t y.1 (y ≠ a)
@@ -200,8 +202,9 @@ theorem usesBits_compact (d K S : ℕ) :
 
 /-! ### A single machine for different window sizes -/
 
-/-- Use the window step with a limit two above the greatest current lag. This
-retains all versions. The state type and the verdict are those of the window checker. -/
+/-- Use the window step with a limit two above the greatest current lag.
+Each successful step retains all versions. Rejection gives `none`.
+The state type and the verdict are those of the window checker. -/
 def retainingChecker : OnlineChecker ℕ ℕ where
   State := Option State
   init := some State.empty

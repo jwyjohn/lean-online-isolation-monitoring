@@ -107,7 +107,6 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.ManyPush
 public import IsolationMonitoring.Monitoring.Optimal.CC.ManyReads
 public import IsolationMonitoring.Monitoring.Optimal.CC.Model
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowBits
-public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCanon
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowChecker
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCode
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCompact
@@ -120,10 +119,17 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowOptimal
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowProject
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowProjectPush
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowProjectReads
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowProjected
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowPush
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowReads
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowTagBits
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowTags
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowValueCode
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowValueCount
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowValueNames
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowValueRange
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowValueTags
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowValues
 public import IsolationMonitoring.Monitoring.Optimal.EmptyInput
 public import IsolationMonitoring.Monitoring.Optimal.EraseReads
 public import IsolationMonitoring.Monitoring.Optimal.LowerBound
