@@ -19,6 +19,7 @@ public import IsolationMonitoringTest.OptimalCCMany
 public import IsolationMonitoringTest.OptimalLowerBound
 public import IsolationMonitoringTest.OptimalSER
 public import IsolationMonitoringTest.OptimalSI
+public import IsolationMonitoringTest.OptimalSIMany
 public import IsolationMonitoringTest.VectorTime
 
 /-!

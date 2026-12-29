@@ -126,6 +126,13 @@ import all IsolationMonitoring.Monitoring.Optimal.SI.Chain
 import all IsolationMonitoring.Monitoring.Optimal.SI.ChainOrder
 import all IsolationMonitoring.Monitoring.Optimal.SI.ChainState
 import all IsolationMonitoring.Monitoring.Optimal.SI.GraphForm
+import all IsolationMonitoring.Monitoring.Optimal.SI.Many
+import all IsolationMonitoring.Monitoring.Optimal.SI.ManyArrival
+import all IsolationMonitoring.Monitoring.Optimal.SI.ManyBits
+import all IsolationMonitoring.Monitoring.Optimal.SI.ManyCorrect
+import all IsolationMonitoring.Monitoring.Optimal.SI.ManyExamples
+import all IsolationMonitoring.Monitoring.Optimal.SI.ManyModel
+import all IsolationMonitoring.Monitoring.Optimal.SI.ManyPaths
 import all IsolationMonitoring.Monitoring.Optimal.Size
 public meta import Lean.Elab.Command
 public meta import Lean.Util.CollectAxioms
