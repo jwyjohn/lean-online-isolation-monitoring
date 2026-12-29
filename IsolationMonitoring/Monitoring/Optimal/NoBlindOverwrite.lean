@@ -297,7 +297,7 @@ instance (l : List (Arrival κ ν)) : Decidable (resolvedUpdate l) :=
 
 /--
 For each key, some identifier reaches all its writers in zero or more child steps.
-For a used key, the proof takes the first writer. For an unused key, any identifier suffices.
+The proof takes the first writer if one exists. Otherwise, any identifier suffices.
 -/
 theorem resolvedUpdate.exists_root (h : resolvedUpdate l) (k : κ) :
     ∃ r, ∀ t, (ofTrace l).toAbs.Writes t k →

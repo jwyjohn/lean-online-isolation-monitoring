@@ -8,8 +8,8 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.ChainProbe
 Assume infinitely many values and inputs without a late writer. `Chain.Agree.eq` shows that
 two successful runs with the same verdicts on all common admissible continuations give equal
 states. The order of the chains determines which versions belong to the same chain.
-The strict order of the versions then determines each index. The same two orders determine
-the length of each chain and the entry of each session.
+The strict order of the versions then determines each index and thus each chain length.
+The tests in `Agree.current` and `Agree.blocked` determine each session entry.
 -/
 
 @[expose] public section
@@ -17,12 +17,6 @@ the length of each chain and the entry of each session.
 namespace IsolationMonitoring.Chain
 
 variable {ν : Type} {σ τ : Core ν}
-
-@[ext] theorem Core.ext (hv : σ.ver = τ.ver) (hl : σ.len = τ.len)
-    (hb : σ.before = τ.before) (hc : σ.cur = τ.cur) : σ = τ := by
-  cases σ
-  cases τ
-  congr
 
 namespace Agree
 
@@ -36,13 +30,15 @@ theorem entry (ha : σ.ver a = some x) : ∃ x', τ.ver a = some x' := by
   | none => rw [(h.version a).mpr he] at ha; cases ha
   | some y => exact ⟨y, rfl⟩
 
-/-- Two versions in one chain stay in one chain. -/
+/-- Assume infinitely many values.
+Two versions in one chain stay in one chain. -/
 theorem same_chain (ha : σ.ver a = some x) (ha' : τ.ver a = some x')
     (hb : σ.ver b = some y) (hb' : τ.ver b = some y') (he : x.1 = y.1) : x'.1 = y'.1 :=
   h.symm.wf.rootLe_antisymm ((h.chain ha ha' hb hb').mp (Or.inl he))
     ((h.chain hb hb' ha ha').mp (Or.inl he.symm))
 
-/-- Each index in the first run is a lower bound for the index in the second run.
+/-- Assume infinitely many values.
+Each index in the first run is a lower bound for the index in the second run.
 Each preceding version also has to precede this version in the second run. -/
 theorem index_le (ha : σ.ver a = some (r, i)) (ha' : τ.ver a = some x') : i ≤ x'.2 := by
   induction i generalizing a x' with
@@ -62,7 +58,8 @@ theorem index (ha : σ.ver a = some x) (ha' : τ.ver a = some x') : x.2 = x'.2 :
   Nat.le_antisymm (h.index_le (r := x.1) (i := x.2) ha ha')
     (h.symm.index_le (r := x'.1) (i := x'.2) ha' ha)
 
-/-- The name of the chain is its version at index zero. -/
+/-- Assume infinitely many values.
+The first version names its chain, so each version has the same chain name in both runs. -/
 theorem root (ha : σ.ver a = some x) (ha' : τ.ver a = some x') : x.1 = x'.1 := by
   have hr := h.wf.ver_root_some (r := x.1) (d := x.2) ha
   obtain ⟨⟨q, i⟩, hr'⟩ := h.entry hr
@@ -97,7 +94,8 @@ theorem before : σ.before = τ.before := by
   have h₂ := h.symm.before_imp (r := r) (q := q)
   cases h₃ : σ.before r q <;> cases h₄ : τ.before r q <;> simp_all
 
-/-- The second session has a current version at or after the chain in the first run. -/
+/-- Assume infinitely many values. In the second run, the same session has a current
+version in the same chain or a later chain. -/
 theorem cur_root (hx : σ.cur s = some x) :
     ∃ y, τ.cur s = some y ∧ σ.rootLe x.1 y.1 := by
   obtain ⟨a, ha⟩ := h.wf.cur_ver hx
@@ -115,7 +113,8 @@ theorem cur_le (hx : σ.cur s = some x) (hy : τ.cur s = some y) (he : x.1 = y.1
   simp only [Core.blocked, hx, hy] at hb
   exact Core.le_of_lt_eq_false (hb.symm.trans (by simp [Core.lt])) he
 
-/-- The current versions have the same chain, and neither index is smaller. -/
+/-- Assume infinitely many values.
+The current versions have the same chain, and neither index is smaller. -/
 theorem cur_some (hx : σ.cur s = some x) : τ.cur s = some x := by
   obtain ⟨y, hy, hxy⟩ := h.cur_root hx
   obtain ⟨x', hx', hyx⟩ := h.symm.cur_root hy
@@ -135,7 +134,7 @@ theorem cur : σ.cur = τ.cur := by
     | some y => rw [h.symm.cur_some hy] at hx; cases hx
 
 /-- With infinitely many values, equal verdicts on all common admissible continuations
-determine all four functions of a state after a successful run without a late writer. -/
+determine the whole state after a successful run without a late writer. -/
 theorem eq : σ = τ :=
   Core.ext h.ver (funext fun r => Nat.le_antisymm (h.len_le r) (h.symm.len_le r)) h.before h.cur
 

@@ -6,8 +6,8 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.ChainInv
 # Necessary conditions for a step of the chain checker
 
 `Chain.wrK_concat` describes the reads after one more arrival without a late writer.
-Each serial order of the new history gives three conditions. The arrival reads at most one
-version, the session can move to that version, and an update reads the last version of its
+Each commit order for SER on the new history gives three conditions. The arrival reads at
+most one version, the session can move to that version, and an update reads the last version of its
 chain. The theorems `Inv.unique_read`, `Inv.unblocked` and `Inv.last` give these conditions.
 The order also satisfies each constraint that `Core.join` adds to the order of the chains.
 -/
@@ -166,7 +166,7 @@ theorem old_before (hb : σ.before r q = true) : Earlier (ofTrace (l ++ [a])) co
   exact ⟨u, v, writer?_of_le le ha.1 hu, writer?_of_le le ha.1 hv, huv⟩
 
 include h ha hc in
-/-- The relation after a move or a new first version agrees with the serial order. -/
+/-- The relation after a move or a new first version agrees with the commit order for SER. -/
 theorem join_before (ht : a.txn.lastWrite () = some c ∨ ∃ i, (c, i) ∈ σ.readEntries a)
     (hb : σ.join a.sid c r q = true) : Earlier (ofTrace (l ++ [a])) co r q := by
   have := hc.strictTotal

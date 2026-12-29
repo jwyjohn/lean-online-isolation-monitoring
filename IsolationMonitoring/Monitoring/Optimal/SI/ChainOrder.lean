@@ -41,6 +41,7 @@ def optLt (blt : ρ → ρ → Prop) : Option ρ → Option ρ → Prop
   | some x, some y => blt x y
   | _, none => False
 
+/-- A strict total order extends to a strict total order with `none` as the least element. -/
 theorem optLt_strictTotal [IsStrictTotalOrder ρ blt] :
     IsStrictTotalOrder (Option ρ) (optLt blt) where
   trichotomous x y hxy hyx := by
@@ -72,6 +73,8 @@ def lexCo (blt : ρ → ρ → Prop) (tie : τ → τ → Prop) (lab : τ → Op
   optLt blt (blk lab a) (blk lab b) ∨
     (blk lab a = blk lab b ∧ (pos lab a < pos lab b ∨ (pos lab a = pos lab b ∧ tie a b)))
 
+/-- If `blt` and `tie` are strict total orders, `lexCo` gives a strict total order for
+every choice of labels. -/
 theorem lexCo_strictTotal [IsStrictTotalOrder ρ blt] [IsStrictTotalOrder τ tie]
     (lab : τ → Option (ρ × ℕ)) : IsStrictTotalOrder τ (lexCo blt tie lab) := by
   have := optLt_strictTotal (blt := blt)

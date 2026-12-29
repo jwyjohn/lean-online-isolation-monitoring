@@ -21,6 +21,9 @@ This file gives the properties of a state of the chain checker that do not depen
 
 * `Chain.Core.lt_iff`, `Chain.Core.link_iff`, `Chain.Core.join_iff`: the three orders as
   propositions.
+* `Chain.Core.WF.mem_ends` and `Chain.Core.WF.pairs_subset`: only first versions have a
+  last index in the map or occur in the pairs of the order.
+* `Chain.Core.WF.len_le`: each chain length is at most the number of stored versions.
 * `Chain.Core.WF.join_irrefl`, `Chain.Core.WF.join_trans`: the order `join` is a strict partial
   order if the chain of `r` is not before the chain of the session.
 * `Chain.Core.wf_empty`, `Chain.Core.WF.move`, `Chain.Core.WF.newRoot`,
@@ -92,25 +95,28 @@ variable [DecidableEq ν] {σ σ' : Core ν} {s : ℕ} {x y : ν × ℕ} {m t r 
 
 /-! ### The orders as propositions -/
 
+/-- Entries in one chain use the order of the indices. Other entries use the chain order. -/
 theorem lt_iff : σ.lt x y = true ↔
     (x.1 = y.1 ∧ x.2 < y.2) ∨ (x.1 ≠ y.1 ∧ σ.before x.1 y.1 = true) := by
   unfold lt
   by_cases h : x.1 = y.1 <;> simp [h]
 
+/-- A pair in `link` is an old pair or goes from `m` or a predecessor to `t` or a successor. -/
 theorem link_iff : σ.link m t p q = true ↔
     σ.before p q = true ∨ ((p = m ∨ σ.before p m = true) ∧ (q = t ∨ σ.before t q = true)) := by
-  simp [link]
+  simp [link, linkPairs, before, Finset.mem_image, Prod.exists]
 
+/-- A pair in `join` is old or comes from linking the current root of `s` to a different `r`. -/
 theorem join_iff : σ.join s r p q = true ↔ σ.before p q = true ∨
     ∃ x, σ.cur s = some x ∧ x.1 ≠ r ∧ (p = x.1 ∨ σ.before p x.1 = true) ∧
       (q = r ∨ σ.before r q = true) := by
-  unfold join
+  unfold join joinPairs
   cases h : σ.cur s with
-  | none => simp
+  | none => simp [before]
   | some x =>
     by_cases e : x.1 = r
-    · simp [e]
-    · simp [e, link_iff]
+    · simp [e, before]
+    · simpa [e, link] using (link_iff (σ := σ) (m := x.1) (t := r) (p := p) (q := q))
 
 theorem before_le_join (h : σ.before p q = true) : σ.join s r p q = true :=
   join_iff.mpr (Or.inl h)
@@ -130,7 +136,8 @@ theorem blocked_eq_true_iff :
   unfold blocked
   cases h : σ.cur s <;> simp
 
-theorem before_eq_false_of_lt (h : σ.lt y x = false) (hne : y.1 ≠ x.1) :
+/-- For different chains, a false order test on entries gives a false test on their roots. -/
+theorem before_eq_false_of_lt_eq_false (h : σ.lt y x = false) (hne : y.1 ≠ x.1) :
     σ.before y.1 x.1 = false := by
   rw [← Bool.not_eq_true] at h ⊢
   exact fun hb => h (lt_iff.mpr (Or.inr ⟨hne, hb⟩))
@@ -139,8 +146,8 @@ theorem le_of_lt_eq_false (h : σ.lt y x = false) (he : y.1 = x.1) : x.2 ≤ y.2
   rw [← Bool.not_eq_true, lt_iff] at h
   exact Nat.le_of_not_lt fun hlt => h (Or.inl ⟨he, hlt⟩)
 
-theorem move_eq_some_iff : σ.move s y = some σ' ↔ σ.blocked s y = false ∧
-    σ' = { σ with before := σ.join s y.1, cur := Function.update σ.cur s (some y) } := by
+/-- A move succeeds exactly when the test permits it and the result is `moved`. -/
+theorem move_eq_some_iff : σ.move s y = some σ' ↔ σ.blocked s y = false ∧ σ' = σ.moved s y := by
   unfold move
   cases hb : σ.blocked s y
   · simp only [Bool.false_eq_true, ite_false, Option.some.injEq, true_and]
@@ -192,7 +199,6 @@ structure WF (σ : Core ν) : Prop where
   /-- The entry of a session is the entry of a version. -/
   cur_ver : ∀ {s x}, σ.cur s = some x → ∃ v, σ.ver v = some x
 
-omit [DecidableEq ν] in
 /-- The chain of a version has a first version. -/
 theorem WF.ver_root_some (h : σ.WF) {d : ℕ} (hv : σ.ver v = some (r, d)) :
     σ.ver r = some (r, 0) := by
@@ -201,7 +207,6 @@ theorem WF.ver_root_some (h : σ.WF) {d : ℕ} (hv : σ.ver v = some (r, d)) :
   rw [e] at hw
   exact hw
 
-omit [DecidableEq ν] in
 /-- A value that is not a version is not the name of a chain. -/
 theorem WF.len_eq_zero (h : σ.WF) (hc : σ.ver c = none) : σ.len c = 0 := by
   by_contra hne
@@ -210,18 +215,47 @@ theorem WF.len_eq_zero (h : σ.WF) (hc : σ.ver c = none) : σ.len c = 0 := by
   rw [e, hc] at hw
   cases hw
 
-omit [DecidableEq ν] in
+/-- The keys of the map of last indices are exactly the first versions of the chains. -/
+theorem WF.mem_ends (h : σ.WF) : r ∈ σ.ends.keys ↔ σ.ver r = some (r, 0) := by
+  rw [Finmap.mem_keys, Finmap.mem_iff]
+  constructor
+  · rintro ⟨i, hi⟩
+    obtain ⟨v, hv⟩ := h.len_ver (r := r) (d := 0) (by simp [len, hi])
+    exact h.ver_root_some hv
+  · intro hv
+    have hpos := h.ver_lt_len hv
+    cases he : σ.ends.lookup r with
+    | none => simp [len, he] at hpos
+    | some i => exact ⟨i, rfl⟩
+
+/-- Both versions of each stored pair are first versions of chains. -/
+theorem WF.pairs_subset (h : σ.WF) : σ.pairs ⊆ σ.ends.keys ×ˢ σ.ends.keys := by
+  rintro ⟨p, q⟩ hpq
+  obtain ⟨hp, hq⟩ := h.before_root (p := p) (q := q) (decide_eq_true hpq)
+  exact Finset.mk_mem_product (h.mem_ends.mpr hp) (h.mem_ends.mpr hq)
+
+/-- The length of each chain is at most the number of stored versions. -/
+theorem WF.len_le (h : σ.WF) (r : ν) : σ.len r ≤ σ.versions.keys.card := by
+  let index := fun v => ((σ.ver v).map Prod.snd).getD 0
+  have hs : Finset.range (σ.len r) ⊆ σ.versions.keys.image index := by
+    intro d hd
+    obtain ⟨v, hv⟩ := h.len_ver (Finset.mem_range.mp hd)
+    refine Finset.mem_image.mpr ⟨v, Finmap.mem_keys.mpr (Finmap.mem_of_lookup_eq_some hv), ?_⟩
+    simp [index, hv]
+  exact (Finset.card_range _).symm.trans_le ((Finset.card_le_card hs).trans Finset.card_image_le)
+
 /-- The state before the first arrival is well-formed. -/
 theorem wf_empty : (empty : Core ν).WF where
-  ver_lt_len h := by simp [empty] at h
-  len_ver h := by simp [empty] at h
-  ver_root h := by simp [empty] at h
-  ver_inj h := by simp [empty] at h
-  before_irrefl _ := rfl
-  before_trans h := by simp [empty] at h
-  before_root h := by simp [empty] at h
-  cur_ver h := by simp [empty] at h
+  ver_lt_len h := by simp [empty, ver] at h
+  len_ver h := by simp [empty, len] at h
+  ver_root h := by simp [empty, ver] at h
+  ver_inj h := by simp [empty, ver] at h
+  before_irrefl _ := by simp [empty, before]
+  before_trans h := by simp [empty, before] at h
+  before_root h := by simp [empty, before] at h
+  cur_ver h := by simp [empty, cur] at h
 
+/-- In a well-formed state the order after `join` is transitive. -/
 theorem WF.join_trans (h : σ.WF) (h₁ : σ.join s r p q = true) (h₂ : σ.join s r q u = true) :
     σ.join s r p u = true := by
   rw [join_iff] at h₁ h₂ ⊢
@@ -286,11 +320,11 @@ theorem WF.move (h : σ.WF) (hy : σ.ver u = some y) (hm : σ.move s y = some σ
   have hroot : σ.ver y.1 = some (y.1, 0) := h.ver_root_some (r := y.1) (d := y.2) hy
   refine ⟨h.ver_lt_len, h.len_ver, h.ver_root, h.ver_inj, ?_, ?_, ?_, ?_⟩
   · exact h.join_irrefl fun x hx hne =>
-      before_eq_false_of_lt (blocked_eq_false_iff.mp hb x hx) (Ne.symm hne)
+      before_eq_false_of_lt_eq_false (blocked_eq_false_iff.mp hb x hx) (Ne.symm hne)
   · exact fun h₁ h₂ => h.join_trans h₁ h₂
   · exact fun hpq => h.join_root (f := σ.ver) (fun hw => hw) hroot hpq
   · intro s' x hx
-    change Function.update σ.cur s (some y) s' = some x at hx
+    rw [cur_moved] at hx
     by_cases e : s' = s
     · rw [e, Function.update_self] at hx
       exact ⟨u, hy.trans hx⟩
@@ -310,9 +344,8 @@ theorem WF.newRoot (h : σ.WF) (hc : σ.ver c = none) : (σ.newRoot s c).WF := b
     rw [← Bool.not_eq_true]
     exact fun hb => hne (h.before_root hb).1 rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals simp only [ver_newRoot, len_newRoot, cur_newRoot, before_newRoot]
   · intro v r d hv
-    change Function.update σ.ver c (some (c, 0)) v = some (r, d) at hv
-    change d < Function.update σ.len c 1 r
     by_cases e : v = c
     · rw [e, Function.update_self] at hv
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hv)
@@ -322,17 +355,14 @@ theorem WF.newRoot (h : σ.WF) (hc : σ.ver c = none) : (σ.newRoot s c).WF := b
       rw [Function.update_of_ne (hne (h.ver_root_some hv))]
       exact h.ver_lt_len hv
   · intro r d hd
-    change d < Function.update σ.len c 1 r at hd
     by_cases e : r = c
     · rw [e, Function.update_self] at hd
       refine ⟨c, ?_⟩
-      change Function.update σ.ver c (some (c, 0)) c = some (r, d)
       rw [Function.update_self, e, Nat.lt_one_iff.mp hd]
     · rw [Function.update_of_ne e] at hd
       obtain ⟨v, hv⟩ := h.len_ver hd
       exact ⟨v, hold hv⟩
   · intro v r hv
-    change Function.update σ.ver c (some (c, 0)) v = some (r, 0) at hv
     by_cases e : v = c
     · rw [e, Function.update_self] at hv
       rw [e]
@@ -340,8 +370,6 @@ theorem WF.newRoot (h : σ.WF) (hc : σ.ver c = none) : (σ.newRoot s c).WF := b
     · rw [Function.update_of_ne e] at hv
       exact h.ver_root hv
   · intro v v' x hv hv'
-    change Function.update σ.ver c (some (c, 0)) v = some x at hv
-    change Function.update σ.ver c (some (c, 0)) v' = some x at hv'
     by_cases e : v = c
     · by_cases e' : v' = c
       · rw [e, e']
@@ -360,11 +388,9 @@ theorem WF.newRoot (h : σ.WF) (hc : σ.ver c = none) : (σ.newRoot s c).WF := b
   · exact fun hpq => h.join_root (f := Function.update σ.ver c (some (c, 0))) (fun hw => hold hw)
       (Function.update_self ..) hpq
   · intro s' x hx
-    change Function.update σ.cur s (some (c, 0)) s' = some x at hx
     by_cases e : s' = s
     · rw [e, Function.update_self] at hx
       refine ⟨c, ?_⟩
-      change Function.update σ.ver c (some (c, 0)) c = some x
       rw [Function.update_self]
       exact hx
     · rw [Function.update_of_ne e] at hx
@@ -386,9 +412,8 @@ theorem WF.newChild (h : σ.WF) (hy : σ.ver u = some y) (hc : σ.ver c = none)
   have key : ∀ {w : ν}, σ.ver w = some (y.1, y.2 + 1) → False := fun hw =>
     hlast (h.ver_lt_len hw)
   refine ⟨?_, ?_, ?_, ?_, h.before_irrefl, fun h₁ h₂ => h.before_trans h₁ h₂, ?_, ?_⟩
+  all_goals simp only [ver_newChild, len_newChild, cur_newChild, before_newChild]
   · intro v r d hv
-    change Function.update σ.ver c (some (y.1, y.2 + 1)) v = some (r, d) at hv
-    change d < Function.update σ.len y.1 (y.2 + 2) r
     by_cases e : v = c
     · rw [e, Function.update_self] at hv
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hv)
@@ -403,12 +428,10 @@ theorem WF.newChild (h : σ.WF) (hy : σ.ver u = some y) (hc : σ.ver c = none)
       · rw [Function.update_of_ne er]
         exact hd
   · intro r d hd
-    change d < Function.update σ.len y.1 (y.2 + 2) r at hd
     by_cases er : r = y.1
     · rw [er, Function.update_self] at hd
       by_cases ed : d = y.2 + 1
       · refine ⟨c, ?_⟩
-        change Function.update σ.ver c (some (y.1, y.2 + 1)) c = some (r, d)
         rw [Function.update_self, er, ed]
       · obtain ⟨v, hv⟩ := h.len_ver (r := y.1) (d := d) (by omega)
         refine ⟨v, ?_⟩
@@ -418,15 +441,12 @@ theorem WF.newChild (h : σ.WF) (hy : σ.ver u = some y) (hc : σ.ver c = none)
       obtain ⟨v, hv⟩ := h.len_ver hd
       exact ⟨v, hold hv⟩
   · intro v r hv
-    change Function.update σ.ver c (some (y.1, y.2 + 1)) v = some (r, 0) at hv
     by_cases e : v = c
     · rw [e, Function.update_self] at hv
       exact absurd (Prod.mk.inj (Option.some.inj hv)).2 (Nat.succ_ne_zero _)
     · rw [Function.update_of_ne e] at hv
       exact h.ver_root hv
   · intro v v' x hv hv'
-    change Function.update σ.ver c (some (y.1, y.2 + 1)) v = some x at hv
-    change Function.update σ.ver c (some (y.1, y.2 + 1)) v' = some x at hv'
     by_cases e : v = c
     · by_cases e' : v' = c
       · rw [e, e']
@@ -444,11 +464,9 @@ theorem WF.newChild (h : σ.WF) (hy : σ.ver u = some y) (hc : σ.ver c = none)
     have hpq' := h.before_root (p := p) (q := q) hpq
     exact ⟨hold hpq'.1, hold hpq'.2⟩
   · intro s' x hx
-    change Function.update σ.cur s (some (y.1, y.2 + 1)) s' = some x at hx
     by_cases e : s' = s
     · rw [e, Function.update_self] at hx
       refine ⟨c, ?_⟩
-      change Function.update σ.ver c (some (y.1, y.2 + 1)) c = some x
       rw [Function.update_self]
       exact hx
     · rw [Function.update_of_ne e] at hx
@@ -457,7 +475,6 @@ theorem WF.newChild (h : σ.WF) (hy : σ.ver u = some y) (hc : σ.ver c = none)
 
 /-! ### The cases of the step -/
 
-omit [DecidableEq ν] in
 /-- The entries of the resolved reads of an arrival. -/
 theorem mem_readEntries :
     y ∈ σ.readEntries a ↔ ∃ v, ((), v) ∈ a.txn.extReads ∧ σ.ver v = some y := by

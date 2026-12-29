@@ -5,13 +5,13 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.GraphForm
 /-!
 # Snapshot Isolation and Serializability with one key
 
-The two levels agree on each history with one key. A serial order can keep the order of the
-writers in a commit order for Snapshot Isolation. The axiom Conflict puts each update before
+The two levels agree on each history with one key. A commit order for SER can keep the writer
+order of a commit order for Snapshot Isolation. The axiom Conflict puts each update before
 the other later writers. For a reader that does not write, the axiom Prefix puts each of its
 predecessors before these writers. Thus we can put the reader before these writers too.
 
 * `History.sat_si_iff_ser_oneKey` gives the equivalence for a history.
-* `Chain.siIffSerOneKey` gives it for inputs without a late writer.
+* `Chain.siIffSerOneKey` gives it for every input.
 -/
 
 @[expose] public section
@@ -99,9 +99,8 @@ theorem History.sat_si_iff_ser_oneKey (H : History Unit ν) : H ⊨ .si ↔ H �
     exact Std.Irrefl.irrefl w (IsTrans.trans _ _ _ hwt htw)
   exact hle _ _ (Or.inl (Or.inr ⟨hw, toAbs_writes_of_wrK hr, hwp⟩))
 
-/-- With one key, Snapshot Isolation and Serializability agree on each input without
-a late writer. -/
-theorem Chain.siIffSerOneKey (l : List (Arrival Unit ν)) (_h : Admissible.noLateWriter l) :
+/-- With one key, Snapshot Isolation and Serializability agree on every input. -/
+theorem Chain.siIffSerOneKey (l : List (Arrival Unit ν)) :
     ofTrace l ⊨ .si ↔ ofTrace l ⊨ .ser :=
   sat_si_iff_ser_oneKey _
 

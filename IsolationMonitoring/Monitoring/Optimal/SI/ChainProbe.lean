@@ -29,9 +29,14 @@ open Optimal.CC.OneKey (readTxn writeTxn intConsistent_readTxn intConsistent_wri
 variable {ν : Type} [DecidableEq ν] {l k : List (Arrival Unit ν)} {σ τ : Core ν}
   {a b c : ν} {s g : ℕ} {x x' y y' : ν × ℕ}
 
-/-- A read in a session without a current version gives it the entry `x`. -/
+/-- Set the entry of session `s` to `x` and keep the order. -/
 def Core.setCur (σ : Core ν) (s : ℕ) (x : ν × ℕ) : Core ν :=
-  { σ with cur := Function.update σ.cur s (some x) }
+  { σ with sessions := σ.sessions.insert s x }
+
+omit [DecidableEq ν] in
+/-- After `setCur`, the session query gives the new entry. -/
+theorem Core.cur_setCur_self : (σ.setCur s x).cur s = some x :=
+  Finmap.lookup_insert σ.sessions
 
 /-- The transaction reads two values of the key. -/
 def twoReads (a b : ν) : Txn Unit ν := ⟨[.read () a, .read () b]⟩
@@ -43,7 +48,7 @@ theorem step_read (ha : σ.ver a = some x) :
 theorem step_read_new (ha : σ.ver a = some x) (hg : σ.cur g = none) :
     σ.step ⟨g, readTxn a⟩ = some (σ.setCur g x) := by
   rw [step_read ha]
-  simp [Core.move, Core.blocked, Core.join, hg, Core.setCur]
+  simp [Core.move, Core.moved, Core.blocked, Core.joinPairs, hg, Core.setCur]
 
 theorem step_write : σ.step ⟨s, writeTxn c⟩ = some (σ.newRoot s c) := by
   simp [Core.step, Core.readEntries]
@@ -125,7 +130,8 @@ theorem read (ha : σ.ver a = some x) (ha' : τ.ver a = some x') (hg : σ.cur g 
     (h.right.concat_of_not_writes (intConsistent_readTxn a) (not_writes_readTxn a))
     (step_read_new ha hg) (step_read_new ha' hg')
 
-/-- The session writes a new value that differs from the value of the test. -/
+/-- Assume infinitely many values.
+The session writes a new value that differs from the value of the test. -/
 theorem write [Infinite ν] (s : ℕ) (a : ν) :
     ∃ c, c ≠ a ∧ σ.ver c = none ∧ τ.ver c = none ∧
       Agree (l ++ [⟨s, writeTxn c⟩]) (k ++ [⟨s, writeTxn c⟩]) (σ.newRoot s c) (τ.newRoot s c) := by
@@ -143,7 +149,8 @@ theorem write [Infinite ν] (s : ℕ) (a : ν) :
   exact ⟨c, hne, h₁.fresh hl (by simp), h₂.fresh hk (by simp),
     h.next hl hk step_write step_write⟩
 
-/-- The two inputs have the same versions. After a new write, a transaction reads the new
+/-- Assume infinitely many values.
+The two inputs have the same versions. After a new write, a transaction reads the new
 value and the value under test. The step succeeds exactly when the latter has no writer. -/
 theorem version [Infinite ν] (a : ν) : σ.ver a = none ↔ τ.ver a = none := by
   obtain ⟨c, hn, _, _, h'⟩ := h.write 0 a
@@ -151,10 +158,9 @@ theorem version [Infinite ν] (a : ν) : σ.ver a = none ↔ τ.ver a = none := 
   have hw : ∀ k, ¬ (twoReads c a).Writes k := fun _ => Txn.lastWrite_eq_none.mp rfl
   have he := h'.step (t := ⟨0, twoReads c a⟩) (h'.left.concat_of_not_writes hr hw)
     (h'.right.concat_of_not_writes hr hw)
-  rw [step_twoReads h'.wf (x := (c, 0)) (by simp [Core.newRoot]) (by simp [Core.newRoot]) hn,
-    step_twoReads h'.symm.wf (x := (c, 0)) (by simp [Core.newRoot]) (by simp [Core.newRoot]) hn]
-    at he
-  simpa [Core.newRoot, Function.update_of_ne hn.symm] using he
+  rw [step_twoReads h'.wf (x := (c, 0)) (by simp) (by simp) hn,
+    step_twoReads h'.symm.wf (x := (c, 0)) (by simp) (by simp) hn] at he
+  simpa [Function.update_of_ne hn.symm] using he
 
 /-- A read of a version tests whether it precedes the current version of the session. -/
 theorem blocked (ha : σ.ver a = some x) (ha' : τ.ver a = some x') (s : ℕ) :
@@ -170,7 +176,8 @@ theorem lt (ha : σ.ver a = some x) (ha' : τ.ver a = some x')
     (hb : σ.ver b = some y) (hb' : τ.ver b = some y') : σ.lt x y = τ.lt x' y' := by
   obtain ⟨g, hg, hg'⟩ := h.unused
   have he := (h.read hb hb' hg hg').blocked (a := a) (x := x) (x' := x') ha ha' g
-  simpa [Core.blocked, Core.setCur, Core.lt] using he
+  simp only [Core.blocked, Core.cur_setCur_self] at he
+  exact he
 
 end Agree
 
@@ -181,7 +188,6 @@ def Core.rootLe (σ : Core ν) (p q : ν) : Prop := p = q ∨ σ.before p q = tr
 def Core.past (σ : Core ν) (s : ℕ) (p : ν) : Prop :=
   ∃ y, σ.cur s = some y ∧ σ.rootLe p y.1
 
-omit [DecidableEq ν] in
 theorem Core.WF.rootLe_antisymm (wf : σ.WF) (hab : σ.rootLe a b) (hba : σ.rootLe b a) :
     a = b := by
   rcases hab with e | hab
@@ -192,7 +198,6 @@ theorem Core.WF.rootLe_antisymm (wf : σ.WF) (hab : σ.rootLe a b) (hba : σ.roo
   rw [wf.before_irrefl] at h
   cases h
 
-omit [DecidableEq ν] in
 theorem Core.WF.ne_fresh (wf : σ.WF) (ha : σ.ver a = some x) (hc : σ.ver c = none) :
     x.1 ≠ c := by
   intro he
@@ -223,26 +228,29 @@ namespace Agree
 variable (h : Agree l k σ τ)
 include h
 
-/-- The session writes a new version. Its order relative to an old version tests the order
+/-- Assume infinitely many values.
+The session writes a new version. Its order relative to an old version tests the order
 of that chain relative to the old chain of the session. -/
 theorem current [Infinite ν] (ha : σ.ver a = some x) (ha' : τ.ver a = some x') (s : ℕ) :
     σ.past s x.1 ↔ τ.past s x'.1 := by
   obtain ⟨c, hn, hc, hc', h'⟩ := h.write s a
   rw [← h.wf.lt_newRoot ha hc, ← h.symm.wf.lt_newRoot ha' hc']
   have he := h'.lt (a := a) (b := c) (x := x) (x' := x') (y := (c, 0)) (y' := (c, 0))
-    (by simp [Core.newRoot, Function.update_of_ne hn.symm, ha])
-    (by simp [Core.newRoot, Function.update_of_ne hn.symm, ha'])
-    (by simp [Core.newRoot]) (by simp [Core.newRoot])
+    (by simp [Function.update_of_ne hn.symm, ha])
+    (by simp [Function.update_of_ne hn.symm, ha'])
+    (by simp) (by simp)
   rw [he]
 
-/-- A read in an unused session makes its version current.
+/-- Assume infinitely many values.
+A read in an unused session makes its version current.
 The test of the session now compares the chains of two versions. -/
 theorem chain [Infinite ν] (ha : σ.ver a = some x) (ha' : τ.ver a = some x')
     (hb : σ.ver b = some y) (hb' : τ.ver b = some y') :
     σ.rootLe x.1 y.1 ↔ τ.rootLe x'.1 y'.1 := by
   obtain ⟨g, hg, hg'⟩ := h.unused
   have he := (h.read hb hb' hg hg').current (a := a) (x := x) (x' := x') ha ha' g
-  simpa [Core.past, Core.setCur, Core.rootLe] using he
+  simp [Core.past, Core.cur_setCur_self] at he
+  exact he
 
 end Agree
 

@@ -9,8 +9,8 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.ChainState
 
 * `Chain.Slot H σ x w` relates the entry `x` to its writer `w`.
 * `Chain.Inv H σ lab` relates a state to a history and labels of its transactions.
-* `Chain.Inv.sat` constructs a serial order from these labels.
-* `Chain.Inv.lt_co` shows that each serial order respects the order of the versions.
+* `Chain.Inv.sat` constructs a commit order for SER from these labels.
+* `Chain.Inv.lt_co` shows that each commit order for SER respects the order of the versions.
 * `Chain.Inv.roots` gives the order of two chains from the order of two of their writers.
 -/
 
@@ -60,7 +60,7 @@ theorem Earlier.trans [IsTrans TxnId co] {p : ν} (h : Earlier H co p r) (h' : E
   exact ⟨a, c, ha, hc, IsTrans.trans _ _ _ hab hbc⟩
 
 /-- The state describes the versions, the order of the chains and the progress of each
-session. The labels give positions for a serial order. -/
+session. The labels give positions for a commit order for SER. -/
 structure Inv (H : History Unit ν) (σ : Core ν) (lab : TxnId → Option (ν × ℕ)) : Prop where
   /-- The state is well-formed. -/
   wf : σ.WF
@@ -80,7 +80,7 @@ structure Inv (H : History Unit ν) (σ : Core ν) (lab : TxnId → Option (ν �
   /-- A transaction in the session wrote or read the current version. -/
   current : ∀ {s x}, σ.cur s = some x →
     ∃ w t, Slot H σ x w ∧ t ∈ H ∧ t.sid = s ∧ (w = t ∨ H.toAbs.wrK () w t)
-  /-- Each serial order respects the order of the chains. -/
+  /-- Each commit order for SER respects the order of the chains. -/
   before : ∀ {co}, IsCommitOrder .ser H.toAbs co →
     ∀ {r q}, σ.before r q = true → Earlier H co r q
 
@@ -96,7 +96,7 @@ theorem of_writes (h : Inv H σ lab) (hd : H.Differentiated) (hw : H.toAbs.Write
   obtain ⟨⟨r, d⟩, he⟩ := Option.isSome_iff_exists.mp ((h.ver c).mpr (by simp [hc]))
   exact ⟨r, d, c, he, hc⟩
 
-/-- For a differentiated history with the invariant, the labels give a serial order.
+/-- For a differentiated history with the invariant, the labels give a commit order for SER.
 The proof extends the order of the chains and uses a total extension of session order
 to resolve ties. -/
 theorem sat (h : Inv H σ lab) (hd : H.Differentiated) : H ⊨ .ser := by
@@ -212,7 +212,7 @@ theorem roots (h : Inv H σ lab) (hc : IsCommitOrder .ser H.toAbs co)
   · exact hub
   · exact IsTrans.trans _ _ _ ha' hub
 
-/-- If the state orders two versions, each serial order puts their writers in this order. -/
+/-- If the state orders two versions, each commit order for SER orders their writers this way. -/
 theorem lt_co (h : Inv H σ lab) (hc : IsCommitOrder .ser H.toAbs co)
     (hu : Slot H σ x u) (hv : Slot H σ y v) (hlt : σ.lt x y = true) : co u v := by
   have := hc.strictTotal

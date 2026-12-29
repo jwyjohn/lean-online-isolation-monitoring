@@ -14,9 +14,10 @@ Lost update separates them from Causal Consistency.
   with all checkers correct on the larger set `Admissible.noLateWriter`.
   The type of values must be infinite. The proof uses the probes of `Chain.Agree`.
 * `Chain.run_eq_iff` characterizes equality of states by the verdicts of common continuations.
-* `Chain.ncard_le` and `Chain.usesBits` compare the checker with each checker correct
-  on the larger set `Admissible.noLateWriter`. The state count assumes a finite image
-  for the comparison checker on the set in question.
+* `Chain.ncard_le`, `Chain.isLeast_ncard` and `Chain.usesBits` compare the checker with
+  checkers correct on the larger set `Admissible.noLateWriter`. The bounds count the states
+  that the checker reaches on the specified inputs. A bound of `b` bits permits at most
+  `2 ^ b` such states. The minimum compares checkers with finite image on these inputs.
 * `Chain.exactRel_writerFirst` and `Chain.run_eq_iff_writerFirst` use the bridge
   `OnlineChecker.Exact.exactRel_writerFirst` for inputs with the same admissible continuations.
 * `Chain.lostUpdate_levels` gives the verdicts for lost update.
@@ -30,7 +31,7 @@ open History OnlineChecker
 
 variable {ν : Type} [DecidableEq ν] {I : Level} {l k : List (Arrival Unit ν)}
 
-/-- The chain checker monitors both levels from Snapshot Isolation through Serializability. -/
+/-- On inputs without a late writer, the chain checker monitors SI and SER. -/
 theorem monitors (hI : .si ≤ I) : (chainChecker ν).Monitors I Admissible.noLateWriter :=
   fun l hl => ⟨fun hv => ((monitors_ser l hl).mp hv).mono (Level.le_ser I),
     fun hs => (monitors_si l hl).mpr (hs.mono hI)⟩
@@ -107,6 +108,17 @@ theorem ncard_le (hI : .si ≤ I) {C : OnlineChecker Unit ν}
     (hQ : ∀ l ∈ Q, Admissible.noLateWriter l) (hfin : (C.run '' Q).Finite) :
     ((chainChecker ν).run '' Q).ncard ≤ (C.run '' Q).ncard :=
   (exact_noLateWriter hI).ncard_le hm hQ hfin
+
+/-- Assume infinitely many values and a finite image of the chain checker on `Q`.
+For SI or SER, the chain checker reaches the fewest states on `Q` among checkers with
+finite image on `Q` that are correct on the larger set `Admissible.noLateWriter`.
+Each input in `Q` must be in that set. The bridge is
+`OnlineChecker.Exact.exactRel_writerFirst`. -/
+theorem isLeast_ncard (hI : .si ≤ I) {Q : Set (List (Arrival Unit ν))}
+    (hQ : ∀ l ∈ Q, Admissible.noLateWriter l) (hfin : ((chainChecker ν).run '' Q).Finite) :
+    IsLeast {n | ∃ D : OnlineChecker Unit ν, D.Monitors I Admissible.noLateWriter ∧
+      (D.run '' Q).Finite ∧ (D.run '' Q).ncard = n} ((chainChecker ν).run '' Q).ncard :=
+  (exact_noLateWriter hI).isLeast_ncard (monitors hI) hQ hfin
 
 /-- Assume infinitely many values. The chain checker meets each bit bound on admissible inputs
 that a checker correct on the larger set `Admissible.noLateWriter` meets. The bridge is

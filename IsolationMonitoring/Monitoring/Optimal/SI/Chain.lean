@@ -1,6 +1,8 @@
 module
 
 public import IsolationMonitoring.Checker.Online
+public import Mathlib.Data.Finmap
+public import Mathlib.Data.Finset.Prod
 
 /-!
 # The chain checker for one key
@@ -12,8 +14,12 @@ Causal Consistency.
 
 In a successful step, a transaction that reads a version and writes the key gives the next
 version of a chain. A transaction that writes the key and reads no version starts a new chain.
+The root of a chain is its first version.
 The checker keeps the chains, a strict partial order on them and a current entry for each
-session that read or wrote a version.
+session that read or wrote a version. Three finite maps store the version entries, the last
+index of each chain and the session entries. A finite set stores the pairs of the order.
+`Chain.Core.ext` shows that the four queries determine all the data. The query equations for
+`moved`, `newRoot` and `newChild` describe the changes to the four tables.
 
 ## Main definitions
 
@@ -25,12 +31,12 @@ session that read or wrote a version.
   * `cur s`: the entry of the last version that a transaction of session `s` read or wrote.
 * `Chain.Core.lt σ x y`: the version with entry `x` precedes the version with entry `y`
   by chain index or the stored order.
-* `Chain.Core.link σ m t`: the order `before` with the new pair `(m, t)` and the pairs that
-  follow from it.
+* `Chain.Core.linkPairs σ m t`: the order `before` with the new pair `(m, t)` and the pairs that
+  follow from it. `Chain.Core.link` tests membership.
 * `Chain.Core.blocked σ s y`: the version with entry `y` is before the version of the session
   `s`.
-* `Chain.Core.join σ s r`: if session `s` has a different root, put that root before `r`.
-  Otherwise keep `before`.
+* `Chain.Core.joinPairs σ s r`: if session `s` has a different root, put that root before `r`.
+  Otherwise keep `before`. `Chain.Core.join` tests membership.
 * `Chain.Core.move σ s y`: the session `s` moves to the entry `y`. The result is `none` if the
   version of `y` is before the version of the session.
 * `Chain.Core.newRoot`, `Chain.Core.newChild`: the state with a new first version of a chain,
@@ -50,31 +56,69 @@ variable {ν : Type}
 
 /-- The data of a state of the chain checker without a violation. -/
 structure Core (ν : Type) where
-  /-- The entry of each version: the first version of its chain and its index in the chain. -/
-  ver : ν → Option (ν × ℕ)
-  /-- The number of versions of the chain with a given first version. -/
-  len : ν → ℕ
-  /-- A strict partial order on the first versions of the chains. -/
-  before : ν → ν → Bool
-  /-- The entry of the version of each session. -/
-  cur : ℕ → Option (ν × ℕ)
+  /-- Each version maps to the first version of its chain and its index in the chain. -/
+  versions : Finmap (fun _ : ν => ν × ℕ)
+  /-- The first version of each chain maps to its last index. -/
+  ends : Finmap (fun _ : ν => ℕ)
+  /-- The pairs of first versions in the strict order of the chains. -/
+  pairs : Finset (ν × ν)
+  /-- Each session with a current version maps to its entry. -/
+  sessions : Finmap (fun _ : ℕ => ν × ℕ)
+  deriving DecidableEq
 
 namespace Core
 
 /-- The state before the first arrival. -/
-def empty : Core ν := ⟨fun _ => none, fun _ => 0, fun _ _ => false, fun _ => none⟩
+def empty : Core ν := ⟨∅, ∅, ∅, ∅⟩
+
+/-- The entry of the current version of session `s`, if it has one. -/
+def cur (σ : Core ν) (s : ℕ) : Option (ν × ℕ) := σ.sessions.lookup s
 
 variable [DecidableEq ν]
+
+/-- The entry of version `v`, if the checker has seen its writer. -/
+def ver (σ : Core ν) (v : ν) : Option (ν × ℕ) := σ.versions.lookup v
+
+/-- The length of the chain that starts at `r`. A missing entry gives length zero. -/
+def len (σ : Core ν) (r : ν) : ℕ := ((σ.ends.lookup r).map Nat.succ).getD 0
+
+/-- The chain that starts at `p` precedes the chain that starts at `q`. -/
+def before (σ : Core ν) (p q : ν) : Bool := decide ((p, q) ∈ σ.pairs)
+
+/-- Equal answers to all four queries give equal states. -/
+@[ext] theorem ext {σ τ : Core ν} (hv : σ.ver = τ.ver) (hl : σ.len = τ.len)
+    (hb : σ.before = τ.before) (hc : σ.cur = τ.cur) : σ = τ := by
+  have ev : σ.versions = τ.versions := Finmap.ext_lookup fun v => congrFun hv v
+  have el : σ.ends = τ.ends := by
+    apply Finmap.ext_lookup
+    intro r
+    have e := congrFun hl r
+    unfold len at e
+    cases hs : σ.ends.lookup r <;> cases ht : τ.ends.lookup r <;> simp [hs, ht] at e ⊢
+    exact e
+  have eb : σ.pairs = τ.pairs := by
+    apply Finset.ext
+    rintro ⟨p, q⟩
+    simpa only [before, decide_eq_true_eq] using Bool.eq_iff_iff.mp (congrFun (congrFun hb p) q)
+  have ec : σ.sessions = τ.sessions := Finmap.ext_lookup fun s => congrFun hc s
+  cases σ
+  cases τ
+  exact (Core.mk.injEq ..).mpr ⟨ev, el, eb, ec⟩
 
 /-- The version with entry `x` has a smaller index in the same chain as `y`, or its chain
 precedes the chain of `y` in the stored order. -/
 def lt (σ : Core ν) (x y : ν × ℕ) : Bool :=
   if x.1 = y.1 then decide (x.2 < y.2) else σ.before x.1 y.1
 
-/-- The order `before` with the new pair `(m, t)` and the pairs that follow from it by
-transitivity. -/
+/-- Add all pairs from `m` and its predecessors to `t` and its successors. -/
+def linkPairs (σ : Core ν) (m t : ν) : Finset (ν × ν) :=
+  let xs := insert m ((σ.pairs.filter fun p => p.2 = m).image Prod.fst)
+  let ys := insert t ((σ.pairs.filter fun p => p.1 = t).image Prod.snd)
+  σ.pairs ∪ (xs ×ˢ ys)
+
+/-- Test the order after the addition of `(m, t)` and the pairs that follow by transitivity. -/
 def link (σ : Core ν) (m t : ν) (x y : ν) : Bool :=
-  σ.before x y || ((decide (x = m) || σ.before x m) && (decide (y = t) || σ.before t y))
+  decide ((x, y) ∈ σ.linkPairs m t)
 
 /-- The version with entry `y` is before the version of the session `s`. -/
 def blocked (σ : Core ν) (s : ℕ) (y : ν × ℕ) : Bool :=
@@ -84,10 +128,18 @@ def blocked (σ : Core ν) (s : ℕ) (y : ν × ℕ) : Bool :=
 
 /-- If session `s` has a current entry with a root other than `r`, put that root before `r`.
 Otherwise keep the order `before`. -/
-def join (σ : Core ν) (s : ℕ) (r : ν) : ν → ν → Bool :=
+def joinPairs (σ : Core ν) (s : ℕ) (r : ν) : Finset (ν × ν) :=
   match σ.cur s with
-  | none => σ.before
-  | some x => if x.1 = r then σ.before else σ.link x.1 r
+  | none => σ.pairs
+  | some x => if x.1 = r then σ.pairs else σ.linkPairs x.1 r
+
+/-- Test the order after session `s` moves to the chain of `r`. -/
+def join (σ : Core ν) (s : ℕ) (r p q : ν) : Bool :=
+  decide ((p, q) ∈ σ.joinPairs s r)
+
+/-- Update the order and the session entry for a move to `y`. -/
+def moved (σ : Core ν) (s : ℕ) (y : ν × ℕ) : Core ν :=
+  { σ with pairs := σ.joinPairs s y.1, sessions := σ.sessions.insert s y }
 
 /--
 The session `s` moves to the entry `y`. The result is `none` if the version of `y` is before the
@@ -95,26 +147,86 @@ version of the session. If the two versions are in different chains, the chain o
 becomes a chain before the chain of `y`.
 -/
 def move (σ : Core ν) (s : ℕ) (y : ν × ℕ) : Option (Core ν) :=
-  if σ.blocked s y then none
-  else some { σ with
-    before := σ.join s y.1
-    cur := Function.update σ.cur s (some y) }
+  if σ.blocked s y then none else some (σ.moved s y)
 
 /-- Start a chain for the new version `c` in session `s`. If the session has a current
 version, put its chain before the new one. -/
 def newRoot (σ : Core ν) (s : ℕ) (c : ν) : Core ν where
-  ver := Function.update σ.ver c (some (c, 0))
-  len := Function.update σ.len c 1
-  before := σ.join s c
-  cur := Function.update σ.cur s (some (c, 0))
+  versions := σ.versions.insert c (c, 0)
+  ends := σ.ends.insert c 0
+  pairs := σ.joinPairs s c
+  sessions := σ.sessions.insert s (c, 0)
 
 /-- The state with the new version `c` after the version with entry `y`, written in
 session `s`. -/
 def newChild (σ : Core ν) (s : ℕ) (y : ν × ℕ) (c : ν) : Core ν where
-  ver := Function.update σ.ver c (some (y.1, y.2 + 1))
-  len := Function.update σ.len y.1 (y.2 + 2)
-  before := σ.before
-  cur := Function.update σ.cur s (some (y.1, y.2 + 1))
+  versions := σ.versions.insert c (y.1, y.2 + 1)
+  ends := σ.ends.insert y.1 (y.2 + 1)
+  pairs := σ.pairs
+  sessions := σ.sessions.insert s (y.1, y.2 + 1)
+
+/-- Insertion changes the answer to a query only at the given key. -/
+private theorem query_insert {α β γ : Type} [DecidableEq α]
+    (f : Option β → γ) (t : Finmap fun _ : α => β) (k : α) (v : β) :
+    (fun a => f ((t.insert k v).lookup a)) =
+      Function.update (fun a => f (t.lookup a)) k (f (some v)) := by
+  funext a
+  by_cases h : a = k
+  · subst a
+    rw [Finmap.lookup_insert, Function.update_self]
+  · rw [Finmap.lookup_insert_of_ne _ h, Function.update_of_ne h]
+
+/-! ### Query equations for the three changes of state -/
+
+variable (σ : Core ν) (s : ℕ) (y : ν × ℕ) (c : ν)
+
+/-- A move preserves all version entries. -/
+@[simp] theorem ver_moved : (σ.moved s y).ver = σ.ver := rfl
+
+/-- A move preserves all chain lengths. -/
+@[simp] theorem len_moved : (σ.moved s y).len = σ.len := rfl
+
+/-- A move to `y` gives the order from `join` with its root. -/
+@[simp] theorem before_moved : (σ.moved s y).before = σ.join s y.1 := rfl
+
+/-- A move gives session `s` the entry `y` and preserves the other session entries. -/
+@[simp] theorem cur_moved : (σ.moved s y).cur = Function.update σ.cur s (some y) :=
+  query_insert id σ.sessions s y
+
+/-- A new root has index zero. The other version entries stay the same. -/
+@[simp] theorem ver_newRoot :
+    (σ.newRoot s c).ver = Function.update σ.ver c (some (c, 0)) :=
+  query_insert id σ.versions c (c, 0)
+
+/-- A new chain has length one. The other lengths stay the same. -/
+@[simp] theorem len_newRoot : (σ.newRoot s c).len = Function.update σ.len c 1 :=
+  query_insert (fun i => (i.map Nat.succ).getD 0) σ.ends c 0
+
+/-- A new chain gives the order from `join` with the new root. -/
+@[simp] theorem before_newRoot : (σ.newRoot s c).before = σ.join s c := rfl
+
+/-- Only the writing session receives the new root entry. -/
+@[simp] theorem cur_newRoot :
+    (σ.newRoot s c).cur = Function.update σ.cur s (some (c, 0)) :=
+  query_insert id σ.sessions s (c, 0)
+
+/-- The child takes the next index after `y`. The other version entries stay the same. -/
+@[simp] theorem ver_newChild :
+    (σ.newChild s y c).ver = Function.update σ.ver c (some (y.1, y.2 + 1)) :=
+  query_insert id σ.versions c (y.1, y.2 + 1)
+
+/-- Only the chain of `y` gets a new length, two more than the index of `y`. -/
+@[simp] theorem len_newChild :
+    (σ.newChild s y c).len = Function.update σ.len y.1 (y.2 + 2) :=
+  query_insert (fun i => (i.map Nat.succ).getD 0) σ.ends y.1 (y.2 + 1)
+
+/-- The addition of a child preserves the chain order. -/
+@[simp] theorem before_newChild : (σ.newChild s y c).before = σ.before := rfl
+
+/-- Only the writing session receives the child entry. -/
+@[simp] theorem cur_newChild :
+    (σ.newChild s y c).cur = Function.update σ.cur s (some (y.1, y.2 + 1)) :=
+  query_insert id σ.sessions s (y.1, y.2 + 1)
 
 /-- The entries of the external reads of an arrival whose values are versions. -/
 def readEntries (σ : Core ν) (a : Arrival Unit ν) : List (ν × ℕ) :=
@@ -145,5 +257,8 @@ def chainChecker (ν : Type) [DecidableEq ν] : OnlineChecker Unit ν where
   init := some Core.empty
   step o a := o.bind fun σ => σ.step a
   verdict o := o.isSome
+
+instance (ν : Type) [DecidableEq ν] : DecidableEq (chainChecker ν).State :=
+  inferInstanceAs (DecidableEq (Option (Core ν)))
 
 end IsolationMonitoring.Chain

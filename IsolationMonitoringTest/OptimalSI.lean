@@ -16,16 +16,20 @@ decision procedures of the input conditions. A wrong result makes `lake test` fa
 * `OptimalSI.verdicts l`: the verdicts of the search checker for the six levels, from RC to SER.
 * `OptimalSI.chain l`: the verdict of the chain checker after the input `l`.
 * `OptimalSI.rd1`, `OptimalSI.wr1`, `OptimalSI.upd`, `OptimalSI.rd2`: arrivals with one key.
-* `OptimalSI.alphabet S N`: the arrivals of `S` sessions with the values from `1` to `N`.
+* `OptimalSI.alphabet S N`: selected arrivals of `S` sessions with values from `1` to `N`.
 * `OptimalSI.inputs al n`: the inputs without a late writer of length at most `n` from the
   arrivals `al`.
 * `OptimalSI.agrees ls`: on each input of `ls`, the chain checker gives the verdict of the search
   checker for Snapshot Isolation and for Serializability.
+* `OptimalSI.chainAnswers` and `OptimalSI.canonical` test equality of the chain states
+  for the values and sessions of `alphabet 2 2`.
+* `OptimalSI.updates` and `OptimalSI.repeatedReads` give long inputs for the chain checker.
 * `OptimalSI.frontAgrees d l` checks the promise and the front checker at each prefix.
 
 ## Kinds of checks
 
 * The chain checker and the search checker agree on each input of a small family.
+* Equal query answers give equal states. Repeated reads give the same state as one read.
 * Probes test for a version and for membership of two versions in one chain.
 * Lost update with one key: Causal Consistency and Prefix Consistency hold. Snapshot Isolation
   and Serializability do not hold, and the chain checker reports a violation.
@@ -58,8 +62,9 @@ def upd (s u v : ℕ) : Arrival Unit ℕ := ⟨s, ⟨[.read () u, .write () v]�
 /-- Session `s` reads the value `u` and then the value `v`. -/
 def rd2 (s u v : ℕ) : Arrival Unit ℕ := ⟨s, ⟨[.read () u, .read () v]⟩⟩
 
-/-- The arrivals of the sessions below `S` with the values from `1` to `N`: the empty
-transaction, one read, one write, a read with a write, and two reads. -/
+/-- Use sessions below `S` and values from `1` to `N`. Include the empty transaction,
+one read and one write as separate cases. Include a read of `u` with a write of `v`
+only for `u ≠ v`, and two reads of `u` then `v` only for `u < v`. -/
 def alphabet (S N : ℕ) : List (Arrival Unit ℕ) :=
   (List.range S).flatMap fun s =>
     let names := (List.range N).map (· + 1)
@@ -86,6 +91,45 @@ def agrees (ls : List (List (Arrival Unit ℕ))) : Bool :=
 
 #guard (inputs (alphabet 2 2) 3).length = 1825
 #guard agrees (inputs (alphabet 2 2) 3)
+
+/-! ### Equality of states and long inputs -/
+
+/-- All four queries on values 1 and 2 and sessions 0 and 1. -/
+def chainAnswers (σ : Chain.Core ℕ) :
+    List (Option (ℕ × ℕ)) × List ℕ × List Bool × List (Option (ℕ × ℕ)) :=
+  let vs := [1, 2]
+  (vs.map σ.ver, vs.map σ.len, vs.flatMap fun p => vs.map (σ.before p), [0, 1].map σ.cur)
+
+/-- Compare each state with the first state that gives the same answers. -/
+def canonical (ls : List (List (Arrival Unit ℕ))) : Bool :=
+  let states : List (Option (Chain.Core ℕ)) := ls.map (Chain.chainChecker ℕ).run
+  let rows := states.map fun o => (o.map chainAnswers, o)
+  rows.all fun (a, σ) =>
+    match rows.find? (fun row => row.1 == a) with
+    | some (_, τ) => decide (σ = τ)
+    | none => false
+
+#guard canonical (inputs (alphabet 2 2) 3)
+#guard decide ((Chain.chainChecker ℕ).run [wr1 0 1, wr1 1 2] =
+  (Chain.chainChecker ℕ).run [wr1 1 2, wr1 0 1])
+
+/-- Session 0 writes version 0 and then extends its chain by `n` updates. -/
+def updates (n : ℕ) : List (Arrival Unit ℕ) :=
+  wr1 0 0 :: (List.range n).map fun i => upd 0 i (i + 1)
+
+/-- Session 1 reads the version of session 0 in `n` transactions. -/
+def repeatedReads (n : ℕ) : List (Arrival Unit ℕ) :=
+  wr1 0 0 :: List.replicate n (rd1 1 0)
+
+#guard chain (updates 60)
+#guard !chain (updates 60 ++ [rd1 0 59])
+#guard chain (repeatedReads 200)
+#guard decide ((Chain.chainChecker ℕ).run (repeatedReads 1) ≠
+  (Chain.chainChecker ℕ).run (repeatedReads 0))
+#guard decide ((Chain.chainChecker ℕ).run (repeatedReads 200) =
+  (Chain.chainChecker ℕ).run (repeatedReads 1))
+
+/-! ### Two chains -/
 
 /-- Sessions 2 and 3 see two chains in different orders. -/
 def crossedChains : List (Arrival Unit ℕ) :=
