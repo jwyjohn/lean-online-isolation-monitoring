@@ -8,7 +8,8 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.Checker
 # The meaning of a state of the checker for CC with one key
 
 This file connects a state of the checker of `Monitoring/Optimal/CC/Checker.lean` with a relation
-on transaction identifiers. The statements do not use a history. The file
+on transaction identifiers. The version and order lookups use decidable equality on values.
+The statements do not use a history. The file
 `Monitoring/Optimal/CC/Correct.lean` applies them to the saturated relation of a history.
 
 ## Main definitions
@@ -130,7 +131,6 @@ structure Model (wr : ν → Option TxnId) (R base : TxnId → TxnId → Prop)
     (∃ t, mem s t ∧ ReflTransGen base w t) ∧
       ∀ t, mem s t → ∀ x u, wr x = some u → ReflTransGen R u t → ReflTransGen R u w
 
-omit [DecidableEq ν] in
 /-- The property `Model` depends only on the transitive closure of the relation. -/
 theorem Model.congr (h : TransGen R = TransGen R') (M : Model wr R base mem σ) :
     Model wr R' base mem σ := by
@@ -163,12 +163,12 @@ theorem Model.read (M : Model wr R base mem σ) (hR : Acyclic R)
       cases hm
     rw [hL]
     refine ⟨fun h => by simp [Graph.read, hcur] at h, fun σ₁ h => ⟨hR, ?_⟩⟩
-    have e : σ₁ = { σ with cur := Function.update σ.cur s (some t) } := by
+    have e : σ₁ = σ.setCur s t := by
       simpa [Graph.read, hcur] using h.symm
     subst e
     refine ⟨M.ver, M.below, ?_, ?_⟩
     · intro s' hs' x' hx'
-      change Function.update σ.cur s (some t) s' = none at hs'
+      rw [Graph.cur_setCur] at hs'
       have hne : s' ≠ s := by
         rintro rfl
         simp at hs'
@@ -177,7 +177,7 @@ theorem Model.read (M : Model wr R base mem σ) (hR : Acyclic R)
       · exact M.curNone s' hs' x' hx'
       · exact absurd rfl hne
     · intro s' m hs'
-      change Function.update σ.cur s (some t) s' = some m at hs'
+      rw [Graph.cur_setCur] at hs'
       by_cases hss : s' = s
       · subst hss
         rw [Function.update_self] at hs'
@@ -250,11 +250,7 @@ theorem Model.read (M : Model wr R base mem σ) (hR : Acyclic R)
       · have hacyc : Acyclic (R ⊔ Rel.edge wm w) :=
           Acyclic.sup_edge hR fun h => hb (hbelow.mpr h)
         refine ⟨fun h => by simp [Graph.read, hcur, htm, hb] at h, fun σ₁ h => ⟨hacyc, ?_⟩⟩
-        have e : σ₁ =
-            { ver := σ.ver
-              below := fun x y => σ.below x y ||
-                ((decide (x = m) || σ.below x m) && (decide (y = t) || σ.below t y))
-              cur := Function.update σ.cur s (some t) } := by
+        have e : σ₁ = σ.join s m t := by
           simpa [Graph.read, hcur, htm, hb] using h.symm
         subst e
         have hA : ∀ x, (x = m ∨ σ.below x m = true) ↔
@@ -290,7 +286,7 @@ theorem Model.read (M : Model wr R base mem σ) (hR : Acyclic R)
         have hedge : (R ⊔ Rel.edge wm w) wm w := Or.inr ⟨rfl, rfl⟩
         refine ⟨M.ver, ?_, ?_, ?_⟩
         · intro x y
-          simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+          simp only [Graph.below_join, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
           constructor
           · rintro (h | ⟨hx, hy⟩)
             · obtain ⟨t', u', ht', hu', h⟩ := (M.below x y).mp h
@@ -303,7 +299,7 @@ theorem Model.read (M : Model wr R base mem σ) (hR : Acyclic R)
             · exact Or.inl ((M.below x y).mpr ⟨t', u', ht', hu', h⟩)
             · exact Or.inr ⟨(hA x).mpr ⟨t', ht', h₁⟩, (hB y).mpr ⟨u', hu', h₂⟩⟩
         · intro s' hs' x' hx' y u hu hux
-          change Function.update σ.cur s (some t) s' = none at hs'
+          rw [Graph.cur_join] at hs'
           have hss : s' ≠ s := by
             rintro rfl
             simp at hs'
@@ -313,7 +309,7 @@ theorem Model.read (M : Model wr R base mem σ) (hR : Acyclic R)
           · exact M.curNone s' hs' x' hx'' y u hu h
           · exact M.curNone s' hs' x' hx'' t w ht h
         · intro s' m' hs'
-          change Function.update σ.cur s (some t) s' = some m' at hs'
+          rw [Graph.cur_join] at hs'
           by_cases hss : s' = s
           · subst hss
             rw [Function.update_self] at hs'
@@ -452,9 +448,9 @@ theorem Model.push (M : Model wr R base mem σ)
     · intro x
       by_cases hx : x = c
       · subst hx
-        simp [Graph.write, hwc]
+        simp [Graph.ver_write, hwc]
       · rw [hwo x hx, ← M.ver]
-        simp [Graph.write, hx]
+        simp [Graph.ver_write, hx]
     · intro x y
       by_cases hy : y = c
       · subst hy
@@ -463,14 +459,14 @@ theorem Model.push (M : Model wr R base mem σ)
           -- no version is below itself
           have h₁ : (σ.write s x).below x x = false := by
             cases hcur : σ.cur s with
-            | none => simp [Graph.write, hnb, hcur]
+            | none => simp [Graph.below_write, hnb, hcur]
             | some m =>
               have hm : x ≠ m := by
                 rintro rfl
                 obtain ⟨w, hw, -⟩ := M.curSome s x hcur
                 rw [hc'] at hw
                 cases hw
-              simp [Graph.write, hnb, hcur, hm]
+              simp [Graph.below_write, hnb, hcur, hm]
           rw [h₁]
           refine iff_of_false (by simp) ?_
           rintro ⟨t, u, ht, hu, h⟩
@@ -487,8 +483,8 @@ theorem Model.push (M : Model wr R base mem σ)
           · intro h
             have h' : ∃ m, σ.cur s = some m ∧ (x = m ∨ σ.below x m = true) := by
               cases hcur : σ.cur s with
-              | none => simp [Graph.write, hnb', hcur] at h
-              | some m => exact ⟨m, rfl, by simpa [Graph.write, hnb', hcur] using h⟩
+              | none => simp [Graph.below_write, hnb', hcur] at h
+              | some m => exact ⟨m, rfl, by simpa [Graph.below_write, hnb', hcur] using h⟩
             obtain ⟨m, hcur, hxm⟩ := h'
             obtain ⟨w, hw, ⟨p, hp, hwp⟩, -⟩ := M.curSome s m hcur
             have hwp' : ReflTransGen R w p := ReflTransGen.mono hbR _ _ hwp
@@ -513,9 +509,9 @@ theorem Model.push (M : Model wr R base mem σ)
                   rcases reflTransGen_iff_eq_or_transGen.mp htw with e | h
                   · exact Or.inl (hinj x m t ht (e ▸ hw))
                   · exact Or.inr ((M.below x m).mpr ⟨t, w, ht, hw, h⟩)
-                simpa [Graph.write, hnb', hcur] using this
+                simpa [Graph.below_write, hnb', hcur] using this
       · rw [hwo y hy]
-        have h₁ : (σ.write s c).below x y = σ.below x y := by simp [Graph.write, hy]
+        have h₁ : (σ.write s c).below x y = σ.below x y := by simp [Graph.below_write, hy]
         rw [h₁]
         by_cases hx : x = c
         · subst hx
@@ -531,7 +527,7 @@ theorem Model.push (M : Model wr R base mem σ)
           rw [hTG]
           simp [hwr y u hu]
     · intro s' hs' t ht x u hu hut
-      change Function.update σ.cur s (some c) s' = none at hs'
+      rw [Graph.cur_write] at hs'
       have hss : s' ≠ s := by
         rintro rfl
         simp at hs'
@@ -541,7 +537,7 @@ theorem Model.push (M : Model wr R base mem σ)
       · exact hmemne ht' (hout t hut)
       · exact M.curNone s' hs' t ht' x u hu' ((hold u t (hmemne ht')).mp hut)
     · intro s' m hs'
-      change Function.update σ.cur s (some c) s' = some m at hs'
+      rw [Graph.cur_write] at hs'
       by_cases hss : s' = s
       · subst hss
         rw [Function.update_self] at hs'

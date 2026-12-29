@@ -1,7 +1,6 @@
 module
 
-public import IsolationMonitoring.Checker.Online
-public import Mathlib.Data.Finset.Prod
+public import IsolationMonitoring.Monitoring.Optimal.CC.Checker
 
 /-!
 # An online checker for CC with any number of keys
@@ -32,23 +31,17 @@ abbrev Version := ℕ × ℕ
 
 /-- The values in row `i` of a finite table of pairs. -/
 def row {α : Type} [DecidableEq α] (T : Finset (α × Version)) (i : α) : Finset Version :=
-  (T.filter fun p => p.1 = i).image Prod.snd
+  Table.row T i
 
 /-- A row contains a version exactly when the table contains the corresponding pair. -/
 theorem mem_row {α : Type} [DecidableEq α] {T : Finset (α × Version)} {i : α} {x : Version} :
-    x ∈ row T i ↔ (i, x) ∈ T := by
-  simp only [row, Finset.mem_image, Finset.mem_filter]
-  constructor
-  · rintro ⟨⟨a, b⟩, ⟨h, rfl⟩, rfl⟩
-    exact h
-  · exact fun h => ⟨(i, x), ⟨h, rfl⟩, rfl⟩
+    x ∈ row T i ↔ (i, x) ∈ T :=
+  Table.mem_row
 
 /-- Equal rows at every index determine equal tables. -/
 theorem eq_of_row_eq {α : Type} [DecidableEq α] {T U : Finset (α × Version)}
-    (h : row T = row U) : T = U := by
-  apply Finset.ext
-  rintro ⟨i, x⟩
-  rw [← mem_row, ← mem_row, h]
+    (h : row T = row U) : T = U :=
+  Table.eq_of_row_eq h
 
 /-- The finite order of writers on versions. A single writer can give several versions. -/
 structure Order where
@@ -239,6 +232,10 @@ def checker : OnlineChecker ℕ ℕ where
   init := some Graph.empty
   step o a := o.bind fun g => g.step a
   verdict o := o.isSome
+
+/-- Compare two states by their finite data, including the state after a violation. -/
+instance instDecidableEqState : DecidableEq checker.State :=
+  inferInstanceAs (DecidableEq (Option Graph))
 
 variable {l : List (Arrival ℕ ℕ)} {g : Graph}
 

@@ -1,6 +1,8 @@
 module
 
 public import IsolationMonitoring.Checker.Online
+public import Mathlib.Data.Finmap
+public import Mathlib.Data.Finset.Prod
 
 /-!
 # An online checker for CC with one key
@@ -21,12 +23,10 @@ be correct on this full domain.
 
 ## Execution
 
-The functions `ver`, `below` and `cur` can call earlier versions of these functions.
-A read of the current version leaves the state unchanged. A change of the current version
-can double the work of an order lookup. For example, let sessions 0 and 1 write the natural
-numbers 0 and 1, respectively. Let each of `k` new sessions read 0 and then 1 in two separate
-arrivals. For each pair of reads, `below 1 0` calls the previous `below 1 0` twice. The final
-lookup makes `2 ^ k` calls to the order after the two writes.
+The graph stores two finite sets and a finite map. The map has at most one entry per
+session. Each lookup uses only the current data. A read that adds a new edge also adds
+the pairs for all paths through this edge. A read of the current version keeps the graph.
+Both CC checkers use `Optimal.CC.Table.row` to read a finite set of pairs.
 
 ## Main definitions
 
@@ -41,6 +41,9 @@ lookup makes `2 ^ k` calls to the order after the two writes.
 
 ## Main statements
 
+* `Optimal.CC.OneKey.Graph.ext`: the three lookup functions determine the finite data.
+* `Optimal.CC.OneKey.Graph.below_join` and `Optimal.CC.OneKey.Graph.below_write`: these
+  formulas give the order after a read that adds an edge and after a write.
 * `Optimal.CC.OneKey.step_readTxn`, `Optimal.CC.OneKey.step_writeTxn`: the step for an arrival
   with one read and for an arrival with one write.
 * `Optimal.CC.OneKey.run_concat_of_some`, `Optimal.CC.OneKey.run_concat_of_none`: the state after
@@ -50,7 +53,39 @@ lookup makes `2 ^ k` calls to the order after the two writes.
 
 @[expose] public section
 
-namespace IsolationMonitoring.Optimal.CC.OneKey
+namespace IsolationMonitoring.Optimal.CC
+
+namespace Table
+
+variable {α β : Type} [DecidableEq α] [DecidableEq β]
+
+/-- The values in row `i` of a finite table of pairs. -/
+def row (T : Finset (α × β)) (i : α) : Finset β :=
+  (T.filter fun p => p.1 = i).image Prod.snd
+
+/-- A row contains a value exactly when the table contains the corresponding pair. -/
+theorem mem_row {T : Finset (α × β)} {i : α} {x : β} :
+    x ∈ row T i ↔ (i, x) ∈ T := by
+  simp only [row, Finset.mem_image, Finset.mem_filter]
+  constructor
+  · rintro ⟨⟨a, b⟩, ⟨h, rfl⟩, rfl⟩
+    exact h
+  · exact fun h => ⟨(i, x), ⟨h, rfl⟩, rfl⟩
+
+/-- Each row of the empty table is empty. -/
+@[simp] theorem row_empty (i : α) : row (∅ : Finset (α × β)) i = ∅ := by
+  ext x
+  simp [mem_row]
+
+/-- Equal rows at every index determine equal tables. -/
+theorem eq_of_row_eq {T U : Finset (α × β)} (h : row T = row U) : T = U := by
+  apply Finset.ext
+  rintro ⟨i, x⟩
+  rw [← mem_row, ← mem_row, h]
+
+end Table
+
+namespace OneKey
 
 variable {ν : Type} [DecidableEq ν]
 
@@ -62,23 +97,97 @@ session `s` read or wrote, if any.
 -/
 structure Graph (ν : Type) where
   /-- The values that are versions. -/
-  ver : ν → Bool
-  /-- The strict order on the versions. -/
-  below : ν → ν → Bool
-  /-- The current version of each session. -/
-  cur : ℕ → Option ν
+  versions : Finset ν
+  /-- The pairs of the strict order on versions. -/
+  pairs : Finset (ν × ν)
+  /-- At most one current version for each session. -/
+  sessions : Finmap (fun _ : ℕ => ν)
+  deriving DecidableEq
 
 namespace Graph
 
-omit [DecidableEq ν] in
+/-- Test whether a value is a version. -/
+def ver (σ : Graph ν) (x : ν) : Bool := decide (x ∈ σ.versions)
+
+/-- Test whether `x` is below `y` in the current order. -/
+def below (σ : Graph ν) (x y : ν) : Bool := decide ((x, y) ∈ σ.pairs)
+
+/-- Look up the current version of session `s`, if any. -/
+def cur (σ : Graph ν) (s : ℕ) : Option ν := σ.sessions.lookup s
+
+/-- The results of all version, order and session lookups determine the graph. -/
 @[ext] theorem ext {σ τ : Graph ν} (h₁ : σ.ver = τ.ver) (h₂ : σ.below = τ.below)
     (h₃ : σ.cur = τ.cur) : σ = τ := by
+  have hv : σ.versions = τ.versions := by
+    ext x
+    simpa only [ver, decide_eq_true_eq] using Bool.eq_iff_iff.mp (congrFun h₁ x)
+  have hp : σ.pairs = τ.pairs := by
+    apply Table.eq_of_row_eq
+    funext x
+    ext y
+    rw [Table.mem_row, Table.mem_row]
+    simpa only [below, decide_eq_true_eq] using Bool.eq_iff_iff.mp (congrFun (congrFun h₂ x) y)
+  have hs : σ.sessions = τ.sessions := Finmap.ext_lookup fun s => congrFun h₃ s
   cases σ
   cases τ
-  simp_all
+  exact Graph.mk.injEq .. |>.mpr ⟨hv, hp, hs⟩
 
 /-- The state for the empty input. -/
-def empty : Graph ν := ⟨fun _ => false, fun _ _ => false, fun _ => none⟩
+def empty : Graph ν := ⟨∅, ∅, ∅⟩
+
+/-- The version `m` and all versions below it. -/
+def lower (σ : Graph ν) (m : ν) : Finset ν :=
+  insert m ((σ.pairs.filter fun p => p.2 = m).image Prod.fst)
+
+/-- The lower set contains `m` and the sources of pairs that end at `m`. -/
+theorem mem_lower {σ : Graph ν} {m x : ν} :
+    x ∈ σ.lower m ↔ x = m ∨ (x, m) ∈ σ.pairs := by
+  simp only [lower, Finset.mem_insert, Finset.mem_image, Finset.mem_filter]
+  refine or_congr Iff.rfl ⟨?_, ?_⟩
+  · rintro ⟨⟨a, b⟩, ⟨h, rfl⟩, rfl⟩
+    exact h
+  · exact fun h => ⟨(x, m), ⟨h, rfl⟩, rfl⟩
+
+/-- Set the current version of session `s` to `t`. -/
+def setCur (σ : Graph ν) (s : ℕ) (t : ν) : Graph ν :=
+  { σ with sessions := σ.sessions.insert s t }
+
+/-- An update of the session map keeps the version set. -/
+theorem ver_setCur (σ : Graph ν) (s : ℕ) (t : ν) : (σ.setCur s t).ver = σ.ver := rfl
+
+/-- An update of the session map keeps the order. -/
+theorem below_setCur (σ : Graph ν) (s : ℕ) (t : ν) : (σ.setCur s t).below = σ.below := rfl
+
+omit [DecidableEq ν] in
+/-- The lookup gives `t` for session `s` and keeps the other entries. -/
+theorem cur_setCur (σ : Graph ν) (s : ℕ) (t : ν) :
+    (σ.setCur s t).cur = Function.update σ.cur s (some t) := by
+  funext i
+  by_cases h : i = s
+  · subst i
+    simp [cur, setCur]
+  · simp [cur, setCur, h]
+
+/-- Pair each version at or below `m` with each version at or above `t`.
+Make `t` current for session `s`. -/
+def join (σ : Graph ν) (s : ℕ) (m t : ν) : Graph ν :=
+  { σ.setCur s t with pairs := σ.pairs ∪ σ.lower m ×ˢ insert t (Table.row σ.pairs t) }
+
+/-- Adding an edge keeps the version set. -/
+theorem ver_join (σ : Graph ν) (s : ℕ) (m t : ν) : (σ.join s m t).ver = σ.ver := rfl
+
+/-- After the read, the session lookup gives `t` for `s` and keeps the other entries. -/
+theorem cur_join (σ : Graph ν) (s : ℕ) (m t : ν) :
+    (σ.join s m t).cur = Function.update σ.cur s (some t) :=
+  σ.cur_setCur s t
+
+/-- The new order contains exactly the old pairs and the pairs for the added edge. -/
+theorem below_join (σ : Graph ν) (s : ℕ) (m t x y : ν) :
+    (σ.join s m t).below x y = (σ.below x y ||
+      ((decide (x = m) || σ.below x m) && (decide (y = t) || σ.below t y))) := by
+  rw [Bool.eq_iff_iff]
+  simp only [below, join, decide_eq_true_eq, Finset.mem_union, Finset.mem_product,
+    mem_lower, Finset.mem_insert, Table.mem_row, Bool.or_eq_true, Bool.and_eq_true]
 
 /--
 Session `s` reads version `t`. If the session has no current version, `t` becomes current.
@@ -88,25 +197,45 @@ and all versions below `m` below `t` and all versions above `t`.
 -/
 def read (σ : Graph ν) (s : ℕ) (t : ν) : Option (Graph ν) :=
   match σ.cur s with
-  | none => some { σ with cur := Function.update σ.cur s (some t) }
+  | none => some (σ.setCur s t)
   | some m =>
     if t = m then some σ
     else if σ.below t m then none
-    else some
-      { ver := σ.ver
-        below := fun x y =>
-          σ.below x y || ((decide (x = m) || σ.below x m) && (decide (y = t) || σ.below t y))
-        cur := Function.update σ.cur s (some t) }
+    else some (σ.join s m t)
 
 /-- Session `s` writes the new version `c`. The current version of the session and all versions
 below it become versions below `c`. -/
 def write (σ : Graph ν) (s : ℕ) (c : ν) : Graph ν where
-  ver x := decide (x = c) || σ.ver x
-  below x y := σ.below x y ||
-    (decide (y = c) && match σ.cur s with
-      | some m => decide (x = m) || σ.below x m
-      | none => false)
-  cur := Function.update σ.cur s (some c)
+  versions := insert c σ.versions
+  pairs := σ.pairs ∪ (match σ.cur s with
+    | some m => σ.lower m
+    | none => ∅) ×ˢ {c}
+  sessions := σ.sessions.insert s c
+
+/-- After the write, the session lookup gives `c` for `s` and keeps the other entries. -/
+theorem cur_write (σ : Graph ν) (s : ℕ) (c : ν) :
+    (σ.write s c).cur = Function.update σ.cur s (some c) :=
+  σ.cur_setCur s c
+
+/-- After the write, the version set contains exactly `c` and the old versions. -/
+theorem ver_write (σ : Graph ν) (s : ℕ) (c x : ν) :
+    (σ.write s c).ver x = (decide (x = c) || σ.ver x) := by
+  rw [Bool.eq_iff_iff]
+  simp [write, ver]
+
+/-- Each new pair ends at `c`. Its source is the old current version or a version below it. -/
+theorem below_write (σ : Graph ν) (s : ℕ) (c x y : ν) :
+    (σ.write s c).below x y = (σ.below x y ||
+      (decide (y = c) && match σ.cur s with
+        | some m => decide (x = m) || σ.below x m
+        | none => false)) := by
+  rw [Bool.eq_iff_iff]
+  cases h : σ.cur s with
+  | none => simp [write, below, h]
+  | some m =>
+    simp only [write, below, h, decide_eq_true_eq, Finset.mem_union, Finset.mem_product,
+      mem_lower, Finset.mem_singleton, Bool.or_eq_true, Bool.and_eq_true]
+    exact or_congr Iff.rfl and_comm
 
 /-- Session `s` reads the versions of the list. Two different versions in one transaction are a
 violation. -/
@@ -135,6 +264,10 @@ def checker (ν : Type) [DecidableEq ν] : OnlineChecker Unit ν where
   init := some Graph.empty
   step o a := o.bind fun σ => σ.step a
   verdict o := o.isSome
+
+/-- Compare two states by their finite data, including the state after a violation. -/
+instance instDecidableEqState : DecidableEq (checker ν).State :=
+  inferInstanceAs (DecidableEq (Option (Graph ν)))
 
 /-- The transaction with one read of the value `x`. -/
 def readTxn (x : ν) : Txn Unit ν := ⟨[.read () x]⟩
@@ -201,4 +334,6 @@ theorem verdictAfter_eq_true_iff {l : List (Arrival Unit ν)} :
     (checker ν).verdictAfter l = true ↔ ∃ σ, (checker ν).run l = some σ :=
   Option.isSome_iff_exists
 
-end IsolationMonitoring.Optimal.CC.OneKey
+end OneKey
+
+end IsolationMonitoring.Optimal.CC

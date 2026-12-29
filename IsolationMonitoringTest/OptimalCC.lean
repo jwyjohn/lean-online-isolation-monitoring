@@ -19,6 +19,8 @@ verdicts. A wrong result makes `lake test` fail.
 * `Optimal.CC.OneKey.inputs al n`: the inputs of length `n` or less with arrivals from `al`.
 * `Optimal.CC.OneKey.allAgree ls`: `agrees` holds for each input of `ls` without a late writer.
 * `Optimal.CC.OneKey.below l x y`: the order of the state after `l` relates `x` and `y`.
+* `Optimal.CC.OneKey.readPairs k`: after two writes, each of `k` new sessions reads 0 and
+  then 1. The tests check the verdict, the order and state equality after repeated reads.
 -/
 
 namespace IsolationMonitoring.Optimal.CC.OneKey
@@ -118,5 +120,22 @@ def below (l : List (Arrival Unit ℕ)) (x y : ℕ) : Bool :=
 #guard !(checker ℕ).verdictAfter (writes [2, 1] ++ [⟨5, readTxn 1⟩, ⟨5, readTxn 2⟩])
 #guard agrees (writes [1, 2] ++ [⟨5, readTxn 1⟩, ⟨5, readTxn 2⟩])
 #guard agrees (writes [2, 1] ++ [⟨5, readTxn 1⟩, ⟨5, readTxn 2⟩])
+
+/-- Sessions 0 and 1 write 0 and 1. Each new session reads both values in separate arrivals. -/
+def readPairs (k : ℕ) : List (Arrival Unit ℕ) :=
+  [⟨0, writeTxn 0⟩, ⟨1, writeTxn 1⟩] ++
+    (List.range k).flatMap fun i => [⟨i + 2, readTxn 0⟩, ⟨i + 2, readTxn 1⟩]
+
+#guard (checker ℕ).verdictAfter (readPairs 100)
+#guard below (readPairs 100) 0 1 && !below (readPairs 100) 1 0
+#guard !(checker ℕ).verdictAfter (readPairs 100 ++ [⟨2, readTxn 0⟩])
+
+-- Repeated reads of the current version leave all three tables unchanged.
+#guard decide ((checker ℕ).run (readPairs 100) =
+  (checker ℕ).run (readPairs 100 ++ List.replicate 200 ⟨2, readTxn 1⟩))
+
+-- The order of independent writes does not affect equality of the finite data.
+#guard decide ((checker ℕ).run [⟨0, writeTxn 0⟩, ⟨1, writeTxn 1⟩] =
+  (checker ℕ).run [⟨1, writeTxn 1⟩, ⟨0, writeTxn 0⟩])
 
 end IsolationMonitoring.Optimal.CC.OneKey

@@ -40,8 +40,10 @@ bound on the memory or time of the executable checker.
   and only if the inputs are not distinguishable.
 * `Optimal.CC.OneKey.ncard_le`: let the other checker be correct on `Admissible.noLateWriter`.
   On any subset where it reaches finitely many states, our checker reaches at most that many.
-* `Optimal.CC.OneKey.usesBits`: on each subset of `Admissible.noLateWriter`, the checker meets
-  each bit bound of a checker correct on the full set.
+* `Optimal.CC.OneKey.isLeast_ncard`: if our checker reaches finitely many states on such a
+  subset, it attains the minimum among correct checkers with finite image there.
+* `Optimal.CC.OneKey.usesBits` and `Optimal.CC.OneKey.usesBits_of_monitors`: on each subset of
+  `Admissible.noLateWriter`, the checker meets each bit bound of a checker correct on the full set.
 * `Optimal.CC.OneKey.exactRel_writerFirst`, `Optimal.CC.OneKey.run_eq_iff_writerFirst`: the
   statements for writer-first inputs with the same writer-first continuations.
 * `Optimal.CC.OneKey.writeFamily_spec`, `Optimal.CC.OneKey.ncard_writeFamily`,
@@ -97,21 +99,9 @@ theorem run_append_of_some (h : (checker ν).run l = some σ) (w : List (Arrival
 
 /-! ### The results of a read -/
 
-/-- The state after a read by a session without a current version. -/
-def Graph.setCur (σ : Graph ν) (s : ℕ) (t : ν) : Graph ν :=
-  { σ with cur := Function.update σ.cur s (some t) }
-
-/-- The state after a read of the version `t` by a session with the current version `m`, if `t`
-is not `m` and is not below `m`. -/
-def Graph.join (σ : Graph ν) (s : ℕ) (m t : ν) : Graph ν where
-  ver := σ.ver
-  below x y :=
-    σ.below x y || ((decide (x = m) || σ.below x m) && (decide (y = t) || σ.below t y))
-  cur := Function.update σ.cur s (some t)
-
 theorem read_of_cur_none {s : ℕ} (h : σ.cur s = none) (t : ν) :
     σ.read s t = some (σ.setCur s t) := by
-  simp [Graph.read, h, Graph.setCur]
+  simp [Graph.read, h]
 
 theorem read_self {s : ℕ} {t : ν} (h : σ.cur s = some t) : σ.read s t = some σ := by
   simp [Graph.read, h]
@@ -122,7 +112,7 @@ theorem read_of_below {s : ℕ} {m t : ν} (h : σ.cur s = some m) (hne : t ≠ 
 
 theorem read_of_not_below {s : ℕ} {m t : ν} (h : σ.cur s = some m) (hne : t ≠ m)
     (hb : σ.below t m = false) : σ.read s t = some (σ.join s m t) := by
-  simp [Graph.read, h, hne, hb, Graph.join]
+  simp [Graph.read, h, hne, hb]
 
 theorem read_isSome {s : ℕ} {t : ν} (h : ∀ m, σ.cur s = some m → σ.below t m = false) :
     (σ.read s t).isSome = true := by
@@ -145,7 +135,7 @@ theorem after_test_eq_none {g : ℕ} {a b : ν} (hg : σ.cur g = none) (ha : σ.
     rw [step_readTxn, ite_eq_left hb, read_of_cur_none hg]
   have h₂ : (σ.setCur g b).step ⟨g, readTxn a⟩ = none := by
     rw [step_readTxn, ite_eq_left (show (σ.setCur g b).ver a = true from ha)]
-    exact read_of_below (m := b) (by simp [Graph.setCur]) hne hab
+    exact read_of_below (m := b) (by simp [Graph.cur_setCur]) hne hab
   simp [Graph.after_cons, h₁, h₂]
 
 /-- A session without a current version reads version `b` and then value `a`.
@@ -159,7 +149,7 @@ theorem after_test_isSome {g : ℕ} {a b : ν} (hg : σ.cur g = none) (hb : σ.v
     rw [step_readTxn]
     split
     · refine read_isSome fun m hm => ?_
-      obtain rfl : b = m := by simpa [Graph.setCur] using hm
+      obtain rfl : b = m := by simpa [Graph.cur_setCur] using hm
       exact hab
     · rfl
   obtain ⟨τ, hτ⟩ := Option.isSome_iff_exists.mp h₂
@@ -173,13 +163,14 @@ theorem after_ver_eq_none {g : ℕ} {x c : ν} (hg : σ.cur g = none) (hx : σ.v
   have hne : x ≠ c := fun e => by
     rw [e, hc] at hx
     cases hx
-  have hcur : (σ.write g c).cur g = some c := by simp [Graph.write]
-  have hbel : (σ.write g c).below x c = false := by simp [Graph.write, hxc, hg]
+  have hcur : (σ.write g c).cur g = some c := by simp [Graph.cur_write]
+  have hbel : (σ.write g c).below x c = false := by simp [Graph.below_write, hxc, hg]
   have h₂ : (σ.write g c).step ⟨g, readTxn x⟩ = some ((σ.write g c).join g c x) := by
-    rw [step_readTxn, ite_eq_left (by simp [Graph.write, hx]), read_of_not_below hcur hne hbel]
+    rw [step_readTxn, ite_eq_left (by simp [Graph.ver_write, hx]), read_of_not_below hcur hne hbel]
   have h₃ : ((σ.write g c).join g c x).step ⟨g, readTxn c⟩ = none := by
-    rw [step_readTxn, ite_eq_left (by simp [Graph.join, Graph.write])]
-    exact read_of_below (m := x) (by simp [Graph.join]) (Ne.symm hne) (by simp [Graph.join])
+    rw [step_readTxn, ite_eq_left (by simp [Graph.ver_join, Graph.ver_write])]
+    exact read_of_below (m := x) (by simp [Graph.cur_join]) (Ne.symm hne)
+      (by simp [Graph.below_join])
   simp [Graph.after_cons, step_writeTxn, h₂, h₃]
 
 /-- Let `x` differ from `c` and have no entry in the version set. The checker accepts a write
@@ -187,9 +178,10 @@ of `c` followed by reads of `x` and `c` in that session. -/
 theorem after_ver_isSome {g : ℕ} {x c : ν} (hx : σ.ver x = false) (hne : x ≠ c) :
     (σ.after [⟨g, writeTxn c⟩, ⟨g, readTxn x⟩, ⟨g, readTxn c⟩]).isSome = true := by
   have h₂ : (σ.write g c).step ⟨g, readTxn x⟩ = some (σ.write g c) := by
-    rw [step_readTxn, ite_eq_right (by simp [Graph.write, hx, hne])]
+    rw [step_readTxn, ite_eq_right (by simp [Graph.ver_write, hx, hne])]
   have h₃ : (σ.write g c).step ⟨g, readTxn c⟩ = some (σ.write g c) := by
-    rw [step_readTxn, ite_eq_left (by simp [Graph.write]), read_self (by simp [Graph.write])]
+    rw [step_readTxn, ite_eq_left (by simp [Graph.ver_write]),
+      read_self (by simp [Graph.cur_write])]
   simp [Graph.after_cons, step_writeTxn, h₂, h₃]
 
 /-- Session `s` has current version `m` and writes a fresh version `c`. A session without a
@@ -202,13 +194,13 @@ theorem after_cur_eq_none {s g : ℕ} {m c : ν} (hs : σ.cur s = some m) (hg : 
     rw [e, hc] at hm
     cases hm
   have hcur : (σ.write s c).cur g = none := by
-    simp [Graph.write, Function.update_of_ne hgs, hg]
+    simp [Graph.cur_write, Function.update_of_ne hgs, hg]
   have h₂ : (σ.write s c).step ⟨g, readTxn c⟩ = some ((σ.write s c).setCur g c) := by
-    rw [step_readTxn, ite_eq_left (by simp [Graph.write]), read_of_cur_none hcur]
+    rw [step_readTxn, ite_eq_left (by simp [Graph.ver_write]), read_of_cur_none hcur]
   have h₃ : ((σ.write s c).setCur g c).step ⟨g, readTxn m⟩ = none := by
-    rw [step_readTxn, ite_eq_left (by simp [Graph.setCur, Graph.write, hm])]
-    exact read_of_below (m := c) (by simp [Graph.setCur]) hne
-      (by simp [Graph.setCur, Graph.write, hs])
+    rw [step_readTxn, ite_eq_left (by simp [Graph.ver_setCur, Graph.ver_write, hm])]
+    exact read_of_below (m := c) (by simp [Graph.cur_setCur]) hne
+      (by simp [Graph.below_setCur, Graph.below_write, hs])
   simp [Graph.after_cons, step_writeTxn, h₂, h₃]
 
 /-- Let distinct sessions `s` and `g` have no current version. If `m` is not below `c`, the
@@ -217,15 +209,15 @@ theorem after_cur_isSome {s g : ℕ} {m c : ν} (hs : σ.cur s = none) (hg : σ.
     (hgs : g ≠ s) (hmc : σ.below m c = false) :
     (σ.after [⟨s, writeTxn c⟩, ⟨g, readTxn c⟩, ⟨g, readTxn m⟩]).isSome = true := by
   have hcur : (σ.write s c).cur g = none := by
-    simp [Graph.write, Function.update_of_ne hgs, hg]
+    simp [Graph.cur_write, Function.update_of_ne hgs, hg]
   have h₂ : (σ.write s c).step ⟨g, readTxn c⟩ = some ((σ.write s c).setCur g c) := by
-    rw [step_readTxn, ite_eq_left (by simp [Graph.write]), read_of_cur_none hcur]
+    rw [step_readTxn, ite_eq_left (by simp [Graph.ver_write]), read_of_cur_none hcur]
   have h₃ : (((σ.write s c).setCur g c).step ⟨g, readTxn m⟩).isSome = true := by
     rw [step_readTxn]
     split
     · refine read_isSome fun m' hm' => ?_
-      obtain rfl : c = m' := by simpa [Graph.setCur] using hm'
-      simp [Graph.setCur, Graph.write, hmc, hs]
+      obtain rfl : c = m' := by simpa [Graph.cur_setCur] using hm'
+      simp [Graph.below_setCur, Graph.below_write, hmc, hs]
     · rfl
   obtain ⟨τ, hτ⟩ := Option.isSome_iff_exists.mp h₃
   simp [Graph.after_cons, step_writeTxn, h₂, hτ]
@@ -252,8 +244,8 @@ theorem after_fork_eq_none {s g : ℕ} {p q : ν} (hs : σ.cur s = some p) (hg :
   · rw [read_of_below hs hne hqp]
     rfl
   · rw [read_of_not_below hs hne (by simpa using hqp), Option.bind_some]
-    exact after_test_eq_none (by simp [Graph.join, Function.update_of_ne hgs, hg]) hp hq hne.symm
-      (by simp [Graph.join])
+    exact after_test_eq_none (by simp [Graph.cur_join, Function.update_of_ne hgs, hg]) hp hq
+      hne.symm (by simp [Graph.below_join])
 
 /-- Session `s` reads its current version `q`. A session without a current version reads `q`
 and then `p`. The checker accepts the reads if `p` is not below `q`. -/
@@ -302,7 +294,6 @@ theorem ver_eq_false_of_unused (h : (checker ν).run l = some σ) {c : ν}
   obtain ⟨b, hb, hbc⟩ := (ver_run h c).mp hv
   exact hc b hb hbc
 
-omit [DecidableEq ν] in
 theorem Graph.WF.below_eq_false (wf : σ.WF) {c : ν} (hc : σ.ver c = false) (x : ν) :
     σ.below x c = false := by
   rw [Bool.eq_false_iff]
@@ -528,6 +519,23 @@ theorem ncard_le [Infinite ν] {C' : OnlineChecker Unit ν}
 
 /--
 Assume infinitely many values with decidable equality. Let each member of `Q` be in
+`Admissible.noLateWriter`. Suppose this checker reaches finitely many states on `Q`.
+It reaches the fewest states on `Q` among checkers that meet both conditions below.
+
+* The checker is correct for CC on all of `Admissible.noLateWriter`.
+* The checker reaches finitely many states on `Q`.
+
+For the smaller domain `Admissible.writerFirst`, `exactRel_writerFirst` compares inputs
+within one `SameFutures` class.
+-/
+theorem isLeast_ncard [Infinite ν] {Q : Set (List (Arrival Unit ν))}
+    (hQ : ∀ l ∈ Q, Admissible.noLateWriter l) (hfin : ((checker ν).run '' Q).Finite) :
+    IsLeast {n | ∃ D : OnlineChecker Unit ν, D.Monitors .cc Admissible.noLateWriter ∧
+      (D.run '' Q).Finite ∧ (D.run '' Q).ncard = n} ((checker ν).run '' Q).ncard :=
+  exact_noLateWriter.isLeast_ncard monitors hQ hfin
+
+/--
+Assume infinitely many values with decidable equality. Let each member of `Q` be in
 `Admissible.noLateWriter`. Let `C'` be correct for CC on all of `Admissible.noLateWriter`.
 A code of `b` bits for the states of `C'` on `Q` gives the same bit bound for this checker on `Q`.
 A checker correct only on `Admissible.writerFirst` can reach fewer states on some sets.
@@ -539,6 +547,19 @@ theorem usesBits [Infinite ν] {C' : OnlineChecker Unit ν}
     (hQ : ∀ l, Q l → Admissible.noLateWriter l) {b : ℕ} (hb : C'.UsesBits Q b) :
     (checker ν).UsesBits Q b :=
   exact_noLateWriter.usesBits hm hQ hb
+
+/--
+Assume infinitely many values with decidable equality. Let each member of `Q` be in
+`Admissible.noLateWriter`. Let `C'` be correct for CC on this full domain.
+If `b` bits suffice for its states on `Q`, they also suffice for this checker on `Q`.
+A checker correct only on `Admissible.writerFirst` can reach fewer states on some sets.
+The bridge `exactRel_writerFirst` compares writer-first inputs within one `SameFutures` class.
+-/
+theorem usesBits_of_monitors [Infinite ν] {C' : OnlineChecker Unit ν}
+    (hm : C'.Monitors .cc Admissible.noLateWriter) {Q : List (Arrival Unit ν) → Prop}
+    (hQ : ∀ l, Q l → Admissible.noLateWriter l) {b : ℕ} (hb : C'.UsesBits Q b) :
+    (checker ν).UsesBits Q b :=
+  usesBits hm hQ hb
 
 /--
 Assume infinitely many values with decidable equality. Let two writer-first inputs have the
@@ -607,7 +628,7 @@ theorem run_writes {vs : List ν} (hnd : vs.Nodup) :
   induction vs using List.reverseRecOn with
   | nil =>
     refine ⟨Graph.empty, rfl, fun x y => ?_, fun m hm => (by cases hm), fun _ => rfl⟩
-    simp [Graph.empty, ltOf]
+    simp [Graph.below, Graph.empty, ltOf]
   | append_singleton vs c ih =>
     have hnd₁ : (c :: vs).Nodup := List.nodup_append_comm.mp hnd
     obtain ⟨hc, hnd'⟩ := List.nodup_cons.mp hnd₁
@@ -621,26 +642,26 @@ theorem run_writes {vs : List ν} (hnd : vs.Nodup) :
       | none =>
         have hvs := hnone hc0
         subst hvs
-        simp [Graph.write, hc0]
+        simp [Graph.below_write, hc0]
       | some m =>
         have hx := hcur m hc0 x
-        simp only [Graph.write, hc0, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+        simp only [Graph.below_write, hc0, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
         rw [hx]
         exact or_congr Iff.rfl and_comm
-    · have hm' : c = m := by simpa [Graph.write] using hm
+    · have hm' : c = m := by simpa [Graph.cur_write] using hm
       subst hm'
       cases hc0 : σ.cur 0 with
       | none =>
         have hvs := hnone hc0
         subst hvs
-        simp [Graph.write, hc0, hxc]
+        simp [Graph.below_write, hc0, hxc]
       | some m' =>
         have hx := hcur m' hc0 x
-        simp only [Graph.write, hc0, hxc, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
-          List.mem_append, List.mem_singleton, Bool.false_or, true_and]
+        simp only [Graph.below_write, hc0, hxc, Bool.or_eq_true, Bool.and_eq_true,
+          decide_eq_true_eq, List.mem_append, List.mem_singleton, Bool.false_or, true_and]
         rw [hx]
         exact or_comm
-    · simp [Graph.write] at h
+    · simp [Graph.cur_write] at h
 
 /-- Two lists of different values give the same state only if they have the same order. -/
 theorem ltOf_iff_of_run_writes_eq {vs ws : List ν} (hv : vs.Nodup) (hw : ws.Nodup)

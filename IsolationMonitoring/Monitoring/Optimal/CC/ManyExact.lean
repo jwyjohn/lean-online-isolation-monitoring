@@ -13,9 +13,11 @@ can copy each version frontier. Thus the tests for the order and the session fro
 `exact_noLateWriter` compares the checker with all checkers correct for CC on the larger set
 `Admissible.noLateWriter`. On each subset of that set, `usesBits_of_monitors` transfers each
 bit bound of such a checker. If that checker reaches finitely many states there, `ncard_le` bounds
-the number of states too. A checker correct only on `Admissible.writerFirst` can reach fewer
-states on some sets. The bridge `exactRel_writerFirst` compares writer-first inputs with
-the same writer-first continuations.
+the number of states too. When our checker reaches finitely many states on the subset,
+`isLeast_ncard` gives the minimum among correct checkers with finite image there.
+A checker correct only on `Admissible.writerFirst` can reach fewer states on some sets.
+The bridge `exactRel_writerFirst` compares writer-first inputs with the same writer-first
+continuations.
 
 The bit bounds limit the number of reached states by giving codes for them. They give no
 bound on the memory or time of the executable checker.
@@ -151,6 +153,23 @@ theorem ncard_le {C' : OnlineChecker ℕ ℕ} (hm : C'.Monitors .cc Admissible.n
     {Q : Set (List (Arrival ℕ ℕ))} (hQ : ∀ l ∈ Q, Admissible.noLateWriter l)
     (hfin : (C'.run '' Q).Finite) : (checker.run '' Q).ncard ≤ (C'.run '' Q).ncard :=
   exact_noLateWriter.ncard_le hm hQ hfin
+
+/--
+Let each member of `Q` be in `Admissible.noLateWriter`. Suppose this checker reaches
+finitely many states on `Q`. It reaches the fewest states on `Q` among checkers that meet
+both conditions below.
+
+* The checker is correct for CC on all of `Admissible.noLateWriter`.
+* The checker reaches finitely many states on `Q`.
+
+For the smaller domain `Admissible.writerFirst`, `exactRel_writerFirst` compares inputs
+within one `SameFutures` class.
+-/
+theorem isLeast_ncard {Q : Set (List (Arrival ℕ ℕ))}
+    (hQ : ∀ l ∈ Q, Admissible.noLateWriter l) (hfin : (checker.run '' Q).Finite) :
+    IsLeast {n | ∃ D : OnlineChecker ℕ ℕ, D.Monitors .cc Admissible.noLateWriter ∧
+      (D.run '' Q).Finite ∧ (D.run '' Q).ncard = n} (checker.run '' Q).ncard :=
+  exact_noLateWriter.isLeast_ncard monitors hQ hfin
 
 /--
 Let each member of `Q` be in `Admissible.noLateWriter`. Let `C'` be correct for CC on all of

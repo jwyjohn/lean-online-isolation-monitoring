@@ -370,8 +370,8 @@ theorem inv_nil : Inv ([] : List (Arrival Unit ν)) Graph.empty := by
     fun x => writer?_eq_none_iff.mpr fun t ht => absurd ht (notMem_empty t)
   refine ⟨fun x => ?_, fun x y => ?_, fun s _ t ht => absurd ht.1 (notMem_empty t),
     fun s m h => by cases h⟩
-  · simp [Graph.empty, hw]
-  · simp [Graph.empty, hw]
+  · simp [Graph.ver, Graph.empty, hw]
+  · simp [Graph.below, Graph.empty, hw]
 
 theorem acyclic_nil :
     Acyclic ((ofTrace ([] : List (Arrival Unit ν))).toAbs.saturation .cc) :=
@@ -456,7 +456,7 @@ theorem ver_writeOpt (s : ℕ) (o : Option ν) (x : ν) :
   cases o with
   | none => simp [Graph.writeOpt]
   | some c =>
-    simp only [Graph.writeOpt, Graph.write, Bool.or_eq_true, decide_eq_true_eq,
+    simp only [Graph.writeOpt, Graph.ver_write, Bool.or_eq_true, decide_eq_true_eq,
       Option.some.injEq]
     exact or_congr eq_comm Iff.rfl
 
@@ -472,7 +472,7 @@ theorem ver_run (h : (checker ν).run l = some σ) (x : ν) :
   induction l using List.reverseRecOn generalizing σ with
   | nil =>
     obtain rfl : Graph.empty = σ := Option.some.inj h
-    simp [Graph.empty]
+    simp [Graph.ver, Graph.empty]
   | append_singleton l a ih =>
     cases hrun : (checker ν).run l with
     | none =>
@@ -492,14 +492,14 @@ theorem cur_read {s s' : ℕ} {t m : ν} {σ₁ : Graph ν} (h : σ.read s t = s
     unfold Graph.read at h
     split at h
     · cases h
-      simpa [Function.update_of_ne hss] using hm
+      simpa [Graph.cur_setCur, Function.update_of_ne hss] using hm
     · split at h
       · cases h
         exact hm
       · split at h
         · cases h
         · cases h
-          simpa [Function.update_of_ne hss] using hm
+          simpa [Graph.cur_join, Function.update_of_ne hss] using hm
 
 theorem cur_step {s' : ℕ} {m : ν} {σ' : Graph ν} (h : σ.step a = some σ')
     (hm : σ'.cur s' = some m) : s' = a.sid ∨ σ.cur s' = some m := by
@@ -510,7 +510,7 @@ theorem cur_step {s' : ℕ} {m : ν} {σ' : Graph ν} (h : σ.step a = some σ')
     have hm₁ : σ₁.cur s' = some m := by
       cases ho : a.txn.lastWrite () with
       | none => simpa [ho, Graph.writeOpt] using hm
-      | some c => simpa [ho, Graph.writeOpt, Graph.write, Function.update_of_ne hss] using hm
+      | some c => simpa [ho, Graph.writeOpt, Graph.cur_write, Function.update_of_ne hss] using hm
     cases hL : (a.txn.extReads.map Prod.snd).filter σ.ver with
     | nil =>
       rw [hL] at h₁
