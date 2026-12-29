@@ -9,11 +9,13 @@ meta import IsolationMonitoring
 `agrees` tests the promise and compares the checker with search on every prefix.
 The inputs include lost update, write skew, long fork, reads without writers and
 transactions that read an old version before or after its child arrives.
+The probes distinguish inputs that differ in their known versions or in one path.
 -/
 
 namespace IsolationMonitoring.OptimalSIMany
 
 open Admissible History Optimal.SI.Many
+open Optimal.SER (read update)
 
 /-- Each prefix is in `resolvedUpdate` and gives equal verdicts. -/
 def agrees (l : List (Arrival ℕ ℕ)) : Bool :=
@@ -100,5 +102,42 @@ def inputs : ℕ → List (List (Arrival ℕ ℕ))
 
 #guard (inputs 3).length = 1389
 #guard (inputs 3).all fun l => siChecker.verdictAfter l == Reference.search .si (ofTrace l)
+
+/-- Both extensions satisfy the promise. Only the first rejects at the last read. -/
+def separates (l r w : List (Arrival ℕ ℕ)) : Bool :=
+  agrees (l ++ w) && agrees (r ++ w) && siChecker.verdictAfter (l ++ w).dropLast &&
+    !siChecker.verdictAfter (l ++ w) && siChecker.verdictAfter (r ++ w)
+
+/-- The update can resolve different reads on the two inputs. -/
+def versionProbe : List (Arrival ℕ ℕ) := [update 0 0 0 1 2, read 0 (0, 0)]
+
+#guard separates [⟨0, ⟨[.write 0 0]⟩⟩] [⟨0, ⟨[.write 0 1]⟩⟩] versionProbe
+#guard separates [⟨0, ⟨[.write 0 0]⟩⟩] [] versionProbe
+
+/-- The two states differ only in the path from the child of version `(0, 0)` to `q`.
+The common continuation `w` detects that path. -/
+def testsPath (q : Port) (l r w : List (Arrival ℕ ℕ)) : Bool :=
+  match siChecker.run l, siChecker.run r with
+  | some c, some d =>
+    decide (c.known = d.known ∧ ((0, 0), q) ∉ d.paths ∧
+      c.paths = insert ((0, 0), q) d.paths) && separates l r w
+  | _, _ => false
+
+/-- The child of the initial version of key 0 writes value 1 in session 1. -/
+def base : List (Arrival ℕ ℕ) := (longFork true).take 2
+
+#guard testsPath (.session 2) (base ++ [read 2 (0, 1)]) base [read 2 (0, 0)]
+
+/-- The writer of key 1 can also read the new version of key 0. The last transaction
+reads both new versions so that the session and group columns agree. -/
+def writerInput (extra : List (Op ℕ ℕ)) : List (Arrival ℕ ℕ) :=
+  base ++ [⟨2, ⟨[.read 1 0] ++ extra ++ [.write 1 1]⟩⟩,
+    ⟨2, ⟨[.read 0 1, .read 1 1]⟩⟩]
+
+#guard testsPath (.writer (1, 1)) (writerInput [.read 0 1]) (writerInput [])
+  [read 3 (1, 1), read 3 (0, 0)]
+
+#guard testsPath (.group (1, 0)) ((longFork true).take 3) (base ++ [read 3 (0, 1)])
+  [update 2 1 0 0 1, read 2 (0, 0)]
 
 end IsolationMonitoring.OptimalSIMany

@@ -146,9 +146,12 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.Many
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyArrival
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyBits
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyCorrect
+public import IsolationMonitoring.Monitoring.Optimal.SI.ManyExact
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyExamples
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyModel
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyPaths
+public import IsolationMonitoring.Monitoring.Optimal.SI.ManyProbes
+public import IsolationMonitoring.Monitoring.Optimal.SI.ManyUpdates
 public import IsolationMonitoring.Monitoring.Optimal.Size
 
 /-!
