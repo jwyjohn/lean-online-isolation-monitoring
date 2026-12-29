@@ -6,6 +6,7 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.Model
 /-!
 # The writes of one arrival
 
+Assume `Inv H g` and `GoodArrival H s T`. Given the writer order after inference,
 `addWriter_rep` proves the formula for the order of the writers after the arrival.
 `Front.close_union` updates a frontier when the order grows and new versions enter the past.
 `Inv.push` proves that the new graph describes the history after the arrival.
@@ -59,7 +60,8 @@ theorem new_to_old (ha : GoodArrival H s T)
     exact (nextId_notMem _ _ (stage_mem he).1).elim
   · exact h.2
 
-/-- The writer order after a new transaction includes all paths to the parents. -/
+/-- Assume `Inv H g` and `GoodArrival H s T`. Let `r` represent writer paths after inference.
+Then `addWriter` gives all writer paths in CC saturation after the arrival. -/
 theorem addWriter_rep (h : Inv H g) (ha : GoodArrival H s T) (hr : Rep H (stage H s T) r) :
     Rep (H.push s T) (satRel (H.push s T))
       (addWriter r (g.parents s T.extReads) (writes T)) := by
@@ -178,8 +180,9 @@ theorem vers_push (h : Inv H g) (ha : GoodArrival H s T) (x : Version) :
     x ∈ g.vers ∪ writes T ↔ ∃ u, Writer (H.push s T) x u := by
   simp only [Finset.mem_union, h.vers, writer_push ha, exists_or, exists_eq_right]
 
-/-- Closing a frontier again gives the frontier for the larger order. Each member of `W`
-also enters the causal past. -/
+/-- Assume `Inv H g` and `GoodArrival H s T`. Let the new writer order `r` extend the old one.
+Let each member of `A` have an old writer and let `P` be the old frontier of `A`. Closing
+`P ∪ W` under `r` on all versions after the arrival gives the frontier of `A ∪ W`. -/
 theorem Front.close_union {A : Version → Prop} {P : Finset Version}
     (hp : Front g.le A P) (h : Inv H g) (ha : GoodArrival H s T)
     (hr : Rep (H.push s T) (satRel (H.push s T)) r)
@@ -201,7 +204,8 @@ theorem Front.close_union {A : Version → Prop} {P : Finset Version}
     obtain ⟨_, hw⟩ := hv j hj
     exact hp.mem h.rep hw hj
 
-/-- After the update for the writes, the graph describes the new history. -/
+/-- Assume `Inv H g` and `GoodArrival H s T`. If `r` represents writer paths in `stage H s T`,
+the graph after `push` satisfies `Inv` for the new history. -/
 theorem Inv.push (h : Inv H g) (ha : GoodArrival H s T) (hr : Rep H (stage H s T) r) :
     Inv (H.push s T) (g.push s (g.parents s T.extReads) (writes T) r) := by
   have hr' := addWriter_rep h ha hr

@@ -14,8 +14,8 @@ on transaction identifiers. The statements do not use a history. The file
 ## Main definitions
 
 * `Optimal.CC.OneKey.Model wr R base mem σ`: the state `σ` describes the relation `R`. The map
-  `wr` gives the writer of each version. `mem s t` holds if `t` is a transaction of session `s`.
-  The relation `base` is a part of `R`.
+  `wr` gives the writer of each version. The set `mem s` gives the transactions used for
+  session `s`. It can include a read source from another session. `Model.push` requires `base ≤ R`.
 * `Optimal.CC.OneKey.Link σ wr s t w`: the edge from the writer of the current version of session
   `s` to the writer `w` of the version `t`, if the two versions are different.
 
@@ -24,10 +24,12 @@ on transaction identifiers. The statements do not use a history. The file
 * `transGen_sup_into`: the paths of a relation with new edges into one new node.
 * `transGen_eq_of_le`: two relations have the same transitive closure if each of them is in the
   transitive closure of the other relation.
-* `Optimal.CC.OneKey.Model.read`: the read of a version. The result is `none` if and only if the
-  relation with the edge `Link` has a cycle. If not, the new state describes this relation.
-* `Optimal.CC.OneKey.Model.push`: a new transaction after all transactions of its session, with an
-  optional write. The new state describes the relation with the edges into the new transaction.
+* `Optimal.CC.OneKey.Model.read`: assume `Model` and acyclic `R`. Each writer gives at most one
+  version. For a read with a known writer, the result is `none` exactly when adding `Link`
+  gives a cycle. On success, the new state describes this relation.
+* `Optimal.CC.OneKey.Model.push`: add a fresh transaction `n` after all transactions in `mem s`,
+  with an optional fresh version. Under the conditions on the old and new maps and relations,
+  the new state describes the relation with the edges into `n`.
 -/
 
 @[expose] public section
@@ -38,7 +40,7 @@ open Relation
 
 section Rel
 
-variable {α : Type*} {r r' e : α → α → Prop} {P : α → Prop} {n a b u v : α}
+variable {α : Type*} {r r' : α → α → Prop} {P : α → Prop} {n a b u v : α}
 
 /--
 Let each new edge go from a node with the property `P` into the node `n`. Let no edge of `r`
@@ -102,25 +104,28 @@ variable {ν : Type} [DecidableEq ν] {wr : ν → Option TxnId} {R R' base base
   {mem memF : ℕ → TxnId → Prop} {σ : Graph ν}
 
 /--
-The state `σ` describes the relation `R` on transaction identifiers.
+The state `σ` describes the relation `R` on transaction identifiers. The set `mem s` can include
+a read source from another session.
 
 * A value is a version if and only if it has a writer.
-* A version is below a second version if and only if `R` has a path between their writers.
-* If a session has no current version, no writer has a path to a transaction of the session.
-* If a session has the current version `m`, the writer of `m` has a path of `base` to a
-  transaction of the session. Each writer with a path to a transaction of the session has a path
-  to the writer of `m`.
+* A version is below another version exactly when a nonempty path in `R` connects their writers
+  in that order.
+* If session `s` has no current version, no writer reaches a transaction in `mem s` through `R`.
+* If `m` is current for `s`, its writer reaches a transaction in `mem s` through `base`.
+  Each writer that reaches a transaction in `mem s` through `R` reaches the writer of `m`
+  through `R`. All paths in these two conditions on sessions can have length zero.
 -/
 structure Model (wr : ν → Option TxnId) (R base : TxnId → TxnId → Prop)
     (mem : ℕ → TxnId → Prop) (σ : Graph ν) : Prop where
   /-- The versions are the values with a writer. -/
   ver : ∀ x, σ.ver x = true ↔ (wr x).isSome
-  /-- The order on the versions is the order of `R` on the writers. -/
+  /-- The order on versions records nonempty paths in `R` between their writers. -/
   below : ∀ x y, σ.below x y = true ↔
     ∃ t u, wr x = some t ∧ wr y = some u ∧ TransGen R t u
-  /-- A session without a current version has no writer before its transactions. -/
+  /-- If session `s` has no current version, no writer reaches a member of `mem s` in `R`. -/
   curNone : ∀ s, σ.cur s = none → ∀ t, mem s t → ∀ x u, wr x = some u → ¬ ReflTransGen R u t
-  /-- The current version of a session is the largest version before its transactions. -/
+  /-- The current writer reaches `mem s` in `base`. Each writer that reaches `mem s` in `R`
+  reaches the current writer in `R`. -/
   curSome : ∀ s m, σ.cur s = some m → ∃ w, wr m = some w ∧
     (∃ t, mem s t ∧ ReflTransGen base w t) ∧
       ∀ t, mem s t → ∀ x u, wr x = some u → ReflTransGen R u t → ReflTransGen R u w
@@ -138,9 +143,10 @@ def Link (σ : Graph ν) (wr : ν → Option TxnId) (s : ℕ) (t : ν) (w : TxnI
   y = w ∧ ∃ m, σ.cur s = some m ∧ m ≠ t ∧ wr m = some x
 
 /--
-Session `s` reads the version `t` with the writer `w`. The read is a violation if and only if
-the relation with the edge `Link` has a cycle. If the read is not a violation, the new state
-describes the new relation, and `w` is also a transaction before session `s`.
+Assume `Model wr R base mem σ` and acyclic `R`. Each writer gives at most one version.
+Session `s` reads version `t` with known writer `w`. The read gives `none` exactly when
+the relation with `Link` has a cycle. On success this relation is acyclic. The new state
+describes it with `w` added to `mem s`.
 -/
 theorem Model.read (M : Model wr R base mem σ) (hR : Acyclic R)
     (hinj : ∀ x y u, wr x = some u → wr y = some u → x = y) {s : ℕ} {t : ν} {w : TxnId}
@@ -330,9 +336,12 @@ theorem Model.read (M : Model wr R base mem σ) (hR : Acyclic R)
             · exact ((hmono h₁).tail hedge).trans (hmono (hmax' x' hx'' t w ht h₂))
 
 /--
-A new transaction `n` arrives in session `s`, after the reads. The transactions with `mem s` get
-an edge into `n`. The transaction can write the new version `c`. Then the new state describes the
-new relation. The predicate `memF` gives the transactions of each session after the arrival.
+Assume `Model wr R base mem σ` and `base ≤ R`. Each writer gives at most one version.
+Let `n` have no incident edge in `R`, no entry in `mem` and no version in `wr`.
+Add edges from each member of `mem s` to `n`. Let `base'` contain `base` and these edges.
+The new map `wr'` assigns an optional fresh version to `n` and preserves the old writers.
+The sets `memF` agree with `mem` outside session `s`. For `s`, keep any subset of `mem s`
+and add `n`. Then the new state describes the extended relation.
 -/
 theorem Model.push (M : Model wr R base mem σ)
     (hinj : ∀ x y u, wr x = some u → wr y = some u → x = y) {n : TxnId} {s : ℕ} (o : Option ν)

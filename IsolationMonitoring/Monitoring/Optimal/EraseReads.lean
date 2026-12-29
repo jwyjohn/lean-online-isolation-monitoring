@@ -5,14 +5,10 @@ public import IsolationMonitoring.Monitoring.Optimal.NoLateWriter
 /-!
 # Removal of external reads without a writer
 
-An external read that returns a value without a writer is not in the abstract history. This file
-defines the input without such reads, and it shows that the input keeps its abstract history.
-Thus the two inputs satisfy the same levels. The new input of an input without a late writer is
-writer-first.
-
-The statements connect the inputs without a late writer (`Admissible.noLateWriter`) with the
-writer-first inputs (`Admissible.writerFirst`). A statement about the levels on writer-first inputs
-gives the same statement on the inputs without a late writer.
+The abstract history omits external reads without a matching last write. Removing these reads
+preserves the abstract history and satisfaction of each level. Thus each input without a late
+writer (`Admissible.noLateWriter`) has a writer-first input (`Admissible.writerFirst`) with the
+same abstract history.
 
 ## Main definitions
 
@@ -27,13 +23,14 @@ gives the same statement on the inputs without a late writer.
 * `Txn.lastWrite_eraseReads`, `Txn.writeKeys_eraseReads`, `Txn.extReads_eraseReads`,
   `Txn.IntConsistent.eraseReads`: the last writes and the write keys do not change, the external
   reads are the external reads that `keep` accepts, and internal consistency stays.
-* `History.toAbs_ofTrace_eraseReads`: if `keep` accepts each value with a writer, the abstract
-  history does not change.
-* `History.sat_ofTrace_eraseReads`, `History.sat_ofTrace_eraseUnresolved`: the two inputs satisfy
-  the same levels.
+* `History.toAbs_ofTrace_eraseReads`: if `keep` accepts each pair `(k, v)` with a writer,
+  the abstract history does not change.
+* `History.sat_ofTrace_eraseReads`, `History.sat_ofTrace_eraseUnresolved`: erasure preserves
+  satisfaction if `keep` accepts every pair `(k, v)` with a writer. `eraseUnresolved` always
+  meets this condition.
 * `Admissible.noLateWriter.writerFirst_eraseReads`,
   `Admissible.noLateWriter.writerFirst_eraseUnresolved`: let `l` have no late writer. If `keep`
-  accepts only values with a writer, the new input is writer-first.
+  accepts only pairs `(k, v)` with a writer, the new input is writer-first.
 * `History.eraseReads_eq_self`: if `keep` accepts each external read, the input does not change.
 * `History.extReads_eraseUnresolved`: the external reads of an arrival after the removal.
 -/
@@ -267,7 +264,7 @@ theorem filterMap_filter_of_eq_none {α β : Type} (f : α → Option β) (p : �
     · have hx := h x List.mem_cons_self (by simpa using hp)
       simp [hp, hx, ih']
 
-/-- If `keep` accepts each value with a writer, the removal does not change the abstract
+/-- If `keep` accepts each pair `(k, v)` with a writer, the removal does not change the abstract
 history. -/
 theorem toAbs_ofTrace_eraseReads
     (h : ∀ k v, ((ofTrace l).writer? k v).isSome → keep k v = true) :
@@ -293,7 +290,7 @@ theorem toAbs_ofTrace_eraseReads
   rw [hres]
   exact hreads t
 
-/-- If `keep` accepts each value with a writer, the two inputs satisfy the same levels. -/
+/-- If `keep` accepts each pair `(k, v)` with a writer, the two inputs satisfy the same levels. -/
 theorem sat_ofTrace_eraseReads {I : Level}
     (h : ∀ k v, ((ofTrace l).writer? k v).isSome → keep k v = true) :
     ofTrace (eraseReads keep l) ⊨ I ↔ ofTrace l ⊨ I := by
@@ -331,7 +328,7 @@ open History
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {keep : κ → ν → Bool}
   {l : List (Arrival κ ν)}
 
-/-- Let `l` have no late writer, and let `keep` accept only values with a writer. Then the input
+/-- Let `l` have no late writer, and let `keep` accept only pairs `(k, v)` with a writer. The input
 without the external reads that `keep` rejects is writer-first. -/
 theorem noLateWriter.writerFirst_eraseReads (h : noLateWriter l)
     (hk : ∀ k v, keep k v = true → ((ofTrace l).writer? k v).isSome) :

@@ -11,11 +11,11 @@ The property `OnlineChecker.Exact` on the inputs without a late writer
 The set of writer-first inputs (`Admissible.writerFirst`) is smaller. This file gives the
 statement for writer-first inputs that follows.
 
-Two writer-first inputs have the same admissible continuations if and only if they have the same
-last writes. Let two such inputs be distinguishable with a continuation that has reads without a
-writer. Then the continuation without these reads is writer-first after the two inputs, and it
-gives the same abstract histories. Thus the two inputs are distinguishable with writer-first
-inputs.
+Collect the pairs `(k, v)` for which some transaction has `v` as its last write of key `k`.
+Two writer-first inputs have the same writer-first continuations if and only if these sets
+agree. Suppose a common continuation under `Admissible.noLateWriter` separates two such inputs.
+Removing its external reads without a writer gives a common writer-first continuation.
+The removal preserves both abstract histories, so this continuation still separates the inputs.
 
 ## Main statements
 
@@ -99,8 +99,8 @@ theorem sameFutures_writerFirst_of_lastWrite (h₁ : writerFirst l₁) (h₂ : w
         · exact ⟨b, List.mem_append_right _ hb, hbv⟩
   exact fun w => ⟨key h₂ hv w, key h₁ (fun k v => (hv k v).symm) w⟩
 
-/-- Two writer-first inputs have the same writer-first continuations if and only if they have the
-same last writes. -/
+/-- Two writer-first inputs have the same writer-first continuations if and only if their sets
+of pairs `(k, v)` from the last writes of all transactions agree. -/
 theorem sameFutures_writerFirst_iff (h₁ : writerFirst l₁) (h₂ : writerFirst l₂) :
     SameFutures Admissible.writerFirst l₁ l₂ ↔
       ∀ k v, (∃ b ∈ l₁, b.txn.lastWrite k = some v) ↔ ∃ b ∈ l₂, b.txn.lastWrite k = some v :=
@@ -155,11 +155,11 @@ theorem Exact.exactRel_writerFirst_of_subset {P Q : List (Arrival κ ν) → Pro
     (hQ l₂ hl₂).2 (hs.exists_lastWrite_iff (hQ l₁ hl₁).2 (hQ l₂ hl₂).2)
 
 /--
-**The bridge to writer-first inputs.** Let a checker be exact on the inputs without a late writer.
-Then, for each two writer-first inputs with the same writer-first continuations, the checker is in
-different states only if the two inputs are distinguishable with writer-first inputs. Two
-writer-first inputs have the same writer-first continuations if and only if they have the same
-last writes (`sameFutures_writerFirst_iff`).
+**The bridge to writer-first inputs.** Assume exactness on all of `Admissible.noLateWriter`.
+This permits comparison with checkers correct on that full set. For checkers correct only on
+`Admissible.writerFirst`, compare writer-first inputs with the same writer-first continuations.
+On each such pair, different states imply that a common writer-first continuation separates
+the inputs. The theorem `sameFutures_writerFirst_iff` characterizes these pairs by last writes.
 -/
 theorem Exact.exactRel_writerFirst
     (h : C.Exact I Admissible.noLateWriter Admissible.noLateWriter) :

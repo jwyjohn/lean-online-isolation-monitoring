@@ -10,10 +10,10 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.Model
 
 This file proves that the online checker `Optimal.CC.OneKey.checker` gives the exact verdict for
 causal consistency (CC) after each input without a late writer (`Admissible.noLateWriter`). The
-key type is `Unit`.
+key type is `Unit`. The values have decidable equality.
 
-The proof has two parts. On writer-first inputs, the state of the checker describes the saturated
-relation of CC (`Optimal.CC.OneKey.Inv`). The proof uses the locality of the saturated relation
+The proof has two parts. After a successful run on a writer-first input, the state describes
+the saturated relation of CC (`Optimal.CC.OneKey.Inv`). The proof uses the locality of saturation
 (`Staleness.saturation_push`). An input without a late writer and the same input without the
 external reads that have no writer give the same state and the same abstract history.
 
@@ -26,18 +26,18 @@ external reads that have no writer give the same state and the same abstract his
 
 ## Main statements
 
-* `Optimal.CC.OneKey.step_spec`: one more arrival of a writer-first input. The step gives `none`
-  if and only if the new saturated relation has a cycle. If not, the new state describes the new
-  relation.
+* `Optimal.CC.OneKey.step_spec`: let `l ++ [a]` be writer-first. Assume acyclic CC saturation on
+  `l` and `Inv l σ`. The step gives `none` exactly when the new saturated relation has a cycle.
+  On success the new state describes the new relation.
 * `Optimal.CC.OneKey.run_spec`: the state after a writer-first input.
 * `Optimal.CC.OneKey.monitors_writerFirst`: the checker is correct for CC on writer-first inputs.
 * `Optimal.CC.OneKey.run_eraseUnresolved`: the removal of the external reads without a writer
   does not change the state.
 * `Optimal.CC.OneKey.monitors`: **the checker is correct for CC on the inputs without a late
   writer.**
-* `Optimal.CC.OneKey.ver_run`, `Optimal.CC.OneKey.cur_run`, `Optimal.CC.OneKey.wf_run`: the
-  versions, the sessions with a current version, and the properties `Graph.WF` of the state after
-  an input.
+* `Optimal.CC.OneKey.ver_run`, `Optimal.CC.OneKey.cur_run`, `Optimal.CC.OneKey.wf_run`: after a
+  successful run the versions are the last writes. Each session with a current version occurs
+  in the input. On `Admissible.noLateWriter`, the resulting graph satisfies `Graph.WF`.
 -/
 
 @[expose] public section
@@ -120,8 +120,8 @@ theorem saturation_concat (hw : Admissible.writerFirst (l ++ [a])) :
         parent_iff.mpr hp, hxp⟩)
     · exact Or.inr (Or.inl ⟨parent_iff.mpr hp, rfl⟩)
 
-/-- A writer is the writer of one value only. -/
-theorem writer?_injective (H : History Unit ν) (x y : ν) (u : TxnId)
+/-- Two values with the same writer for the single key are equal. -/
+theorem value_eq_of_writer?_eq_some (H : History Unit ν) (x y : ν) (u : TxnId)
     (hx : H.writer? () x = some u) (hy : H.writer? () y = some u) : x = y :=
   Option.some.inj ((lastWrite_of_writer? hx).symm.trans (lastWrite_of_writer? hy))
 
@@ -186,7 +186,7 @@ theorem transGen_extra_eq_link (inv : Inv l σ) {t : ν} {w : TxnId}
       obtain rfl : wm = x := Option.some.inj (hwm.symm.trans hx)
       refine TransGen.single (Or.inr
         ⟨(hsrc y).mpr rfl, fun e => hmt ?_, ⟨m, hx⟩, p, Or.inl hp, hwp⟩)
-      exact writer?_injective _ m t y (e ▸ hx) ht
+      exact value_eq_of_writer?_eq_some _ m t y (e ▸ hx) ht
 
 /-! ### One step -/
 
@@ -207,7 +207,8 @@ theorem inv_concat_of_model (hw : Admissible.writerFirst (l ++ [a])) {σ₁ : Gr
     rw [hmem]
   unfold Inv
   rw [saturation_concat hw, hPar]
-  refine M.push (writer?_injective _) (a.txn.lastWrite ()) (fun _ _ h => Or.inl (Or.inl h))
+  refine M.push (value_eq_of_writer?_eq_some _) (a.txn.lastWrite ())
+    (fun _ _ h => Or.inl (Or.inl h))
     ?_ ?_ ?_ (fun x u hu => ne_nextId_of_mem (mem_of_writer? hu)) ?_ ?_ ?_ ?_ ?_ ?_
     (writer?_ofTrace_concat hd ())
   · rintro x (h | ⟨-, -, ⟨v, hv⟩, -⟩)
@@ -341,7 +342,7 @@ theorem step_spec (hw : Admissible.writerFirst (l ++ [a]))
           exact ⟨t, List.mem_cons_self, ht⟩
       have hTG := transGen_extra_eq_link inv ht hsrc
       rw [acyclic_congr hTG]
-      obtain ⟨hr₁, hr₂⟩ := Model.read (s := a.sid) inv hs (writer?_injective _) ht
+      obtain ⟨hr₁, hr₂⟩ := Model.read (s := a.sid) inv hs (value_eq_of_writer?_eq_some _) ht
       have hreads' : σ.reads a.sid (t :: ts) = σ.read a.sid t := by simp [Graph.reads, hall]
       rw [hreads']
       refine ⟨hr₁, fun σ₁ h => ?_⟩
@@ -357,7 +358,7 @@ theorem step_spec (hw : Admissible.writerFirst (l ++ [a]))
       obtain ⟨w', hu'⟩ := Option.isSome_iff_exists.mp (hwriter u (by simp [hvals, hu]))
       have h₁ : Src l a w := src_iff_mem.mpr ⟨t, by simp [hvals], ht⟩
       have h₂ : Src l a w' := src_iff_mem.mpr ⟨u, by simp [hvals, hu], hu'⟩
-      have hne : w ≠ w' := fun e => hut (writer?_injective _ u t w (e ▸ hu') ht)
+      have hne : w ≠ w' := fun e => hut (value_eq_of_writer?_eq_some _ u t w (e ▸ hu') ht)
       have hreads' : σ.reads a.sid (t :: ts) = none := by simp [Graph.reads, hall]
       rw [hreads']
       exact ⟨fun _ => not_acyclic_of_two_src h₁ h₂ hne, fun σ₁ h => by cases h⟩
@@ -465,7 +466,7 @@ theorem ver_step {σ' : Graph ν} (h : σ.step a = some σ') (x : ν) :
   obtain ⟨σ₁, h₁, rfl⟩ := Option.map_eq_some_iff.mp h
   rw [ver_writeOpt, ver_reads h₁]
 
-/-- The versions of the state after an input are the last writes of the arrivals. -/
+/-- After a successful run, the versions are the last writes of the arrivals. -/
 theorem ver_run (h : (checker ν).run l = some σ) (x : ν) :
     σ.ver x = true ↔ ∃ b ∈ l, b.txn.lastWrite () = some x := by
   induction l using List.reverseRecOn generalizing σ with
@@ -523,7 +524,7 @@ theorem cur_step {s' : ℕ} {m : ν} {σ' : Graph ν} (h : σ.step a = some σ')
       · rw [reads_cons_of_not_all hall] at h₁
         cases h₁
 
-/-- A session with a current version has an arrival in the input. -/
+/-- After a successful run, each session with a current version has an arrival in the input. -/
 theorem cur_run {s : ℕ} {m : ν} (h : (checker ν).run l = some σ) (hm : σ.cur s = some m) :
     ∃ b ∈ l, b.sid = s := by
   induction l using List.reverseRecOn generalizing σ with
@@ -583,9 +584,9 @@ theorem run_eraseUnresolved (l : List (Arrival Unit ν)) :
   run_eraseReads fun b hb _ hbv => writer?_ofTrace_isSome_iff.mpr ⟨b, hb, hbv⟩
 
 /--
-**The checker is correct for CC with one key.** After each input without a late writer, the
-verdict is `true` if and only if the history satisfies CC. An external read can return a value
-that no arrival of the input writes.
+**The checker is correct for CC with one key.** Assume decidable equality on values.
+After each input without a late writer, the verdict is `true` exactly when the history satisfies
+CC. An external read can have no matching last write in the input.
 -/
 theorem monitors : (checker ν).Monitors .cc Admissible.noLateWriter := by
   intro l hl
@@ -602,7 +603,7 @@ structure Graph.WF (σ : Graph ν) : Prop where
   /-- The current version of a session is a version. -/
   ver_of_cur : ∀ s m, σ.cur s = some m → σ.ver m = true
 
-/-- The state after an input without a late writer has the properties `Graph.WF`. -/
+/-- A successful run on an input without a late writer gives a graph that satisfies `Graph.WF`. -/
 theorem wf_run (hl : Admissible.noLateWriter l) (h : (checker ν).run l = some σ) : σ.WF := by
   rw [← run_eraseUnresolved] at h
   obtain ⟨hsat, inv⟩ := (run_spec hl.writerFirst_eraseUnresolved).2 σ h

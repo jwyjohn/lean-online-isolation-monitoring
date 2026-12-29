@@ -6,11 +6,16 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.ManyProbes
 /-!
 # Exactness of the CC checker for any number of keys
 
-The writer order determines the set of versions on its diagonal. A new session can copy
-each version frontier. Thus the tests for the order and the session frontiers suffice.
-`exact_noLateWriter` compares the checker with all checkers that are correct on the larger
-set `Admissible.noLateWriter`. The bridge `exactRel_writerFirst` gives the result on
-writer-first inputs with the same admissible continuations.
+Keys and values are natural numbers. After a successful run on an input without a late writer,
+the diagonal of the writer order determines the versions. A session with an empty frontier
+can copy each version frontier. Thus the tests for the order and the session frontiers suffice.
+
+`exact_noLateWriter` compares the checker with all checkers correct for CC on the larger set
+`Admissible.noLateWriter`. On each subset, `usesBits_of_monitors` transfers each bit bound
+of such a checker. If that checker reaches finitely many states there, `ncard_le` bounds
+the number of states too. A checker correct only on `Admissible.writerFirst` can reach fewer
+states on some sets. The bridge `exactRel_writerFirst` compares writer-first inputs with
+the same writer-first continuations.
 -/
 
 @[expose] public section
@@ -43,7 +48,8 @@ theorem common_version (l₁ l₂ : List (Arrival ℕ ℕ)) (x y : Version) :
   · exact fun a ha => hu a (List.mem_cons_of_mem _ (List.mem_append_left _ ha)) x.1
   · exact fun a ha => hu a (List.mem_cons_of_mem _ (List.mem_append_right _ ha)) x.1
 
-/-- A session different from `s` has an empty frontier in both graphs. -/
+/-- After two successful runs on inputs without a late writer, some session other than `s`
+has an empty frontier in both graphs. -/
 theorem common_session (h₁ : Live l₁ g₁) (h₂ : Live l₂ g₂) (s : ℕ) :
     ∃ t, s ≠ t ∧ g₁.sess t = ∅ ∧ g₂.sess t = ∅ := by
   obtain ⟨t, ht⟩ := exists_unused_session (readAt s (0, 0) :: (l₁ ++ l₂))
@@ -99,9 +105,13 @@ theorem graph_eq (h₁ : Live l₁ g₁) (h₂ : Live l₂ g₂)
     rw [← he] at h
     exact (h₁.inv.le_mem h).1
 
-/-- The checker is exact for CC on all inputs without a late writer. The comparison is with
-checkers correct on the larger set `Admissible.noLateWriter`. The bridge for writer-first
-inputs is `exactRel_writerFirst`. -/
+/--
+If two inputs without a late writer give different states, a common admissible continuation
+separates them for CC. Each checker correct on the larger set `Admissible.noLateWriter`
+must also separate them. A checker correct only on `Admissible.writerFirst` can reach fewer
+states on some sets. The bridge `exactRel_writerFirst` gives the comparison on writer-first
+inputs within one `SameFutures` class.
+-/
 theorem exact_noLateWriter :
     checker.Exact .cc Admissible.noLateWriter Admissible.noLateWriter := by
   apply exact_of_run_eq
@@ -115,21 +125,32 @@ theorem exact_noLateWriter :
     | none => exact he₁.symm.trans (hf.mpr he₂)
     | some g₂ => exact congrArg some (graph_eq ⟨h₁, he₁⟩ ⟨h₂, he₂⟩ hd)
 
-/-- State equality characterizes indistinguishability for checkers correct on the larger
-set `Admissible.noLateWriter`. The writer-first bridge is `exactRel_writerFirst`. -/
+/-- On two inputs without a late writer, this checker reaches the same state exactly when
+no common admissible continuation separates them for CC. The comparison uses checkers correct
+on the larger set `Admissible.noLateWriter`. The writer-first result is `run_eq_iff_writerFirst`.
+-/
 theorem run_eq_iff (h₁ : Admissible.noLateWriter l₁) (h₂ : Admissible.noLateWriter l₂) :
     checker.run l₁ = checker.run l₂ ↔ ¬ Distinguishable .cc Admissible.noLateWriter l₁ l₂ :=
   exact_noLateWriter.run_eq_iff monitors h₁ h₂
 
-/-- The checker reaches at most as many states as each checker correct on the larger set
-`Admissible.noLateWriter` when that number is finite. The bridge is `exactRel_writerFirst`. -/
+/--
+Let `C'` be correct for CC on all of `Admissible.noLateWriter`. On each subset `Q` where
+`C'` reaches finitely many states, this checker reaches at most as many states as `C'`.
+A checker correct only on `Admissible.writerFirst` can reach fewer states on some sets.
+The bridge `exactRel_writerFirst` gives the comparison on writer-first inputs within one
+`SameFutures` class.
+-/
 theorem ncard_le {C' : OnlineChecker ℕ ℕ} (hm : C'.Monitors .cc Admissible.noLateWriter)
     {Q : Set (List (Arrival ℕ ℕ))} (hQ : ∀ l ∈ Q, Admissible.noLateWriter l)
     (hfin : (C'.run '' Q).Finite) : (checker.run '' Q).ncard ≤ (C'.run '' Q).ncard :=
   exact_noLateWriter.ncard_le hm hQ hfin
 
-/-- Each bit bound of a checker correct on the larger set `Admissible.noLateWriter` also
-holds for this checker. The writer-first bridge is `exactRel_writerFirst`. -/
+/--
+Let `C'` be correct for CC on all of `Admissible.noLateWriter`. On each subset `Q`, a code
+of `b` bits for the states of `C'` gives the same bit bound for this checker. A checker correct
+only on `Admissible.writerFirst` can reach fewer states on some sets. The bridge
+`exactRel_writerFirst` gives the comparison on writer-first inputs within one `SameFutures` class.
+-/
 theorem usesBits_of_monitors {C' : OnlineChecker ℕ ℕ} (hm : C'.Monitors .cc Admissible.noLateWriter)
     {Q : List (Arrival ℕ ℕ) → Prop} (hQ : ∀ l, Q l → Admissible.noLateWriter l)
     {b : ℕ} (hb : C'.UsesBits Q b) : checker.UsesBits Q b :=
@@ -143,9 +164,10 @@ theorem exactRel_writerFirst :
     checker.ExactRel .cc Admissible.writerFirst Admissible.writerFirst :=
   exact_noLateWriter.exactRel_writerFirst
 
-/-- State equality for writer-first inputs with the same admissible continuations.
-`exactRel_writerFirst` gives this result from the comparison with checkers correct on the
-larger set `Admissible.noLateWriter`. -/
+/-- Let two writer-first inputs have the same writer-first continuations. This checker reaches
+the same state exactly when no such continuation separates the inputs for CC. The bridge
+`exactRel_writerFirst` uses the comparison with checkers correct on the larger set
+`Admissible.noLateWriter`. -/
 theorem run_eq_iff_writerFirst (h₁ : Admissible.writerFirst l₁)
     (h₂ : Admissible.writerFirst l₂) (hs : SameFutures Admissible.writerFirst l₁ l₂) :
     checker.run l₁ = checker.run l₂ ↔ ¬ Distinguishable .cc Admissible.writerFirst l₁ l₂ :=

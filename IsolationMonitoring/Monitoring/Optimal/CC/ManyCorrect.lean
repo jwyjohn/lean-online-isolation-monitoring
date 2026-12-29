@@ -8,10 +8,13 @@ public import IsolationMonitoring.Monitoring.Prefix
 /-!
 # Correctness of the checker for CC
 
-`step_spec` and `run_spec` prove the invariant for writer-first inputs.
-`monitors_writerFirst` gives the verdict on these inputs. The removal of external reads
-without a writer preserves the graph and the abstract history. Thus `monitors` and
-`inv_run` apply to all inputs without a late writer. The example `cc_ne_ra` separates CC and RA.
+For a writer-first extension, `step_spec` assumes that the old history satisfies CC and that
+the old graph satisfies `Inv`. The theorem `run_spec` gives `Inv` after each successful
+writer-first run. The theorem `monitors_writerFirst` gives the verdict on writer-first inputs.
+Removing external reads without a writer preserves the state and the abstract history.
+Thus `monitors` gives correctness on all inputs without a late writer, and `inv_run` gives
+`Inv` on successful runs there. The theorem `causal_sat_ra_not_cc` gives a writer-first input
+that satisfies RA and violates CC.
 -/
 
 @[expose] public section
@@ -22,7 +25,9 @@ open History Relation Staleness
 
 variable {l : List (Arrival ℕ ℕ)} {a : Arrival ℕ ℕ} {g g' : Graph}
 
-/-- An arrival of a writer-first input gives the graph of the new history or detects a cycle. -/
+/-- Let `l ++ [a]` be writer-first. Assume `Inv (ofTrace l) g` and `ofTrace l ⊨ .cc`. Failure
+means that the extension violates CC. On success it satisfies CC and the new graph gives
+`Inv` for the new history. -/
 theorem step_spec (hw : Admissible.writerFirst (l ++ [a])) (h : Inv (ofTrace l) g)
     (hs : ofTrace l ⊨ .cc) :
     (g.step a = none → ¬ ofTrace (l ++ [a]) ⊨ .cc) ∧
@@ -89,7 +94,7 @@ theorem vers_step (he : g.step a = some g') : g'.vers = g.vers ∪ writes a.txn 
   obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp he
   rfl
 
-/-- The versions after an input are the last writes of its arrivals. -/
+/-- After a successful run, the versions are the last writes of the arrivals. -/
 theorem vers_run (he : checker.run l = some g) (x : Version) :
     x ∈ g.vers ↔ ∃ a ∈ l, a.txn.lastWrite x.1 = some x.2 := by
   induction l using List.reverseRecOn generalizing g with
@@ -118,7 +123,8 @@ theorem step_eraseReads {keep : ℕ → ℕ → Bool} (hk : ∀ x ∈ g.vers, ke
     simp
   simp only [Graph.step, he, hw]
 
-/-- The state does not change if we remove external reads and keep each read with a writer. -/
+/-- Removing external reads preserves the state if `keep` accepts each pair `(k, v)` that
+occurs as the last write of an arrival. -/
 theorem run_eraseReads {keep : ℕ → ℕ → Bool}
     (hk : ∀ b ∈ l, ∀ k v, b.txn.lastWrite k = some v → keep k v = true) :
     checker.run (eraseReads keep l) = checker.run l := by
@@ -185,7 +191,7 @@ def causal : List (Arrival ℕ ℕ) :=
     ⟨2, ⟨[.read 1 1]⟩⟩, ⟨2, ⟨[.read 0 1]⟩⟩]
 
 /-- This writer-first input with two keys satisfies RA and violates CC. The checker rejects it. -/
-theorem cc_ne_ra : Admissible.writerFirst causal ∧ ofTrace causal ⊨ .ra ∧
+theorem causal_sat_ra_not_cc : Admissible.writerFirst causal ∧ ofTrace causal ⊨ .ra ∧
     ¬ ofTrace causal ⊨ .cc ∧ checker.verdictAfter causal = false := by
   have hw : Admissible.writerFirst causal := by decide +kernel
   have hr : ofTrace causal ⊨ .ra :=

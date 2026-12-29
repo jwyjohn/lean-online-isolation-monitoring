@@ -10,23 +10,23 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.Correct
 /-!
 # The checker for CC with one key is exact
 
-This file proves that the online checker `Optimal.CC.OneKey.checker` is exact
-(`OnlineChecker.Exact`) for causal consistency (CC) on the class of all inputs without a late
-writer. The statement compares the checker with the checkers that are correct on the admissible
-set `Admissible.noLateWriter`: after two inputs of the class, the checker is in different states
-only if a common continuation gives two admissible inputs with different verdicts. Thus each
-checker that is correct on `Admissible.noLateWriter` is in different states after these two
-inputs too.
+Assume decidable equality on values. For exactness and its consequences, assume infinitely
+many values. The online checker `Optimal.CC.OneKey.checker` is exact for causal consistency
+(CC) on all inputs without a late writer. If two such inputs give different states, a common
+continuation gives two admissible inputs with different verdicts. Each checker correct on
+`Admissible.noLateWriter` must also reach different states on these inputs.
 
-For the admissible set of the writer-first inputs, the general theorem
-`OnlineChecker.Exact.exactRel_writerFirst` gives the property `OnlineChecker.ExactRel`: the
-statement holds for each two writer-first inputs with the same writer-first continuations.
+A checker correct only on `Admissible.writerFirst` can reach fewer states on some sets.
+The bridge `OnlineChecker.Exact.exactRel_writerFirst` compares inputs in one `SameFutures` class.
+These inputs admit the same writer-first continuations.
 
 ## Main definitions
 
 * `Optimal.CC.OneKey.Graph.after σ w`: the state after the arrivals `w` from the state `σ`.
 * `Optimal.CC.OneKey.writes vs`: session 0 writes the values of `vs`, one write for each
   transaction.
+* `Optimal.CC.OneKey.writeFamily N`: session 0 writes the natural numbers below `N` in each
+  possible order, one write per transaction.
 
 ## Main statements
 
@@ -35,19 +35,27 @@ statement holds for each two writer-first inputs with the same writer-first cont
   `Admissible.noLateWriter`.
 * `Optimal.CC.OneKey.run_eq_iff`: the checker is in the same state after two admissible inputs if
   and only if the inputs are not distinguishable.
-* `Optimal.CC.OneKey.ncard_le`: on each set of admissible inputs, the checker reaches at most as
-  many states as each checker that is correct on `Admissible.noLateWriter`.
-* `Optimal.CC.OneKey.usesBits`: a bit bound of a checker that is correct on
-  `Admissible.noLateWriter` is a bit bound of the checker.
+* `Optimal.CC.OneKey.ncard_le`: let the other checker be correct on `Admissible.noLateWriter`.
+  On any subset where it reaches finitely many states, our checker reaches at most that many.
+* `Optimal.CC.OneKey.usesBits`: on each subset of `Admissible.noLateWriter`, the checker meets
+  each bit bound of a checker correct on the full set.
 * `Optimal.CC.OneKey.exactRel_writerFirst`, `Optimal.CC.OneKey.run_eq_iff_writerFirst`: the
   statements for writer-first inputs with the same writer-first continuations.
-* `Optimal.CC.OneKey.factorial_le_ncard`: on the admissible inputs with `N` versions, the checker
-  reaches `N !` states or more.
-* `Optimal.CC.OneKey.not_exact_writerFirst`: no correct checker is exact on a class with three
-  writer-first inputs, if each admissible input is prefix-resolved. This is the reason for the
-  admissible set `Admissible.noLateWriter`.
-* `Optimal.CC.OneKey.cc_ne_ra`, `Optimal.CC.OneKey.cc_ne_si`: the verdict of the checker is not
-  the verdict of RA and not the verdict of SI on some writer-first input.
+* `Optimal.CC.OneKey.writeFamily_spec`, `Optimal.CC.OneKey.ncard_writeFamily`,
+  `Optimal.CC.OneKey.ncard_run_writeFamily`: the family has `N!` writer-first inputs with
+  exactly `N` versions each. The checker reaches exactly `N!` states on this family.
+* `Optimal.CC.OneKey.factorial_le_ncard_of_monitors`: each checker correct for CC on
+  `Admissible.noLateWriter` reaches at least `N!` states on this family.
+* `Optimal.CC.OneKey.factorial_le_ncard_of_monitors_writerFirst`: the same bound holds for
+  checkers correct on `Admissible.writerFirst`. All inputs in the family admit the same
+  writer-first continuations.
+* `Optimal.CC.OneKey.not_exact_writerFirst`: let `writerFirst ⊆ A ⊆ prefixResolved`.
+  Let `P` contain `[]`, `writes [1]` and `writes [1, 2]`. From RA through SER, no checker
+  correct on `A` is exact on `P`.
+* `Optimal.CC.OneKey.causal_sat_ra_not_cc`: the checker rejects the writer-first input
+  `causal`, which satisfies RA and violates CC.
+* `Optimal.CC.OneKey.lostUpdate_sat_cc_not_si`: the checker accepts the writer-first input
+  `lostUpdate`, which satisfies CC and violates SI.
 -/
 
 @[expose] public section
@@ -125,8 +133,8 @@ theorem read_isSome {s : ℕ} {t : ν} (h : ∀ m, σ.cur s = some m → σ.belo
 
 /-! ### The states after the probes -/
 
-/-- A session without a current version reads the version `b` and then the version `a`. This is
-a violation if `a` is below `b`. -/
+/-- A session without a current version reads version `b` and then a different version `a`.
+The checker rejects the reads if `a` is below `b`. -/
 theorem after_test_eq_none {g : ℕ} {a b : ν} (hg : σ.cur g = none) (ha : σ.ver a = true)
     (hb : σ.ver b = true) (hne : a ≠ b) (hab : σ.below a b = true) :
     σ.after [⟨g, readTxn b⟩, ⟨g, readTxn a⟩] = none := by
@@ -137,7 +145,8 @@ theorem after_test_eq_none {g : ℕ} {a b : ν} (hg : σ.cur g = none) (ha : σ.
     exact read_of_below (m := b) (by simp [Graph.setCur]) hne hab
   simp [Graph.after_cons, h₁, h₂]
 
-/-- The two reads are not a violation if `a` is not below `b`. -/
+/-- A session without a current version reads version `b` and then value `a`.
+The checker accepts the reads if `a` is not below `b`. -/
 theorem after_test_isSome {g : ℕ} {a b : ν} (hg : σ.cur g = none) (hb : σ.ver b = true)
     (hab : σ.below a b = false) :
     (σ.after [⟨g, readTxn b⟩, ⟨g, readTxn a⟩]).isSome = true := by
@@ -153,8 +162,8 @@ theorem after_test_isSome {g : ℕ} {a b : ν} (hg : σ.cur g = none) (hb : σ.v
   obtain ⟨τ, hτ⟩ := Option.isSome_iff_exists.mp h₂
   simp [Graph.after_cons, h₁, hτ]
 
-/-- A new session writes the new version `c`, reads the version `x`, and reads `c` again. This
-is a violation. -/
+/-- Let `x` be a version, `c` a fresh value and `σ.below x c = false`. A session without
+a current version writes `c`, reads `x` and reads `c`. The checker rejects these arrivals. -/
 theorem after_ver_eq_none {g : ℕ} {x c : ν} (hg : σ.cur g = none) (hx : σ.ver x = true)
     (hc : σ.ver c = false) (hxc : σ.below x c = false) :
     σ.after [⟨g, writeTxn c⟩, ⟨g, readTxn x⟩, ⟨g, readTxn c⟩] = none := by
@@ -170,8 +179,8 @@ theorem after_ver_eq_none {g : ℕ} {x c : ν} (hg : σ.cur g = none) (hx : σ.v
     exact read_of_below (m := x) (by simp [Graph.join]) (Ne.symm hne) (by simp [Graph.join])
   simp [Graph.after_cons, step_writeTxn, h₂, h₃]
 
-/-- If `x` is not a version, the read of `x` has no effect, and the three arrivals are not a
-violation. -/
+/-- Let `x` differ from `c` and have no entry in the version set. The checker accepts a write
+of `c` followed by reads of `x` and `c` in that session. -/
 theorem after_ver_isSome {g : ℕ} {x c : ν} (hx : σ.ver x = false) (hne : x ≠ c) :
     (σ.after [⟨g, writeTxn c⟩, ⟨g, readTxn x⟩, ⟨g, readTxn c⟩]).isSome = true := by
   have h₂ : (σ.write g c).step ⟨g, readTxn x⟩ = some (σ.write g c) := by
@@ -180,11 +189,12 @@ theorem after_ver_isSome {g : ℕ} {x c : ν} (hx : σ.ver x = false) (hne : x �
     rw [step_readTxn, ite_eq_left (by simp [Graph.write]), read_self (by simp [Graph.write])]
   simp [Graph.after_cons, step_writeTxn, h₂, h₃]
 
-/-- Session `s` has the current version `m` and writes the new version `c`. A new session reads
-`c` and then `m`. This is a violation. -/
+/-- Session `s` has current version `m` and writes a fresh version `c`. A session without a
+current version reads `c` and then `m`. The checker rejects these arrivals. -/
 theorem after_cur_eq_none {s g : ℕ} {m c : ν} (hs : σ.cur s = some m) (hg : σ.cur g = none)
-    (hgs : g ≠ s) (hm : σ.ver m = true) (hc : σ.ver c = false) :
+    (hm : σ.ver m = true) (hc : σ.ver c = false) :
     σ.after [⟨s, writeTxn c⟩, ⟨g, readTxn c⟩, ⟨g, readTxn m⟩] = none := by
+  have hgs : g ≠ s := ne_of_apply_ne σ.cur (by simp [hg, hs])
   have hne : m ≠ c := fun e => by
     rw [e, hc] at hm
     cases hm
@@ -198,7 +208,8 @@ theorem after_cur_eq_none {s g : ℕ} {m c : ν} (hs : σ.cur s = some m) (hg : 
       (by simp [Graph.setCur, Graph.write, hs])
   simp [Graph.after_cons, step_writeTxn, h₂, h₃]
 
-/-- If session `s` has no current version, the three arrivals are not a violation. -/
+/-- Let distinct sessions `s` and `g` have no current version. If `m` is not below `c`, the
+checker accepts a write of `c` by `s` followed by reads of `c` and `m` by `g`. -/
 theorem after_cur_isSome {s g : ℕ} {m c : ν} (hs : σ.cur s = none) (hg : σ.cur g = none)
     (hgs : g ≠ s) (hmc : σ.below m c = false) :
     (σ.after [⟨s, writeTxn c⟩, ⟨g, readTxn c⟩, ⟨g, readTxn m⟩]).isSome = true := by
@@ -216,8 +227,8 @@ theorem after_cur_isSome {s g : ℕ} {m c : ν} (hs : σ.cur s = none) (hg : σ.
   obtain ⟨τ, hτ⟩ := Option.isSome_iff_exists.mp h₃
   simp [Graph.after_cons, step_writeTxn, h₂, hτ]
 
-/-- A session with the current version `q` reads a version `p` below `q`. This is a
-violation. -/
+/-- A session with current version `q` reads a different version `p` below `q`.
+The checker rejects this read. -/
 theorem after_read_eq_none {s : ℕ} {p q : ν} (hs : σ.cur s = some q) (hp : σ.ver p = true)
     (hne : p ≠ q) (hpq : σ.below p q = true) : σ.after [⟨s, readTxn p⟩] = none := by
   simp [Graph.after_cons, step_readTxn, hp, read_of_below hs hne hpq]
@@ -227,11 +238,12 @@ theorem after_read_self {s : ℕ} {p : ν} (hs : σ.cur s = some p) :
     σ.after [⟨s, readTxn p⟩] = some σ := by
   by_cases hp : σ.ver p = true <;> simp [Graph.after_cons, step_readTxn, hp, read_self hs]
 
-/-- Session `s` has the current version `p` and reads the version `q`. A new session reads `q`
-and then `p`. This is a violation. -/
+/-- Session `s` has current version `p` and reads a different version `q`. A session without
+a current version reads `q` and then `p`. The checker rejects these arrivals. -/
 theorem after_fork_eq_none {s g : ℕ} {p q : ν} (hs : σ.cur s = some p) (hg : σ.cur g = none)
-    (hgs : g ≠ s) (hp : σ.ver p = true) (hq : σ.ver q = true) (hne : q ≠ p) :
+    (hp : σ.ver p = true) (hq : σ.ver q = true) (hne : q ≠ p) :
     σ.after [⟨s, readTxn q⟩, ⟨g, readTxn q⟩, ⟨g, readTxn p⟩] = none := by
+  have hgs : g ≠ s := ne_of_apply_ne σ.cur (by simp [hg, hs])
   rw [Graph.after_cons, step_readTxn, ite_eq_left hq]
   by_cases hqp : σ.below q p = true
   · rw [read_of_below hs hne hqp]
@@ -240,8 +252,8 @@ theorem after_fork_eq_none {s g : ℕ} {p q : ν} (hs : σ.cur s = some p) (hg :
     exact after_test_eq_none (by simp [Graph.join, Function.update_of_ne hgs, hg]) hp hq hne.symm
       (by simp [Graph.join])
 
-/-- If session `s` has the current version `q` and `p` is not below `q`, the three arrivals are
-not a violation. -/
+/-- Session `s` reads its current version `q`. A session without a current version reads `q`
+and then `p`. The checker accepts the reads if `p` is not below `q`. -/
 theorem after_fork_isSome {s g : ℕ} {p q : ν} (hs : σ.cur s = some q) (hg : σ.cur g = none)
     (hq : σ.ver q = true) (hpq : σ.below p q = false) :
     (σ.after [⟨s, readTxn q⟩, ⟨g, readTxn q⟩, ⟨g, readTxn p⟩]).isSome = true := by
@@ -259,8 +271,8 @@ theorem noLateWriter_append_reads (h : Admissible.noLateWriter l) (rs : List (�
     rw [List.map_cons, List.append_cons]
     exact ih (h.concat_of_not_writes (intConsistent_readTxn p.2) (not_writes_readTxn p.2))
 
-/-- A write of a value that the input does not use, and then transactions with one read, keep an
-input without a late writer. -/
+/-- Let `c` occur in no external read or last write of an input without a late writer. A write
+of `c` followed by transactions with one read preserves `Admissible.noLateWriter`. -/
 theorem noLateWriter_write_reads (h : Admissible.noLateWriter l) {c : ν}
     (hc : ∀ b ∈ l, ((), c) ∉ b.txn.extReads ∧ b.txn.lastWrite () ≠ some c) (s : ℕ)
     (rs : List (ℕ × ν)) :
@@ -270,7 +282,7 @@ theorem noLateWriter_write_reads (h : Admissible.noLateWriter l) {c : ν}
   obtain rfl : c = v := by simpa using hv
   exact ⟨by simp, hc⟩
 
-/-- A session without an arrival has no current version. -/
+/-- After a successful run, a session without an arrival has no current version. -/
 theorem cur_eq_none_of_unused (h : (checker ν).run l = some σ) {g : ℕ}
     (hg : ∀ b ∈ l, b.sid ≠ g) : σ.cur g = none := by
   cases hc : σ.cur g with
@@ -279,7 +291,7 @@ theorem cur_eq_none_of_unused (h : (checker ν).run l = some σ) {g : ℕ}
     obtain ⟨b, hb, hbs⟩ := cur_run h hc
     exact absurd hbs (hg b hb)
 
-/-- A value that no arrival writes is not a version. -/
+/-- After a successful run, a value that occurs in no last write is not a version. -/
 theorem ver_eq_false_of_unused (h : (checker ν).run l = some σ) {c : ν}
     (hc : ∀ b ∈ l, b.txn.lastWrite () ≠ some c) : σ.ver c = false := by
   rw [Bool.eq_false_iff]
@@ -297,8 +309,8 @@ theorem Graph.WF.below_eq_false (wf : σ.WF) {c : ν} (hc : σ.ver c = false) (x
 
 /-! ### Different states are distinguishable -/
 
-/-- A continuation that the checker rejects after `l₁` and accepts after `l₂` shows that the two
-inputs are distinguishable. -/
+/-- A common continuation under `Admissible.noLateWriter` separates two inputs for CC if the
+checker rejects the first extension and accepts the second. -/
 theorem distinguishable_of_after {w : List (Arrival Unit ν)}
     (h₁ : Admissible.noLateWriter (l₁ ++ w)) (h₂ : Admissible.noLateWriter (l₂ ++ w))
     (hn : (checker ν).run (l₁ ++ w) = none)
@@ -309,7 +321,8 @@ theorem distinguishable_of_after {w : List (Arrival Unit ν)}
   have hv₁ : ((checker ν).run (l₁ ++ w)).isSome = true := (monitors _ h₁).mpr (hiff.mpr hv₂)
   simp [hn] at hv₁
 
-/-- A version of the first state that is not a version of the second state. -/
+/-- Assume infinitely many values. After successful runs on inputs without a late writer,
+a version in only the first state makes the inputs distinguishable for CC. -/
 theorem distinguishable_of_ver [Infinite ν] (h₁ : Admissible.noLateWriter l₁)
     (h₂ : Admissible.noLateWriter l₂) (hr₁ : (checker ν).run l₁ = some σ₁)
     (hr₂ : (checker ν).run l₂ = some σ₂) {x : ν} (hx₁ : σ₁.ver x = true)
@@ -334,7 +347,8 @@ theorem distinguishable_of_ver [Infinite ν] (h₁ : Admissible.noLateWriter l�
     rw [e, hv₁] at hx₁
     cases hx₁
 
-/-- Two versions in the order of the first state and not in the order of the second state. -/
+/-- Let two successful runs on inputs without a late writer give the same versions.
+If only the first order relates `a` to `b`, the inputs are distinguishable for CC. -/
 theorem distinguishable_of_below (h₁ : Admissible.noLateWriter l₁)
     (h₂ : Admissible.noLateWriter l₂) (hr₁ : (checker ν).run l₁ = some σ₁)
     (hr₂ : (checker ν).run l₂ = some σ₂) (hver : σ₁.ver = σ₂.ver) {a b : ν}
@@ -359,8 +373,8 @@ theorem distinguishable_of_below (h₁ : Admissible.noLateWriter l₁)
     rw [← hver]
     exact hb
 
-/-- A session with a current version in the first state and without a current version in the
-second state. -/
+/-- Assume infinitely many values. Let two runs on inputs without a late writer succeed.
+A session with a current version only in the first state makes the inputs distinguishable. -/
 theorem distinguishable_of_cur_none [Infinite ν] (h₁ : Admissible.noLateWriter l₁)
     (h₂ : Admissible.noLateWriter l₂) (hr₁ : (checker ν).run l₁ = some σ₁)
     (hr₂ : (checker ν).run l₂ = some σ₂) {s : ℕ} {m : ν} (hs₁ : σ₁.cur s = some m)
@@ -375,20 +389,18 @@ theorem distinguishable_of_cur_none [Infinite ν] (h₁ : Admissible.noLateWrite
   have hv₂ := ver_eq_false_of_unused hr₂ fun b hb => (hc₂ b hb).2
   have hg₁ := cur_eq_none_of_unused hr₁ fun b hb => hg b (List.mem_append_left _ hb)
   have hg₂ := cur_eq_none_of_unused hr₂ fun b hb => hg b (List.mem_append_right _ hb)
-  have hgs : g ≠ s := by
-    rintro rfl
-    rw [hg₁] at hs₁
-    cases hs₁
+  have hgs : g ≠ s := ne_of_apply_ne σ₁.cur (by simp [hg₁, hs₁])
   refine distinguishable_of_after
     (w := [⟨s, writeTxn (f 0)⟩, ⟨g, readTxn (f 0)⟩, ⟨g, readTxn m⟩])
     (noLateWriter_write_reads h₁ hc₁ s [(g, f 0), (g, m)])
     (noLateWriter_write_reads h₂ hc₂ s [(g, f 0), (g, m)]) ?_ ?_
   · rw [run_append_of_some hr₁]
-    exact after_cur_eq_none hs₁ hg₁ hgs ((wf_run h₁ hr₁).ver_of_cur s m hs₁) hv₁
+    exact after_cur_eq_none hs₁ hg₁ ((wf_run h₁ hr₁).ver_of_cur s m hs₁) hv₁
   · rw [run_append_of_some hr₂]
     exact after_cur_isSome hs₂ hg₂ hgs ((wf_run h₂ hr₂).below_eq_false hv₂ m)
 
-/-- A session with different current versions in the two states. -/
+/-- Let two successful runs on inputs without a late writer give the same versions.
+A session with different current versions makes the inputs distinguishable for CC. -/
 theorem distinguishable_of_cur_some (h₁ : Admissible.noLateWriter l₁)
     (h₂ : Admissible.noLateWriter l₂) (hr₁ : (checker ν).run l₁ = some σ₁)
     (hr₂ : (checker ν).run l₂ = some σ₂) (hver : σ₁.ver = σ₂.ver) {s : ℕ} {p q : ν}
@@ -412,29 +424,24 @@ theorem distinguishable_of_cur_some (h₁ : Admissible.noLateWriter l₁)
   · obtain ⟨g, hg⟩ := exists_unused_session (l₁ ++ l₂)
     have hg₁ := cur_eq_none_of_unused hr₁ fun b hb => hg b (List.mem_append_left _ hb)
     have hg₂ := cur_eq_none_of_unused hr₂ fun b hb => hg b (List.mem_append_right _ hb)
-    have hgs : g ≠ s := by
-      rintro rfl
-      rw [hg₁] at hs₁
-      cases hs₁
     refine distinguishable_of_after
       (w := [⟨s, readTxn q⟩, ⟨g, readTxn q⟩, ⟨g, readTxn p⟩])
       (noLateWriter_append_reads h₁ [(s, q), (g, q), (g, p)])
       (noLateWriter_append_reads h₂ [(s, q), (g, q), (g, p)]) ?_ ?_
     · rw [run_append_of_some hr₁]
-      exact after_fork_eq_none hs₁ hg₁ hgs hp₁ hq₁ hne.symm
+      exact after_fork_eq_none hs₁ hg₁ hp₁ hq₁ hne.symm
     · rw [run_append_of_some hr₂]
       exact after_fork_isSome hs₂ hg₂ hq₂ (by simpa using hpq)
 
 /--
-**The checker for CC with one key is exact.** Let the type of values be infinite. After two
-inputs without a late writer, the checker is in different states only if the two inputs are
-distinguishable: a common continuation gives two inputs without a late writer, and exactly one of
-them satisfies CC.
+**The checker for CC with one key is exact.** Assume infinitely many values with decidable
+equality. If two inputs without a late writer give different states, a common continuation
+gives two inputs without a late writer. Exactly one of these extensions satisfies CC.
 
-The statement compares the checker with the checkers that are correct on the admissible set
-`Admissible.noLateWriter`: each of these checkers is in different states after two
-distinguishable inputs. For the admissible set of the writer-first inputs, see
-`exactRel_writerFirst`, which follows with `OnlineChecker.Exact.exactRel_writerFirst`.
+Each checker correct for CC on the larger set `Admissible.noLateWriter` must also separate
+the two inputs. A checker correct only on `Admissible.writerFirst` can reach fewer states
+on some sets. The bridge `exactRel_writerFirst` gives the comparison within each class of
+writer-first inputs with the same writer-first continuations.
 -/
 theorem exact_noLateWriter [Infinite ν] :
     (checker ν).Exact .cc Admissible.noLateWriter Admissible.noLateWriter := by
@@ -490,8 +497,10 @@ theorem exact_noLateWriter [Infinite ν] :
 /-! ### Consequences -/
 
 /--
-After two inputs without a late writer, the checker is in the same state if and only if the two
-inputs are not distinguishable. The admissible set is `Admissible.noLateWriter`.
+Assume infinitely many values with decidable equality. On two inputs without a late writer,
+the checker reaches the same state exactly when no common admissible continuation separates
+them for CC. The comparison uses checkers correct on the larger set `Admissible.noLateWriter`.
+The writer-first result is `run_eq_iff_writerFirst`.
 -/
 theorem run_eq_iff [Infinite ν] (h₁ : Admissible.noLateWriter l₁)
     (h₂ : Admissible.noLateWriter l₂) :
@@ -500,9 +509,11 @@ theorem run_eq_iff [Infinite ν] (h₁ : Admissible.noLateWriter l₁)
   exact_noLateWriter.run_eq_iff monitors h₁ h₂
 
 /--
-**The smallest number of states.** Let `C'` be a checker that is correct for CC on
-`Admissible.noLateWriter`. On each set of inputs without a late writer on which `C'` reaches a
-finite number of states, the checker reaches at most as many states as `C'`.
+Assume infinitely many values with decidable equality. Let `C'` be correct for CC on all of
+`Admissible.noLateWriter`. On each subset `Q` where `C'` reaches finitely many states,
+the checker reaches at most as many states as `C'`. A checker correct only on
+`Admissible.writerFirst` can reach fewer states on some sets. The bridge `exactRel_writerFirst`
+gives the comparison on writer-first inputs within one `SameFutures` class.
 -/
 theorem ncard_le [Infinite ν] {C' : OnlineChecker Unit ν}
     (hm : C'.Monitors .cc Admissible.noLateWriter) {Q : Set (List (Arrival Unit ν))}
@@ -511,9 +522,11 @@ theorem ncard_le [Infinite ν] {C' : OnlineChecker Unit ν}
   exact_noLateWriter.ncard_le hm hQ hfin
 
 /--
-**The smallest number of bits.** Let `C'` be a checker that is correct for CC on
-`Admissible.noLateWriter`. A bit bound of `C'` on a set of inputs without a late writer is a bit
-bound of the checker.
+Assume infinitely many values with decidable equality. Let `C'` be correct for CC on all of
+`Admissible.noLateWriter`. On each subset `Q`, a code of `b` bits for the states of `C'`
+gives the same bit bound for this checker. A checker correct only on `Admissible.writerFirst`
+can reach fewer states on some sets. The bridge `exactRel_writerFirst` gives the comparison
+on writer-first inputs within one `SameFutures` class.
 -/
 theorem usesBits [Infinite ν] {C' : OnlineChecker Unit ν}
     (hm : C'.Monitors .cc Admissible.noLateWriter) {Q : List (Arrival Unit ν) → Prop}
@@ -522,21 +535,21 @@ theorem usesBits [Infinite ν] {C' : OnlineChecker Unit ν}
   exact_noLateWriter.usesBits hm hQ hb
 
 /--
-**Writer-first inputs.** After two writer-first inputs with the same writer-first continuations,
-the checker is in different states only if the two inputs are distinguishable with writer-first
-inputs. This is the property `OnlineChecker.ExactRel`. It compares the checker with the checkers
-that are correct on `Admissible.writerFirst`, for inputs with the same admissible continuations.
-The proof is `OnlineChecker.Exact.exactRel_writerFirst` with `exact_noLateWriter`.
+Assume infinitely many values with decidable equality. Let two writer-first inputs have the
+same writer-first continuations. Different states imply that a common writer-first continuation
+separates them for CC. This compares the checker with checkers correct on
+`Admissible.writerFirst`. The bridge `OnlineChecker.Exact.exactRel_writerFirst` uses exactness
+on the larger set `Admissible.noLateWriter`.
 -/
 theorem exactRel_writerFirst [Infinite ν] :
     (checker ν).ExactRel .cc Admissible.writerFirst Admissible.writerFirst :=
   exact_noLateWriter.exactRel_writerFirst
 
 /--
-After two writer-first inputs with the same writer-first continuations, the checker is in the
-same state if and only if the two inputs are not distinguishable with writer-first inputs. Two
-writer-first inputs have the same writer-first continuations if and only if they have the same
-last writes (`OnlineChecker.sameFutures_writerFirst_iff`).
+Assume infinitely many values with decidable equality. Let two writer-first inputs have the
+same writer-first continuations. The checker reaches the same state exactly when no such
+continuation separates the inputs for CC. The bridge `exactRel_writerFirst` gives this result
+from the comparison with checkers correct on the larger set `Admissible.noLateWriter`.
 -/
 theorem run_eq_iff_writerFirst [Infinite ν] (h₁ : Admissible.writerFirst l₁)
     (h₂ : Admissible.writerFirst l₂) (hs : SameFutures Admissible.writerFirst l₁ l₂) :
@@ -632,34 +645,91 @@ theorem ltOf_iff_of_run_writes_eq {vs ws : List ν} (hv : vs.Nodup) (hw : ws.Nod
   obtain rfl : σ = τ := Option.some.inj (hσ.symm.trans (h.trans hτ))
   exact (hbel x y).symm.trans (hbel' x y)
 
-/--
-**The number of states.** For each `N`, a finite set of inputs without a late writer exists, each
-with `N` versions, on which the checker reaches `N !` states or more. With `ncard_le`, each
-checker that is correct for CC on `Admissible.noLateWriter` reaches `N !` states or more on this
-set.
--/
+/-- All orders of the natural numbers below `N`. Session 0 writes each value once, with one
+write per transaction. For `N = 0`, the family contains only the empty input. -/
+def writeFamily (N : ℕ) : Set (List (Arrival Unit ℕ)) :=
+  Set.range fun π : Equiv.Perm (Fin N) => writes (OneKey.order π)
+
+/-- The family of write orders is finite for each `N`. -/
+theorem writeFamily_finite (N : ℕ) : (writeFamily N).Finite :=
+  Set.finite_range _
+
+/-- Each input in the family is writer-first and has exactly `N` versions. -/
+theorem writeFamily_spec {N : ℕ} {l : List (Arrival Unit ℕ)} (hl : l ∈ writeFamily N) :
+    Admissible.writerFirst l ∧ numVersions l = N := by
+  obtain ⟨π, rfl⟩ := hl
+  refine ⟨Admissible.writerFirst_of_extReads_eq_nil
+    (noLateWriter_writes (OneKey.nodup_order π)).differentiated ?_, ?_⟩
+  · intro a ha
+    obtain ⟨v, _, rfl⟩ := List.mem_map.mp ha
+    exact ⟨intConsistent_writeTxn v, rfl⟩
+  · simp [numVersions_writes, OneKey.order]
+
+/-- The order in the state distinguishes all permutations of the values below `N`. -/
+theorem run_writes_order_injective (N : ℕ) :
+    Function.Injective fun π : Equiv.Perm (Fin N) => (checker ℕ).run (writes (OneKey.order π)) := by
+  intro π ρ h
+  by_contra hne
+  obtain ⟨v, v', h₁, h₂⟩ := OneKey.exists_ltOf_of_ne hne
+  exact h₂ ((ltOf_iff_of_run_writes_eq (OneKey.nodup_order π) (OneKey.nodup_order ρ) h _ _).mp h₁)
+
+/-- The family contains exactly `N!` different inputs. -/
+theorem ncard_writeFamily (N : ℕ) : (writeFamily N).ncard = N ! := by
+  unfold writeFamily
+  rw [Set.ncard_range_of_injective, Nat.card_eq_fintype_card, Fintype.card_perm, Fintype.card_fin]
+  exact fun _ _ h => run_writes_order_injective N (congrArg (checker ℕ).run h)
+
+/-- The CC checker reaches exactly `N!` states on the family of write orders. -/
+theorem ncard_run_writeFamily (N : ℕ) : ((checker ℕ).run '' writeFamily N).ncard = N ! := by
+  rw [writeFamily, ← Set.range_comp', Set.ncard_range_of_injective (run_writes_order_injective N),
+    Nat.card_eq_fintype_card, Fintype.card_perm, Fintype.card_fin]
+
+/-- Each checker correct for CC on the full set `Admissible.noLateWriter` reaches at least
+`N!` states on the family. The family is finite, so each checker has finite image there. -/
+theorem factorial_le_ncard_of_monitors (N : ℕ) {C' : OnlineChecker Unit ℕ}
+    (hm : C'.Monitors .cc Admissible.noLateWriter) :
+    N ! ≤ (C'.run '' writeFamily N).ncard := by
+  rw [← ncard_run_writeFamily N]
+  exact ncard_le hm (fun _ hl => (writeFamily_spec hl).1.noLateWriter)
+    ((writeFamily_finite N).image _)
+
+/-- All orders of the same values in the family admit the same writer-first continuations. -/
+theorem sameFutures_writeFamily {N : ℕ} {l₁ l₂ : List (Arrival Unit ℕ)}
+    (h₁ : l₁ ∈ writeFamily N) (h₂ : l₂ ∈ writeFamily N) :
+    SameFutures Admissible.writerFirst l₁ l₂ := by
+  apply sameFutures_writerFirst_of_lastWrite (writeFamily_spec h₁).1 (writeFamily_spec h₂).1
+  obtain ⟨π, rfl⟩ := h₁
+  obtain ⟨ρ, rfl⟩ := h₂
+  intro k v
+  simp [writes, OneKey.mem_order]
+
+/-- Each checker correct for CC on `Admissible.writerFirst` reaches at least `N!` states on
+this finite family. The bridge `exactRel_writerFirst` applies because the family lies in one
+`SameFutures` class. It uses exactness on the larger set `Admissible.noLateWriter`. -/
+theorem factorial_le_ncard_of_monitors_writerFirst (N : ℕ) {C' : OnlineChecker Unit ℕ}
+    (hm : C'.Monitors .cc Admissible.writerFirst) :
+    N ! ≤ (C'.run '' writeFamily N).ncard := by
+  let π := Equiv.refl (Fin N)
+  have h₀ : writes (OneKey.order π) ∈ writeFamily N := ⟨π, rfl⟩
+  rw [← ncard_run_writeFamily N]
+  exact exactRel_writerFirst.ncard_le hm
+    (fun _ hl => ⟨(writeFamily_spec hl).1, sameFutures_writeFamily h₀ hl⟩)
+    ((writeFamily_finite N).image _)
+
+/-- For each `N`, some finite set of inputs without a late writer gives at least `N!` states
+of the CC checker. Each input has exactly `N` versions. The witness is `writeFamily N`. -/
 theorem factorial_le_ncard (N : ℕ) :
     ∃ Q : Set (List (Arrival Unit ℕ)), Q.Finite ∧
       (∀ l ∈ Q, Admissible.noLateWriter l ∧ numVersions l = N) ∧
-        N ! ≤ ((checker ℕ).run '' Q).ncard := by
-  let F : Equiv.Perm (Fin N) → List (Arrival Unit ℕ) := fun π => writes (OneKey.order π)
-  have hinj : Function.Injective ((checker ℕ).run ∘ F) := by
-    intro π ρ h
-    by_contra hne
-    obtain ⟨v, v', h₁, h₂⟩ := OneKey.exists_ltOf_of_ne hne
-    exact h₂ ((ltOf_iff_of_run_writes_eq (OneKey.nodup_order π) (OneKey.nodup_order ρ) h _ _).mp
-      h₁)
-  refine ⟨Set.range F, Set.finite_range F, ?_, ?_⟩
-  · rintro l ⟨π, rfl⟩
-    exact ⟨noLateWriter_writes (OneKey.nodup_order π), by simp [F, numVersions_writes,
-      OneKey.order]⟩
-  · rw [← Set.range_comp, ← Set.image_univ, Set.ncard_image_of_injective _ hinj,
-      Set.ncard_univ, Nat.card_eq_fintype_card, Fintype.card_perm, Fintype.card_fin]
+        N ! ≤ ((checker ℕ).run '' Q).ncard :=
+  ⟨writeFamily N, writeFamily_finite N,
+    fun _ hl => ⟨(writeFamily_spec hl).1.noLateWriter, (writeFamily_spec hl).2⟩,
+    (ncard_run_writeFamily N).ge⟩
 
 /-! ### No exact checker on writer-first inputs -/
 
-/-- One write, and two writes of one session, are distinguishable with writer-first inputs for
-each level from RA. The continuation is one read of the first value in session 0. -/
+/-- For each level from RA through SER, a common writer-first continuation separates
+`writes [1]` and `writes [1, 2]`. Session 0 reads value 1. -/
 theorem distinguishable_writes {I : Level} (hI : .ra ≤ I) :
     Distinguishable I Admissible.writerFirst (writes [1]) (writes [1, 2]) := by
   refine ⟨[⟨0, readTxn 1⟩], by decide +kernel, by decide +kernel, fun h => ?_⟩
@@ -667,12 +737,9 @@ theorem distinguishable_writes {I : Level} (hI : .ra ≤ I) :
     ((h.mp (Sat.mono (Level.le_ser I) (by decide +kernel))).mono hI)
 
 /--
-**No correct checker is exact on writer-first inputs.** Let the admissible set `A` contain the
-writer-first inputs, and let each input in `A` be prefix-resolved. Let the class `P` contain the
-empty input, one write, and two writes of one session. Then no checker that is correct on `A` is
-exact on `P`, for each level from RA. This is the reason for the admissible set
-`Admissible.noLateWriter` in `exact_noLateWriter`. The proof uses the general statement
-`OnlineChecker.not_exact_of_distinguishable`.
+Let `I` be any level from RA through SER. Let `A` contain all writer-first inputs and consist
+only of prefix-resolved inputs. Let `P` contain `[]`, `writes [1]` and `writes [1, 2]`.
+No checker that monitors `I` on `A` is exact on `P` for this admissible set.
 -/
 theorem not_exact_writerFirst {I : Level} (hI : .ra ≤ I) {A P : List (Arrival Unit ℕ) → Prop}
     (hA : ∀ l, Admissible.writerFirst l → A l) (hA' : ∀ l, A l → Admissible.prefixResolved l)
@@ -696,15 +763,13 @@ def causal : List (Arrival Unit ℕ) :=
 def lostUpdate : List (Arrival Unit ℕ) :=
   [⟨0, ⟨[.write () 1]⟩⟩, ⟨1, ⟨[.read () 1, .write () 2]⟩⟩, ⟨2, ⟨[.read () 1, .write () 3]⟩⟩]
 
-/-- The checker is not correct for RA: the writer-first input `causal` satisfies RA and does not
-satisfy CC, and the checker rejects it. -/
-theorem cc_ne_ra : Admissible.writerFirst causal ∧ ofTrace causal ⊨ .ra ∧
+/-- The writer-first input `causal` satisfies RA and violates CC. The checker rejects it. -/
+theorem causal_sat_ra_not_cc : Admissible.writerFirst causal ∧ ofTrace causal ⊨ .ra ∧
     ¬ ofTrace causal ⊨ .cc ∧ (checker ℕ).verdictAfter causal = false :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-/-- The checker is not correct for SI: the writer-first input `lostUpdate` satisfies CC and does
-not satisfy SI, and the checker accepts it. -/
-theorem cc_ne_si : Admissible.writerFirst lostUpdate ∧ ofTrace lostUpdate ⊨ .cc ∧
+/-- The writer-first input `lostUpdate` satisfies CC and violates SI. The checker accepts it. -/
+theorem lostUpdate_sat_cc_not_si : Admissible.writerFirst lostUpdate ∧ ofTrace lostUpdate ⊨ .cc ∧
     ¬ ofTrace lostUpdate ⊨ .si ∧ (checker ℕ).verdictAfter lostUpdate = true :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 

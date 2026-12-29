@@ -5,11 +5,11 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.ManyCorrect
 /-!
 # Reads and writes that test a CC graph
 
-`Live` describes a run without a violation. `Live.first_read` shows that a read in an empty
-session copies a version frontier. `Live.last_read` tests the order with a read after a
-transaction that puts a specified version above all other versions of its key in the session.
-`Live.order_probe` tests a pair in the writer order. `Live.session_probe` tests membership
-in the downward closure of a session frontier.
+`Live` describes a successful run on an input without a late writer. `Live.first_read` shows
+that a read in a session with an empty frontier copies a version frontier. `Live.last_read`
+tests the order after an update that puts one version above the others of its key in the
+session. With an empty session frontier and a fresh version, `Live.order_probe` tests the
+writer order and `Live.session_probe` tests membership in a different session's frontier.
 -/
 
 @[expose] public section
@@ -28,7 +28,7 @@ structure Live (l : List (Arrival ℕ ℕ)) (g : Graph) : Prop where
 /-- An arrival that reads one version. The value can also have no writer. -/
 def readAt (s : ℕ) (x : Version) : Arrival ℕ ℕ := ⟨s, ⟨[.read x.1 x.2]⟩⟩
 
-/-- An arrival that writes a new version. -/
+/-- An arrival that writes the key and value of `c`. -/
 def writeAt (s : ℕ) (c : Version) : Arrival ℕ ℕ := ⟨s, ⟨[.write c.1 c.2]⟩⟩
 
 /-- One transaction reads `y` and writes `c`. -/
@@ -147,8 +147,8 @@ theorem Inv.extend_past (h : Inv H g) (x : Version) : extend g.le (g.past x) x =
   · exact hab
   · exact h.rep.trans (h.rep.trans hay (h.past_le hy)) hxb
 
-/-- One read in a new session takes the version frontier and keeps the old writer order.
-The transaction can also write versions. -/
+/-- Assume `Live l g` and an empty frontier for the arriving session. If the only external
+read is `y`, the step passes the frontier of `y` and the old writer order to `push`. -/
 theorem Live.first_step (h : Live l g) {a : Arrival ℕ ℕ} (hs : g.sess a.sid = ∅)
     (he : a.txn.extReads = [y]) :
     g.step a = some (g.push a.sid (g.past y) (writes a.txn) g.le) := by
@@ -162,7 +162,8 @@ theorem addWriter_empty (r : Order) (P : Finset Version) : addWriter r P ∅ = r
   funext a b
   simp [addWriter]
 
-/-- The session frontier after its first read is the frontier of the version. -/
+/-- Assume `Live l g`. A read of `y` in a session with an empty frontier preserves `Live`
+and sets that session's frontier to `g.past y`. -/
 theorem Live.first_read (h : Live l g) (hs : g.sess s = ∅) (y : Version) :
     ∃ g', Live (l ++ [readAt s y]) g' ∧ g'.sess s = g.past y := by
   have he := h.first_step (a := readAt s y) hs (reads_readAt s y)
@@ -182,7 +183,8 @@ theorem Live.conflict_union (h : Live l g) (P : Finset Version) (x : Version) :
   · rintro ⟨y, hy, ht⟩
     exact ⟨y, Finset.mem_union_left _ hy, ht⟩
 
-/-- A single read fails exactly when it conflicts with the session frontier. -/
+/-- After a successful run on an input without a late writer, a single read fails exactly
+when it conflicts with the session frontier. -/
 theorem Live.read_failure (h : Live l g) (s : ℕ) (x : Version) :
     checker.run (l ++ [readAt s x]) = none ↔ conflict g.le (g.sess s) x = true := by
   rw [run_concat_of_some h.run]
@@ -195,8 +197,9 @@ theorem Live.read_failure (h : Live l g) (s : ℕ) (x : Version) :
       exact fun ⟨_, _, _, _, he⟩ => hx (h.inv.le_mem he).1
     simp [Graph.step, hx, infer, hc]
 
-/-- If the latest transaction puts `c` above the other versions of its key in the session,
-a read of a different version `x` of that key fails exactly when `x` is below `c`. -/
+/-- Assume `Live` for the result of `push`. Let `c` belong to `P ∪ W` and let all members with
+its key reach it in the updated order. A read of a different pair `x` with that key in the
+updated session fails exactly when `x` is below `c`. -/
 theorem Live.last_read {P W : Finset Version} {r : Order}
     (h : Live l (g.push s P W r)) (hk : c.1 = x.1) (hn : c ≠ x) (hc : c ∈ P ∪ W)
     (hm : ∀ y ∈ P ∪ W, y.1 = x.1 → addWriter r P W y c = true) :
@@ -213,9 +216,9 @@ theorem Live.last_read {P W : Finset Version} {r : Order}
     have hv : c ∈ g.vers ∪ W := (h.inv.le_mem (x := x) (y := c) hxc).2
     exact ⟨c, Finset.mem_filter.mpr ⟨hv, c, hc, rfl, hm c hc hk⟩, hk, hn, hxc⟩
 
-/-- A new session reads `y` and writes a new version `c` of the key of `x`.
-Its next read of `x` tests the order of the writers of `x` and `y`.
-The case `x = y` tests whether the version exists. -/
+/-- Assume `Live l g` and an empty frontier for session `s`. Let `c` be unused in `l`, with
+the key of `x` and distinct from `x` and `y`. Session `s` reads `y` and writes `c`.
+Its next read of `x` fails exactly when `g.le x y` holds. The case `x = y` tests existence. -/
 theorem Live.order_probe (h : Live l g) (hs : g.sess s = ∅) (hc : Unused l c)
     (hk : c.1 = x.1) (hn : c ≠ x) (hy : c ≠ y) :
     checker.run (l ++ [readWriteAt s y c, readAt s x]) = none ↔ g.le x y = true := by
@@ -253,8 +256,8 @@ theorem Independent.past (hc : Independent g c) (h : Inv H g) : g.past c = {c} :
   rw [Finset.mem_singleton]
   exact ⟨fun hy => hc.below y (h.past_le hy), fun e => e.symm ▸ h.past_self hc.mem⟩
 
-/-- A write in an unused session gives an independent version. It keeps all other
-session frontiers. -/
+/-- Assume `Live l g` and an empty frontier for session `t`. A write of an unused pair by `t`
+gives an independent version and preserves the frontier of any other session `s`. -/
 theorem Live.independent_write (h : Live l g) (ht : g.sess t = ∅) (hc : Unused l c)
     (hne : s ≠ t) :
     ∃ g', Live (l ++ [writeAt t c]) g' ∧ Independent g' c ∧ g'.sess s = g.sess s := by
@@ -294,8 +297,8 @@ theorem Live.read_independent (h : Live l g) (hc : Independent g c) (s : ℕ) :
   simp [Graph.step, infer, Graph.parents, hc.mem, hc.past h.inv, hn]
   rfl
 
-/-- Reading an independent version and then `x` tests membership of `x` in the session
-frontier. Both versions have the same key. -/
+/-- Assume `Live l g`. Let `c` be independent and `x` a different pair with the same key.
+Reading `c` and then `x` in one session fails exactly when its old frontier contains `x`. -/
 theorem Live.two_reads (h : Live l g) (hc : Independent g c) (s : ℕ)
     (hk : c.1 = x.1) (hn : c ≠ x) :
     checker.run (l ++ [readAt s c, readAt s x]) = none ↔ x ∈ g.sess s := by
@@ -324,7 +327,9 @@ theorem Live.two_reads (h : Live l g) (hc : Independent g c) (s : ℕ)
     · exact (hxc (Finset.mem_singleton.mp hy ▸ hxy)).elim
   · exact fun hx => Or.inr ⟨x, Finset.mem_union_left _ hx, hk.symm, h.inv.refl (h.inv.sess_mem hx)⟩
 
-/-- An unused session writes `c`. Two reads in session `s` then test its frontier at `x`. -/
+/-- Assume `Live l g` and an empty frontier for session `t`. Let `c` be unused and `x` a
+different pair with the same key. Session `t` writes `c`. A different session `s` reads `c`
+and then `x`. The extension fails exactly when `x` was in the frontier of `s`. -/
 theorem Live.session_probe (h : Live l g) (ht : g.sess t = ∅) (hc : Unused l c)
     (hne : s ≠ t) (hk : c.1 = x.1) (hn : c ≠ x) :
     checker.run (l ++ [writeAt t c, readAt s c, readAt s x]) = none ↔ x ∈ g.sess s := by

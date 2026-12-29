@@ -65,6 +65,7 @@ theorem numVersions_concat_of_not_writes (l : List (Arrival κ ν)) {a : Arrival
 def NamesBelow (S K V : ℕ) (l : List (Arrival ℕ ℕ)) : Prop :=
   ∀ a ∈ l, a.sid < S ∧ ∀ o ∈ a.txn.ops, o.key < K ∧ o.val < V
 
+/-- Decide whether each session index, key and value is below its limit. -/
 instance (S K V : ℕ) (l : List (Arrival ℕ ℕ)) : Decidable (NamesBelow S K V l) :=
   inferInstanceAs (Decidable (∀ a ∈ l, _))
 
@@ -73,6 +74,7 @@ of arrivals and the number of operations have no limit. -/
 def Bounded (n : ℕ) (l : List (Arrival ℕ ℕ)) : Prop :=
   NamesBelow n n n l ∧ numVersions l ≤ n
 
+/-- Decide whether all names are below `n` and the input has at most `n` versions. -/
 instance (n : ℕ) (l : List (Arrival ℕ ℕ)) : Decidable (Bounded n l) :=
   inferInstanceAs (Decidable (_ ∧ _))
 

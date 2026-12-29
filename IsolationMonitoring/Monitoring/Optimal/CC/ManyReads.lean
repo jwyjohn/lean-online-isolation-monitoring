@@ -7,9 +7,11 @@ public import IsolationMonitoring.Model.Abstraction
 /-!
 # The inferred edges of CC
 
-`Rep` relates the order of versions to paths between their writers. `Front` describes the
-downward closure of a set of versions for each key. `infer_spec` proves that `infer` detects
-each cycle and gives the order after the addition of all inferred edges.
+`Rep` relates the order of versions to paths between their writers, including paths of length
+zero. `Front` describes the downward closure of a set of versions for each key. Let the current
+relation be acyclic and each read have a writer. Let the current writer order extend the one
+used for the frontier. Then `infer_spec` shows that `infer` detects a cycle or gives the new
+writer order after all inferred edges.
 -/
 
 @[expose] public section
@@ -26,7 +28,7 @@ abbrev Writer (H : History ℕ ℕ) (x : Version) (u : TxnId) : Prop :=
 def From (H : History ℕ ℕ) (B : TxnId → Prop) (x : Version) : Prop :=
   ∃ u, Writer H x u ∧ B u
 
-/-- The order represents the paths between writers in `R`. -/
+/-- The order represents the paths between writers in `R`, including paths of length zero. -/
 def Rep (H : History ℕ ℕ) (R : TxnId → TxnId → Prop) (r : Order) : Prop :=
   ∀ x y, r x y = true ↔ ∃ u v, Writer H x u ∧ Writer H y v ∧ ReflTransGen R u v
 
@@ -78,7 +80,8 @@ theorem Front.mem (hp : Front r A P) (hr : Rep H R r) (hx : Writer H x u) (h : A
     x ∈ P :=
   (hp x).mpr ⟨x, h, rfl, hr.refl hx⟩
 
-/-- A path that uses edges with a common target has an old part before and after that target. -/
+/-- Let all edges of `E` end at `w`. A nonempty path in `R ⊔ E` gives a nonempty path in `R`
+or two paths in `R` joined by one edge of `E`. Either of those two paths can have length zero. -/
 theorem path_into (he : ∀ a b, E a b → b = w) (h : TransGen (R ⊔ E) u v) :
     TransGen R u v ∨ ∃ t, ReflTransGen R u t ∧ E t w ∧ ReflTransGen R w v := by
   induction h with
@@ -102,7 +105,9 @@ theorem link_target (hx : Writer H x w) (u v : TxnId) (h : Link H A x u v) : v =
 
 variable {R₀ : TxnId → TxnId → Prop}
 
-/-- The cycle test for one read. The frontier can use an earlier order `r₀`. -/
+/-- Let `r₀` and `r` represent writer paths in `R₀` and acyclic `R`. Assume that `r` extends
+`r₀` and `P` is the frontier of `A` in `r₀`. For a read with a known writer, `conflict` detects
+exactly the cycles that adding the inferred edges creates. -/
 theorem conflict_iff (hr₀ : Rep H R₀ r₀) (hr : Rep H R r) (ha : Acyclic R)
     (hm : ∀ i j, r₀ i j = true → r i j = true) (hp : Front r₀ A P)
     (hx : Writer H x w) :
@@ -127,7 +132,9 @@ theorem conflict_iff (hr₀ : Rep H R₀ r₀) (hr : Rep H R r) (ha : Acyclic R)
     · exact ha.irrefl _ h'
     · exact hn ⟨y, hp.mem hr₀ ht hy, hk, hne, (hr.path hx ht).mpr (hwa.trans hat)⟩
 
-/-- All edges for a read have the same target. One update gives the new closure. -/
+/-- Let `r₀` and `r` represent writer paths in `R₀` and `R`. Assume that `r` extends `r₀` and
+`P` is the frontier of `A` in `r₀`. For a read with a known writer, `extend` represents writer
+paths after the addition of the inferred edges. -/
 theorem extend_rep (hr₀ : Rep H R₀ r₀) (hr : Rep H R r)
     (hm : ∀ i j, r₀ i j = true → r i j = true) (hp : Front r₀ A P)
     (hx : Writer H x w) : Rep H (R ⊔ Link H A x) (extend r P x) := by
@@ -154,8 +161,9 @@ theorem extend_rep (hr₀ : Rep H R₀ r₀) (hr : Rep H R r)
     · exact Or.inl ((hr.path hu hv).mpr h'.to_reflTransGen)
     · exact Or.inr ⟨⟨y, hp.mem hr₀ ht hy, hk, (hr.path hu ht).mpr hat⟩, (hr.path hx hv).mpr hwb⟩
 
-/-- The result of processing the reads. A failure means a cycle. A success gives the new
-order and proves that the relation is acyclic. -/
+/-- Let `r₀` and `r` represent writer paths in `R₀` and acyclic `R`. Assume that `r` extends
+`r₀` and `P` is the frontier of `A` in `r₀`. Let each read have a writer. Failure means a cycle
+in the relation with all inferred edges. Success gives its writer order and proves acyclicity. -/
 theorem infer_spec (hr₀ : Rep H R₀ r₀) (hp : Front r₀ A P) (rs : List Version)
     (hread : ∀ x ∈ rs, ∃ w, Writer H x w) (hr : Rep H R r) (ha : Acyclic R)
     (hm : ∀ i j, r₀ i j = true → r i j = true) :

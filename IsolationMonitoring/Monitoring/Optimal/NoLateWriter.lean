@@ -6,9 +6,9 @@ public import IsolationMonitoring.Monitoring.Trace
 # Inputs without a late writer
 
 This file defines an assumption about the arrival order of an online checker. No writer arrives
-after one of its readers. An external read can return a value that no transaction of the input
-writes. The abstract history does not contain such a read, thus the read has no effect on the
-isolation levels.
+after one of its readers. A writer of `(k, v)` has `v` as its last write of key `k`. An external
+read can have no writer in the input. The abstract history omits such a read, so the read has
+no effect on the isolation levels.
 
 Each writer-first input satisfies the assumption. The difference is important for the relation
 "distinguishable": a continuation can read a value that only one of two inputs wrote.
@@ -29,10 +29,12 @@ Each writer-first input satisfies the assumption. The difference is important fo
 * `Admissible.noLateWriter_concat_iff`: the conditions for one more arrival.
 * `Admissible.noLateWriter.writerFirst`: an input without a late writer in which each external
   read has a writer is writer-first.
-* `Admissible.noLateWriter.concat`, `Admissible.noLateWriter.append`: an arrival or a continuation
-  whose last writes are new values keeps an input without a late writer.
-* `Admissible.noLateWriter.concat_of_not_writes`: an arrival without a write keeps an input
-  without a late writer. Its external reads can return each value.
+* `Admissible.noLateWriter.concat`, `Admissible.noLateWriter.append`: assume that each new
+  arrival is internally consistent. Each of its last writes must differ as a key and value pair
+  from all earlier last writes and all earlier or current external reads. These conditions
+  suffice to preserve `noLateWriter`.
+* `Admissible.noLateWriter.concat_of_not_writes`: an internally consistent arrival without a
+  write preserves `noLateWriter`. Its external reads can return any value.
 * `Admissible.exists_unused_values`: with infinitely many values, a sequence of different new
   values exists.
 
@@ -115,10 +117,10 @@ theorem noLateWriter_nil : noLateWriter ([] : List (Arrival κ ν)) :=
   writerFirst_nil.noLateWriter
 
 /--
-One more arrival `a` keeps an input without a late writer if and only if these conditions hold.
-The new history is differentiated, and `a` is internally consistent. The value of each external
-read of `a` is a last write of an earlier arrival, or it is no last write of the new input. The
-arrival `a` does not write a value that an earlier arrival read without a writer.
+The input `l ++ [a]` has no late writer if and only if these conditions hold.
+The input `l` has no late writer. The new history is differentiated, and `a` is internally
+consistent. Each external read of `a` has a writer in `l` or no writer in the new input.
+No last write of `a` matches the key and value of an external read without a writer in `l`.
 -/
 theorem noLateWriter_concat_iff :
     noLateWriter (l ++ [a]) ↔ noLateWriter l ∧ (ofTrace (l ++ [a])).Differentiated ∧
@@ -155,9 +157,9 @@ theorem noLateWriter_concat_iff :
 /-! ### Continuations with new values -/
 
 /--
-One more arrival `a` keeps an input without a late writer, if `a` is internally consistent and
-each last write of `a` is a new value: no arrival of the input has the value as an external read
-or as a last write of the key, and `a` has no external read of the value.
+Let `l` have no late writer and let `a` be internally consistent. For each last write `(k, v)`
+of `a`, assume that no arrival in `l` has this last write. Assume that no external read in
+`l ++ [a]` returns `v` for `k`. Then `l ++ [a]` has no late writer.
 -/
 theorem noLateWriter.concat (h : noLateWriter l) (hc : a.txn.IntConsistent)
     (hw : ∀ k v, a.txn.lastWrite k = some v → (k, v) ∉ a.txn.extReads ∧
@@ -179,10 +181,10 @@ theorem noLateWriter.concat_of_not_writes (h : noLateWriter l) (hc : a.txn.IntCo
   h.concat hc fun k _ hav => absurd (Txn.writes_of_lastWrite hav) (hw k)
 
 /--
-A continuation `w` keeps an input `l` without a late writer, if these conditions hold. Each
-arrival of `w` is internally consistent. A last write of an arrival of `w` is not an external read
-and not a last write of the same key in `l` or in an earlier arrival of `w`, and it is not an
-external read of the same arrival.
+Let `l` have no late writer. Let each arrival of `w` be internally consistent. For each last
+write `(k, v)` in `w`, assume that no earlier arrival in `l ++ w` has this last write.
+Assume that no earlier or current arrival reads `(k, v)` externally. Then `l ++ w` has no
+late writer.
 -/
 theorem noLateWriter.append {w : List (Arrival κ ν)} (h : noLateWriter l)
     (hc : ∀ a ∈ w, a.txn.IntConsistent)

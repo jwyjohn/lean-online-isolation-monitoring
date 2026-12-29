@@ -2,13 +2,16 @@ module
 
 public import IsolationMonitoring.Monitoring.Bits
 public import Mathlib.Data.Set.Card
+public import Mathlib.Order.Bounds.Defs
 
 /-!
 # Checkers that reach a space lower bound
 
-A correct checker is in different states after two distinguishable inputs. This file defines two
-properties of a checker that say that its states reach this lower bound, and it gives their
-general consequences.
+A correct checker reaches different states after two distinguishable inputs. A correct, exact
+checker attains the minimum number of states on each subset of its class where its image is
+finite. Relative exactness compares only inputs with the same admissible continuations.
+The bit bounds concern codes for reached states. Neither `Exact` nor `TightBits` requires the
+checker to be correct.
 
 In this file, `P` is a class of inputs, `A` is the set of admissible inputs, and `I` is the level.
 The class `P` is usually closed under prefixes and is a subset of `A`. The definitions do not
@@ -23,8 +26,8 @@ need these two conditions.
   admissible continuations.
 * `OnlineChecker.NeedsBits I A P b`: each checker that is correct on `A` needs at least `b` bits
   for the states that it reaches on `P`.
-* `OnlineChecker.TightBits C I A P L c c'`: for each parameter `n`, the checker `C` uses
-  `c * L n + c'` bits on `P n`, and each checker that is correct on `A` needs `L n` bits on `P n`.
+* `OnlineChecker.TightBits C I A P L c c'`: for each `n`, the states of `C` on `P n` have a code of
+  `c * L n + c'` bits. Each checker correct on `A` needs at least `L n` bits on `P n`.
 
 ## Main statements
 
@@ -42,6 +45,9 @@ need these two conditions.
   state of `C` is a function of the state of `C'`.
 * `OnlineChecker.Exact.ncard_le`: let `C` be exact and let `C'` be correct. On a set of inputs in
   `P` on which `C'` reaches a finite number of states, `C` reaches at most as many states as `C'`.
+* `OnlineChecker.Exact.isLeast_ncard`: let `C` be correct on `A` and exact on `P`. On each subset
+  of `P` where `C` reaches finitely many states, it attains the least such count among correct
+  checkers.
 * `OnlineChecker.Exact.usesBits`: let `C` be exact and let `C'` be correct. A bit bound for `C'`
   on a set of inputs in `P` is a bit bound for `C`.
 * `OnlineChecker.not_distinguishable_trans_of_admissible`,
@@ -54,13 +60,15 @@ need these two conditions.
   `OnlineChecker.ExactRel.usesBits`).
 * `OnlineChecker.Exact.exactRel`, `OnlineChecker.ExactRel.exact`: exactness gives `ExactRel`. The
   converse holds if each two inputs of `P` have the same admissible continuations.
-* `OnlineChecker.Exact.needsBits_iff`: let `C` be correct and exact on `P`. Then each correct
-  checker needs `b` bits on `P` if and only if `C` needs `b` bits on `P`.
+* `OnlineChecker.Exact.needsBits_iff`: let `C` be correct on `A` and exact on `P`. Then `b`
+  is a lower bound on `P` for all checkers correct on `A` exactly when it is one for `C`.
 * `OnlineChecker.NeedsBits.of_distinguishable`, `OnlineChecker.NeedsBits.of_distinguishable_card`:
   a family of inputs in `P` that are distinguishable in pairs gives the bits that each correct
   checker needs on `P`.
 * `OnlineChecker.TightBits.usesBits`: with tight bits, a bit bound `b` of a correct checker on
   `P n` gives the bit bound `c * b + c'` for `C`.
+* `OnlineChecker.TightBits.exists_code`: with `C.Monitors I A`, the upper bound supplies a correct
+  checker with a finite code on each `P n`.
 -/
 
 @[expose] public section
@@ -91,9 +99,11 @@ theorem Monitors.not_distinguishable_of_run_eq (h : C.Monitors I A) (he : C.run 
 /-! ### Exact checkers -/
 
 /--
-The checker `C` is exact on the class `P`: after two inputs in `P`, the checker is in different
-states only if the two inputs are distinguishable. Thus the checker joins each two inputs of `P`
-that a correct checker can join.
+After two inputs in `P`, different states of `C` imply that a common continuation admissible
+under `A` separates the inputs at level `I`. A checker with one state is exact on every class.
+Neither `Exact` nor `TightBits` requires correctness. With `C.Monitors I A`, the converse holds.
+Then `C` attains the minimum among correct checkers on each subset of `P` where its image is
+finite.
 -/
 def Exact (C : OnlineChecker κ ν) (I : Level) (A P : List (Arrival κ ν) → Prop) : Prop :=
   ∀ l₁ l₂, P l₁ → P l₂ → C.run l₁ ≠ C.run l₂ → Distinguishable I A l₁ l₂
@@ -119,8 +129,9 @@ theorem Exact.mono_admissible (h : C.Exact I A P) (hA : ∀ l, A l → A' l) : C
   fun l₁ l₂ h₁ h₂ hne => (h l₁ l₂ h₁ h₂ hne).mono hA
 
 /--
-Let `C` be correct and exact. On `P`, the checker is in the same state after two inputs if and
-only if the two inputs are not distinguishable.
+On inputs in `P`, equal states of `C` are equivalent to the absence of a common admissible
+continuation that separates the inputs. `C.Monitors I A` gives the forward implication.
+`C.Exact I A P` gives the reverse implication.
 -/
 theorem Exact.run_eq_iff (h : C.Exact I A P) (hm : C.Monitors I A) (h₁ : P l₁) (h₂ : P l₂) :
     C.run l₁ = C.run l₂ ↔ ¬ Distinguishable I A l₁ l₂ :=
@@ -183,9 +194,10 @@ theorem Exact.exists_image_eq (h : C.Exact I A P) (hm : C'.Monitors I A)
   exact Set.image_congr fun l hl => (hf l (hQ l hl)).symm
 
 /--
-**An exact checker reaches the minimum number of states.** Let `C` be exact on `P` and let `C'`
-be correct. Let `Q` be a set of inputs in `P` on which `C'` reaches a finite number of states. Then
-`C` reaches at most as many states on `Q` as `C'`.
+Let `C` be exact on `P` and let `C'` monitor `I` on `A`. Let `Q` be a subset of `P` where `C'`
+reaches finitely many states. Then `C` reaches at most as many states on `Q` as `C'`.
+Neither `Exact` nor `TightBits` requires correctness of `C`. A checker with one state is exact
+on every class. The minimum among correct checkers also requires `C.Monitors I A`.
 -/
 theorem Exact.ncard_le (h : C.Exact I A P) (hm : C'.Monitors I A)
     {Q : Set (List (Arrival κ ν))} (hQ : ∀ l ∈ Q, P l) (hfin : (C'.run '' Q).Finite) :
@@ -202,6 +214,19 @@ theorem Exact.finite_image (h : C.Exact I A P) (hm : C'.Monitors I A)
   obtain ⟨f, hf⟩ := h.exists_image_eq hm hQ
   rw [hf]
   exact hfin.image f
+
+/--
+Let `C` monitor `I` on `A` and be exact on `P`. Let `Q` be a subset of `P` where `C` reaches
+finitely many states. Among checkers correct on `A` with finite image on `Q`, `C` reaches the
+fewest states on `Q`. `Monitors` puts `C` in this comparison and `Exact` gives the lower bound.
+-/
+theorem Exact.isLeast_ncard (h : C.Exact I A P) (hm : C.Monitors I A)
+    {Q : Set (List (Arrival κ ν))} (hQ : ∀ l ∈ Q, P l) (hfin : (C.run '' Q).Finite) :
+    IsLeast {n | ∃ D : OnlineChecker κ ν, D.Monitors I A ∧ (D.run '' Q).Finite ∧
+      (D.run '' Q).ncard = n} (C.run '' Q).ncard := by
+  refine ⟨⟨C, hm, hfin, rfl⟩, ?_⟩
+  rintro _ ⟨D, hd, hf, rfl⟩
+  exact h.ncard_le hd hQ hf
 
 /-! ### Inputs with the same admissible continuations -/
 
@@ -261,8 +286,9 @@ theorem SameFutures.not_distinguishable_trans (h : SameFutures A l₁ l₂)
   not_distinguishable_trans_of_admissible (fun w hw₁ _ => (h w).mp hw₁) h₁₂ h₂₃
 
 /--
-The checker `C` is exact on each two inputs of `P` with the same admissible continuations: after
-two such inputs, the checker is in different states only if the inputs are distinguishable.
+Let two inputs of `P` have the same admissible continuations under `A`. Different states of `C`
+imply that a common admissible continuation separates these inputs at level `I`.
+This property does not require `C.Monitors I A`.
 -/
 def ExactRel (C : OnlineChecker κ ν) (I : Level) (A P : List (Arrival κ ν) → Prop) : Prop :=
   ∀ l₁ l₂, P l₁ → P l₂ → SameFutures A l₁ l₂ → C.run l₁ ≠ C.run l₂ → Distinguishable I A l₁ l₂
@@ -315,8 +341,10 @@ theorem ExactRel.ncard_le (h : C.ExactRel I A P) (hm : C'.Monitors I A)
 /-! ### Bit bounds -/
 
 /--
-**An exact checker uses the minimum number of bits.** Let `C` be exact on `P` and let `C'` be
-correct. A bit bound for `C'` on a set `Q` of inputs in `P` is a bit bound for `C`.
+Let `C` be exact on `P` and let `C'` monitor `I` on `A`. On each subset `Q` of `P`, `C` meets
+each bit bound of `C'`. Neither `Exact` nor `TightBits` requires correctness of `C`. A checker
+with one state is exact on every class. A minimum among correct checkers also requires
+`C.Monitors I A` and a finite code on `Q`.
 -/
 theorem Exact.usesBits (h : C.Exact I A P) (hm : C'.Monitors I A)
     {Q : List (Arrival κ ν) → Prop} (hQ : ∀ l, Q l → P l) {b : ℕ} (hb : C'.UsesBits Q b) :
@@ -345,8 +373,12 @@ theorem ExactRel.usesBits (h : C.ExactRel I A P) (hm : C'.Monitors I A)
     C.UsesBits Q b :=
   (h.exact_sameFutures l₀).usesBits hm hQ hb
 
-/-- Each checker that is correct on `A` needs at least `b` bits for the states that it reaches on
-the inputs in `P`. -/
+/--
+Each checker that monitors `I` on `A` needs at least `b` bits for its states on `P`.
+If no such checker has a finite code on `P`, this holds for every `b`. The upper bound in
+`TightBits` excludes this case on each class when `C.Monitors I A` holds. Neither `Exact` nor
+`TightBits` implies that correctness condition.
+-/
 def NeedsBits (I : Level) (A P : List (Arrival κ ν) → Prop) (b : ℕ) : Prop :=
   ∀ C' : OnlineChecker κ ν, C'.Monitors I A → ∀ b', C'.UsesBits P b' → b ≤ b'
 
@@ -373,8 +405,8 @@ theorem NeedsBits.of_distinguishable {N : ℕ} (u : Fin (2 ^ N) → List (Arriva
   fun _ hm _ hb => hm.le_bits_of_distinguishable u hP hu hb
 
 /--
-Let `C` be correct and exact on `P`. Then each correct checker needs `b` bits on `P` if and only
-if `C` needs `b` bits on `P`.
+Let `C` be correct on `A` and exact on `P`. A bit lower bound on `P` holds for all checkers
+correct on `A` exactly when it holds for `C`.
 -/
 theorem Exact.needsBits_iff (h : C.Exact I A P) (hm : C.Monitors I A) {b : ℕ} :
     NeedsBits I A P b ↔ ∀ b', C.UsesBits P b' → b ≤ b' :=
@@ -382,13 +414,21 @@ theorem Exact.needsBits_iff (h : C.Exact I A P) (hm : C.Monitors I A) {b : ℕ} 
     fun hc _ hm' b' hb => hc b' (h.usesBits hm' (fun _ hl => hl) hb)⟩
 
 /--
-The bits of `C` are tight on the classes `P n`. For each parameter `n`, the checker `C` keeps the
-states that it reaches on `P n` in `c * L n + c'` bits, and each checker that is correct on `A`
-needs `L n` bits on `P n`.
+For each `n`, the states that `C` reaches on `P n` have a code of `c * L n + c'` bits.
+Each checker that monitors `I` on `A` needs at least `L n` bits on `P n`. These bounds concern
+codes of reached states. Like `Exact`, `TightBits` does not require correctness. With
+`C.Monitors I A`, the first part supplies a correct checker with a finite code on each class.
 -/
 def TightBits (C : OnlineChecker κ ν) (I : Level) (A : List (Arrival κ ν) → Prop) {ι : Type*}
     (P : ι → List (Arrival κ ν) → Prop) (L : ι → ℕ) (c c' : ℕ) : Prop :=
   (∀ n, C.UsesBits (P n) (c * L n + c')) ∧ ∀ n, NeedsBits I A (P n) (L n)
+
+/-- With `C.Monitors I A`, the upper bound in `TightBits` gives a correct checker with a finite
+code on each class. Thus the lower bound applies to an actual code on each class. -/
+theorem TightBits.exists_code {ι : Type*} {P : ι → List (Arrival κ ν) → Prop} {L : ι → ℕ}
+    {c c' : ℕ} (h : C.TightBits I A P L c c') (hm : C.Monitors I A) :
+    ∃ D : OnlineChecker κ ν, D.Monitors I A ∧ ∀ n, D.UsesBits (P n) (c * L n + c') :=
+  ⟨C, hm, h.1⟩
 
 /-- With tight bits, a bit bound `b` of a correct checker `C'` on `P n` gives the bit bound
 `c * b + c'` for `C`. -/

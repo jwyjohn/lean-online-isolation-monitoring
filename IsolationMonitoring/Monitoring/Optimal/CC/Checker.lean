@@ -5,18 +5,19 @@ public import IsolationMonitoring.Checker.Online
 /-!
 # An online checker for CC with one key
 
-This file defines an online checker for causal consistency (CC) on inputs with one key. The key
-type is `Unit`. The state has no transaction identifier and no arrival order. It contains only
-these data:
+This file defines an online checker for causal consistency (CC) on inputs with one key.
+The key type is `Unit`. Values have decidable equality. A successful run on an input without a
+late writer stores no transaction identifier or arrival order. It stores only the following data.
 
-* the set of the versions (the values that are the last write of an arrival);
-* a strict order on the versions;
-* for each session, the last version that the session read or wrote.
+* The set of versions consists of the last writes of the arrivals.
+* A strict order relates versions.
+* Each session keeps the last version that it read or wrote, if any.
 
-The order contains the pair `(u, v)` if the writer of `u` is before the writer of `v` in each
-commit order that CC permits. The file `Monitoring/Optimal/CC/Correct.lean` proves that the
-checker is correct. The file `Monitoring/Optimal/CC/Exact.lean` proves that two different states
-of the checker are necessary.
+The order relates `u` to `v` when a nonempty path in CC saturation leads from the writer of `u`
+to the writer of `v`. The file `CC/Correct.lean` proves correctness on
+`Admissible.noLateWriter`. For infinitely many values, `CC/Exact.lean` proves that different
+states on this domain imply distinguishable inputs. The comparison requires other checkers to
+be correct on this full domain.
 
 ## Main definitions
 
@@ -45,9 +46,10 @@ namespace IsolationMonitoring.Optimal.CC.OneKey
 variable {ν : Type} [DecidableEq ν]
 
 /--
-A state without a violation. `ver v` holds if an arrival has the last write `v`. `below u v` holds
-if the writer of `u` is before the writer of `v` in the saturated relation. `cur s` is the last
-version that session `s` read or wrote.
+After a successful run on an input without a late writer, `ver v` holds exactly for last writes
+`v` of arrivals. The condition `below u v` means that a nonempty path in CC saturation leads
+from the writer of `u` to the writer of `v`. The entry `cur s` gives the last version that
+session `s` read or wrote, if any.
 -/
 structure Graph (ν : Type) where
   /-- The values that are versions. -/
@@ -70,9 +72,10 @@ omit [DecidableEq ν] in
 def empty : Graph ν := ⟨fun _ => false, fun _ _ => false, fun _ => none⟩
 
 /--
-Session `s` reads the version `t`. Let `m` be the current version of the session. If `t` is below
-`m`, the read is a violation and the result is `none`. If not, `m` and all versions below `m`
-become versions below `t` and below all versions above `t`.
+Session `s` reads version `t`. If the session has no current version, `t` becomes current.
+Otherwise let `m` be its current version. If `t = m`, the state stays the same. For `t ≠ m`,
+the result is `none` if `t` is below `m`. Otherwise `t` becomes current. The checker puts `m`
+and all versions below `m` below `t` and all versions above `t`.
 -/
 def read (σ : Graph ν) (s : ℕ) (t : ν) : Option (Graph ν) :=
   match σ.cur s with

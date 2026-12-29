@@ -18,7 +18,9 @@ public import Mathlib.Order.Prod.Lex.Basic
 The other three use the lexicographic order of those versions for the indices.
 `usesBits_quadratic` gives the bound of four square matrices and one bit for a violation.
 `usesBits` gives the bound in terms of the square of half the limit.
-`tightBits` combines it with the lower bound for every correct checker.
+`tightBits` combines it with the lower bound for every checker correct for CC on all of
+`Admissible.noLateWriter`. The bounds concern codes for reached states. The separate theorem
+`monitors` proves that this checker is correct on that domain.
 -/
 
 @[expose] public section
@@ -167,12 +169,15 @@ theorem usesBits (n : ℕ) : checker.UsesBits (Small n) (32 * (n / 2) ^ 2 + 5) :
   rw [Nat.pow_two, Nat.pow_two]
   omega
 
-/-- Each checker that is correct for CC on inputs without a late writer needs these bits. -/
+/-- Each checker correct for CC on all of `Admissible.noLateWriter` needs at least
+`(n / 2) ^ 2` bits to encode the states that it reaches on `Small n`. -/
 theorem needsBits (n : ℕ) :
     OnlineChecker.NeedsBits .cc Admissible.noLateWriter (Small n) ((n / 2) ^ 2) :=
   LowerBound.needsBits_noLateWriter le_rfl n
 
-/-- The checker reaches the quadratic lower bound on all classes `Small n` up to constants. -/
+/-- On each `Small n`, the states of this checker have a code of `32 * (n / 2) ^ 2 + 5` bits.
+Every checker correct for CC on all of `Admissible.noLateWriter` needs at least `(n / 2) ^ 2`
+bits there. The theorem `monitors` supplies correctness separately. -/
 theorem tightBits :
     checker.TightBits .cc Admissible.noLateWriter Small (fun n => (n / 2) ^ 2) 32 5 :=
   ⟨usesBits, needsBits⟩

@@ -6,14 +6,15 @@ public import Mathlib.Data.Finset.Union
 /-!
 # An online checker for CC with any number of keys
 
-`Graph` keeps the order of the writers and the causal frontiers of the sessions and versions.
-Each version has a key and a value. For each key, the frontier gives the maximal writers of
-that key in the causal past. We encode it by its downward closure for the same key.
+After a successful run on an input without a late writer, `Graph` records paths in CC
+saturation between writers, including paths of length zero. Each version has a key and a
+value. For each session and version, the graph stores a causal frontier. It represents the
+frontier by the downward closure of the causal past for each key separately.
 
-`Graph.step` combines the frontiers of the session and the versions that the transaction reads.
-`infer` adds the edges from this set to the writer of each read. It tests for a cycle after
-each read. `Graph.push` adds the writes and updates the frontiers in the new order.
-`checker` has one state for all violations.
+`Graph.step` combines the frontiers of the session and the sources of its external reads.
+For each read with a writer, `infer` tests for a cycle. On success, it adds paths from writers
+of the same key in this union to the writer of the read. Then `Graph.push` adds the writes
+and updates the frontiers. The checker has one state for all violations.
 -/
 
 @[expose] public section
@@ -26,11 +27,11 @@ abbrev Version := ℕ × ℕ
 /-- The order of the writers of the versions. One writer can write more than one key. -/
 abbrev Order := Version → Version → Bool
 
-/-- The data after an input that satisfies CC. -/
+/-- The data after a successful run on an input without a late writer. -/
 @[ext] structure Graph where
   /-- The versions that have a writer. -/
   vers : Finset Version
-  /-- Reachability between writers, including paths of length zero. -/
+  /-- Paths in CC saturation between writers, including paths of length zero. -/
   le : Order
   /-- The causal frontier of each session. -/
   sess : ℕ → Finset Version
@@ -62,7 +63,8 @@ def Graph.parents (g : Graph) (s : ℕ) (rs : List Version) : Finset Version :=
 def conflict (r : Order) (P : Finset Version) (x : Version) : Bool :=
   decide (∃ y ∈ P, y.1 = x.1 ∧ y ≠ x ∧ r x y = true)
 
-/-- Add all edges for the read of `x` and take the closure. -/
+/-- For a writer order and a read of version `x`, add paths through the inferred edges.
+These edges lead from writers of the same key in `P` to the writer of `x`. -/
 def extend (r : Order) (P : Finset Version) (x : Version) : Order :=
   fun a b => r a b || (decide (∃ y ∈ P, y.1 = x.1 ∧ r a y = true) && r x b)
 
@@ -87,7 +89,7 @@ def Graph.push (g : Graph) (s : ℕ) (P W : Finset Version) (r : Order) : Graph 
   ⟨V, r', fun t => close V r' (if t = s then P ∪ W else g.sess t),
     fun x => close V r' (if x ∈ W then P ∪ W else g.past x)⟩
 
-/-- Process one arrival. A read without a writer has no effect. -/
+/-- Process one arrival. Ignore each external read with no matching version in `g.vers`. -/
 def Graph.step (g : Graph) (a : Arrival ℕ ℕ) : Option Graph :=
   let rs := a.txn.extReads.filter fun x => decide (x ∈ g.vers)
   let P := g.parents a.sid rs

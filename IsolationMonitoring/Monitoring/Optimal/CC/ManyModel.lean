@@ -6,9 +6,10 @@ public import IsolationMonitoring.Monitoring.GoodArrival
 /-!
 # Versions and paths of a history
 
-`Inv` specifies the order and the frontiers of the graph of a history. `Inv.parents` gives the
-frontier for the next arrival. `satRel_push` separates the inferred edges from the edges into
-the new transaction. `path_to_parent` shows why the frontier suffices to add a writer.
+`Inv` specifies the order and the frontiers of the graph of a history. Given this invariant,
+`Inv.parents` gives the frontier for the next arrival. Under `GoodArrival`, `satRel_push`
+separates the inferred edges from the edges into the new transaction. With `Inv` and the
+writer order after inference, `path_to_parent` shows why the frontier suffices to add a writer.
 -/
 
 @[expose] public section
@@ -32,7 +33,7 @@ def Past (H : History ℕ ℕ) (x y : Version) : Prop :=
 structure Inv (H : History ℕ ℕ) (g : Graph) : Prop where
   /-- Each version has a writer and each last write gives a version. -/
   vers : ∀ x, x ∈ g.vers ↔ ∃ u, Writer H x u
-  /-- The graph gives the closure of saturation between writers. -/
+  /-- The graph gives paths in CC saturation between writers, including paths of length zero. -/
   rep : Rep H (satRel H) g.le
   /-- The session frontiers. -/
   sess : ∀ s, Front g.le (Session H s) (g.sess s)
@@ -74,7 +75,8 @@ theorem anc_iff : Anc H s T y ↔ Session H s y ∨ ∃ x ∈ T.extReads, Past H
     · exact ⟨u, hu, p, Or.inr (List.mem_map.mpr
         ⟨(x.1, p), mem_newReads.mpr ⟨x, hx, rfl, hxp⟩, rfl⟩), hup⟩
 
-/-- The union of frontiers gives the frontier of the union of the causal pasts. -/
+/-- With `Inv`, the union of the session frontier and the read source frontiers gives
+the frontier of the causal past before the new writes. -/
 theorem Inv.parents (h : Inv H g) (s : ℕ) (T : Txn ℕ ℕ) :
     Front g.le (Anc H s T) (g.parents s T.extReads) := by
   intro z
@@ -88,8 +90,8 @@ theorem Inv.parents (h : Inv H g) (s : ℕ) (T : Txn ℕ ℕ) :
     · exact Or.inl ⟨y, hy, hk, hz⟩
     · exact Or.inr ⟨x, hx, y, hy, hk, hz⟩
 
-/-- After an arrival, saturation consists of the relation `stage` and the edges from the
-parents to the new transaction. -/
+/-- Under `GoodArrival`, saturation after an arrival consists of `stage` and the edges from
+the parents to the new transaction. -/
 theorem satRel_push (ha : GoodArrival H s T) :
     satRel (H.push s T) = stage H s T ⊔ fun u v => Par H s T u ∧ v = H.nextId s := by
   have hd := Differentiated.of_le (le_push H s T) ha.diff
@@ -137,7 +139,8 @@ theorem stage_cases (h : stage H s T u v) :
     exact Or.inr ⟨(k, b), hb⟩
   · exact Or.inr ⟨x, hv⟩
 
-/-- A path from a writer to a parent has a last writer followed by causal edges only. -/
+/-- If a writer reaches `p` in `stage`, it reaches some writer in `stage` that reaches `p`
+by causal edges alone. Either path can have length zero. -/
 theorem last_writer (hx : Writer H x u) (h : ReflTransGen (stage H s T) u p) :
     ∃ y v, Writer H y v ∧ ReflTransGen (stage H s T) u v ∧ ReflTransGen H.toAbs.rel v p := by
   induction h with
@@ -154,7 +157,8 @@ theorem Rep.mono {R R' : TxnId → TxnId → Prop} {r' : Order}
   obtain ⟨u, v, hu, hv, huv⟩ := (h x y).mp hxy
   exact (h'.path hu hv).mpr (ReflTransGen.mono hm _ _ huv)
 
-/-- A writer reaches a parent exactly when it reaches a member of the frontier. -/
+/-- Assume `Inv H g` and let `r` represent writer paths in `stage H s T`. The writer of `x`
+reaches a parent in `stage` exactly when `r` relates `x` to a member of the frontier. -/
 theorem path_to_parent (h : Inv H g)
     (hr : Rep H (stage H s T) r) (hx : Writer H x u) :
     (∃ p, Par H s T p ∧ ReflTransGen (stage H s T) u p) ↔
