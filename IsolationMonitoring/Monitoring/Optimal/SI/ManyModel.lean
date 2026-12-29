@@ -7,8 +7,10 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.ManyPaths
 /-!
 # Versions and paths of the SI checker
 
-For a history with resolved reads, `noFork_iff` and `graph_iff` express the two tests
-for SI in terms of versions. `Model` specifies each entry of the state.
+For histories with resolved reads, `noFork_iff` and `graph_iff` describe forks
+and SI graph edges in terms of versions. On `resolvedUpdate`, the absence of
+forks and cycles in the SI graph characterizes SI. `Model` specifies each
+entry of the state.
 `Model.rows`, `Model.columns` and `Model.cycle` express the finite searches as path tests.
 -/
 
@@ -126,6 +128,8 @@ theorem closed : x ∈ c.closed ↔ ∃ u, Child H x u := by
     exact Finset.mem_image.mpr ⟨(x, .session u.sid),
       (m.paths x _).mpr ⟨u, u, hu, ⟨hu.mem, rfl⟩, .refl⟩, rfl⟩
 
+/-- A row belongs to `rows qs` exactly when a child of its version reaches
+a transaction in one of the ports in `qs`. -/
 theorem rows (qs : Finset Port) :
     x ∈ c.rows qs ↔ Link H.toAbs.siGraph (Child H x) (Sources H qs) := by
   constructor
@@ -138,6 +142,8 @@ theorem rows (qs : Finset Port) :
     exact Finset.mem_image.mpr ⟨(x, q),
       Finset.mem_filter.mpr ⟨(m.paths x q).mpr ⟨u, v, hu, hv, e⟩, hq⟩, rfl⟩
 
+/-- A port belongs to `columns xs` exactly when a child of a version in
+`xs` reaches a transaction in that port. -/
 theorem columns (xs : Finset Version) :
     q ∈ c.columns xs ↔ Link H.toAbs.siGraph (Children H xs) (Source H q) := by
   constructor
@@ -150,6 +156,8 @@ theorem columns (xs : Finset Version) :
     exact Finset.mem_image.mpr ⟨(x, q),
       Finset.mem_filter.mpr ⟨(m.paths x q).mpr ⟨u, v, hu, hv, e⟩, hx⟩, rfl⟩
 
+/-- The cycle test succeeds exactly when a child of a version in `e.reads`
+reaches a transaction in a parent port. -/
 theorem cycle (e : Event) :
     c.cycle e = true ↔ Link H.toAbs.siGraph (Children H e.reads) (Sources H e.parents) := by
   rw [Core.cycle, decide_eq_true_eq]

@@ -62,9 +62,9 @@ end Core
 
 namespace Accepted
 
-/-- The last writer of a key has no child. For an unwritten key the probe can
-use the first candidate again. -/
-theorem candidate (h : Accepted l c) (hv : (k, v) ∉ c.closed) :
+/-- For each key, some value has no child. The value has a writer or the key
+has no writer in the input. -/
+theorem candidate (h : Accepted l c) (k : ℕ) :
     ∃ w, (k, w) ∉ c.closed ∧ ((k, w) ∈ c.known ∨ ∀ b ∈ l, ¬ b.txn.Writes k) := by
   by_cases he : ∃ b ∈ l, b.txn.Writes k
   · let H := ofTrace (eraseUnresolved l)
@@ -85,7 +85,11 @@ theorem candidate (h : Accepted l c) (hv : (k, v) ∉ c.closed) :
     intro hc
     obtain ⟨a, ha⟩ := h.model.closed.mp hc
     exact Nat.not_lt.mpr (hm a ((mem a).mpr ⟨ha.mem, ha.2⟩)) (rel_forward hf (ha.abs hw').rel)
-  exact ⟨v, hv, .inr fun b hb hk => he ⟨b, hb, hk⟩⟩
+  refine ⟨0, ?_, .inr fun b hb hk => he ⟨b, hb, hk⟩⟩
+  intro hc
+  have hw := (known_run h.run (k, 0)).mp (h.closed_known hc)
+  obtain ⟨b, hb, hk⟩ := writer?_ofTrace_isSome_iff.mp hw
+  exact he ⟨b, hb, Txn.writes_of_lastWrite hk⟩
 
 theorem adm_update (h : Accepted l c) (s : ℕ) (hz : Unused l k v w z)
     (hc : (k, v) ∈ c.known ∨ (k, w) ∈ c.known ∨ ∀ b ∈ l, ¬ b.txn.Writes k) :
@@ -102,8 +106,9 @@ theorem adm_update (h : Accepted l c) (s : ℕ) (hz : Unused l k v w z)
     · exact .inl ⟨w, List.mem_cons_of_mem _ List.mem_cons_self, (known_run h.run _).mp hw⟩
     exact .inr hn
 
-/-- The probe succeeds if both candidate versions have no child and the update
-has a resolved read or writes the key for the first time. -/
+/-- Start with an accepted input in `resolvedUpdate`. Let the new value satisfy
+`Unused` and let both candidate versions have no child. If the probe reads a
+known version or writes the key for the first time, the extension satisfies `Accepted`. -/
 theorem accept_update (h : Accepted l c) (s : ℕ) (hz : Unused l k v w z)
     (hc : (k, v) ∈ c.known ∨ (k, w) ∈ c.known ∨ ∀ b ∈ l, ¬ b.txn.Writes k)
     (hv : (k, v) ∉ c.closed) (hw : (k, w) ∉ c.closed) :
@@ -153,7 +158,7 @@ namespace Agree
 theorem known_imp (h : Agree l r c d) (hk : (k, v) ∈ c.known) : (k, v) ∈ d.known := by
   by_contra hn
   have hv : (k, v) ∉ d.closed := fun hc => hn (h.right.closed_known hc)
-  obtain ⟨w, hw, hc⟩ := h.right.candidate hv
+  obtain ⟨w, hw, hc⟩ := h.right.candidate k
   obtain ⟨z, hl, hr⟩ := unused_both l r k v w
   have hv' : (k, v) ∉ c.closed := fun ht => hv ((h.closed _).mp ht)
   have hw' : (k, w) ∉ c.closed := fun ht => hw ((h.closed _).mp ht)

@@ -6,14 +6,17 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.ManyUpdates
 /-!
 # Exact states for Snapshot Isolation with many keys
 
-`Agree.eq` recovers the state of an accepted input from the read and update probes.
-All rejected inputs have the same state. Thus `exact_resolvedUpdate` gives exactness
-on the larger set `resolvedUpdate`. The theorem `monitors` gives correctness.
+On `resolvedUpdate`, `monitors` proves correctness and `exact_resolvedUpdate` proves
+exactness. The read and update probes recover each accepted state by `Agree.eq`.
+All rejected inputs reach `none`. The theorem `run_eq_iff` characterizes state equality.
 
-`run_eq_iff` characterizes state equality. `ncard_le` and `usesBits_of_monitors`
-compare the state count and the number of bits with those of each correct checker.
-For writer-first inputs with the same admissible continuations, the bridge gives
-`exactRel_noBlindOverwrite` and `run_eq_iff_noBlindOverwrite`.
+For `ncard_le`, `isLeast_ncard` and `usesBits_of_monitors`, let `C` be any online checker
+that monitors SI on all of `resolvedUpdate`. Measure both checkers on the same subset
+of that set. A checker that only needs to monitor SI on `noBlindOverwrite` can reach
+fewer states on some subsets.
+
+On `noBlindOverwrite`, `exactRel_noBlindOverwrite` and `run_eq_iff_noBlindOverwrite`
+apply to pairs with the same admissible continuations under that promise.
 -/
 
 @[expose] public section
@@ -24,10 +27,7 @@ open History Admissible OnlineChecker
 
 variable {l r : List (Arrival ℕ ℕ)} {c d : Core}
 
-/-- The probes recover both finite sets of the state. The comparison uses checkers
-correct on the larger set `resolvedUpdate`. A checker correct only on `noBlindOverwrite`
-can reach fewer states. The writer-first result uses `ExactRel`. The property `Exact`
-alone does not include correctness. The theorem `monitors` gives it. -/
+/-- Two accepted inputs related by `Agree` have equal cores. -/
 theorem Agree.eq (h : Agree l r c d) : c = d := by
   refine Core.ext (Finset.ext h.known) (Finset.ext ?_)
   rintro ⟨t, q⟩
@@ -36,10 +36,8 @@ theorem Agree.eq (h : Agree l r c d) : c = d := by
   | writer x => exact h.writer t x
   | group x => exact h.group t x
 
-/-- Different states require a common admissible continuation with different verdicts.
-G3 compares with checkers correct on the larger set `resolvedUpdate`. A checker correct
-only on `noBlindOverwrite` can reach fewer states. The writer-first result uses `ExactRel`.
-The property `Exact` alone does not include correctness. The theorem `monitors` gives it. -/
+/-- If two inputs in `resolvedUpdate` reach different states, a common admissible
+continuation gives different SI verdicts. -/
 theorem exact_resolvedUpdate : siChecker.Exact .si resolvedUpdate resolvedUpdate := by
   refine exact_of_run_eq fun l r hl hr hd => ?_
   have hs : ofTrace l ⊨ .si ↔ ofTrace r ⊨ .si :=
@@ -53,44 +51,42 @@ theorem exact_resolvedUpdate : siChecker.Exact .si resolvedUpdate resolvedUpdate
   · simp [hc, hd'] at hs
   exact congrArg some (Agree.eq ⟨⟨hl, hc⟩, ⟨hr, hd'⟩, hd⟩)
 
-/-- Two states are equal exactly when no common admissible continuation distinguishes
-the inputs. The comparison uses checkers correct on the larger set `resolvedUpdate`.
-A checker correct only on `noBlindOverwrite` can reach fewer states. The writer-first
-result uses `ExactRel`. The property `Exact` alone does not include correctness.
-The theorem `monitors` gives it. -/
+/-- Two inputs in `resolvedUpdate` reach the same state exactly when no common
+admissible continuation gives different SI verdicts. -/
 theorem run_eq_iff (hl : resolvedUpdate l) (hr : resolvedUpdate r) :
     siChecker.run l = siChecker.run r ↔ ¬ Distinguishable .si resolvedUpdate l r :=
   exact_resolvedUpdate.run_eq_iff monitors hl hr
 
-/-- The SI checker reaches at most as many states as each checker correct on the
-larger set `resolvedUpdate` when the latter count is finite. A checker correct only
-on `noBlindOverwrite` can reach fewer states. The writer-first result uses `ExactRel`.
-The property `Exact` alone does not include correctness. The theorem `monitors` gives it. -/
+/-- Let `Q` be a subset of `resolvedUpdate`. If `C` reaches finitely many states
+on `Q`, `siChecker` reaches at most that many states on `Q`. -/
 theorem ncard_le {C : OnlineChecker ℕ ℕ} (hm : C.Monitors .si resolvedUpdate)
     {Q : Set (List (Arrival ℕ ℕ))} (hQ : ∀ l ∈ Q, resolvedUpdate l) (hf : (C.run '' Q).Finite) :
     (siChecker.run '' Q).ncard ≤ (C.run '' Q).ncard :=
   exact_resolvedUpdate.ncard_le hm hQ hf
 
-/-- Each bit bound for a checker correct on the larger set `resolvedUpdate` also holds
-for the SI checker. A checker correct only on `noBlindOverwrite` can reach fewer states.
-The writer-first result uses `ExactRel`. The property `Exact` alone does not include
-correctness. The theorem `monitors` gives it. -/
+/-- Let `Q` be a subset of `resolvedUpdate`. If `siChecker` reaches finitely many states
+on `Q`, it attains the least finite state count on `Q` among the checkers in the comparison. -/
+theorem isLeast_ncard {Q : Set (List (Arrival ℕ ℕ))} (hQ : ∀ l ∈ Q, resolvedUpdate l)
+    (hfin : (siChecker.run '' Q).Finite) :
+    IsLeast {n | ∃ D : OnlineChecker ℕ ℕ, D.Monitors .si resolvedUpdate ∧ (D.run '' Q).Finite ∧
+      (D.run '' Q).ncard = n} (siChecker.run '' Q).ncard :=
+  exact_resolvedUpdate.isLeast_ncard monitors hQ hfin
+
+/-- On each subset `Q` of `resolvedUpdate`, each bit bound for `C` also holds
+for `siChecker`. -/
 theorem usesBits_of_monitors {C : OnlineChecker ℕ ℕ} (hm : C.Monitors .si resolvedUpdate)
     {Q : List (Arrival ℕ ℕ) → Prop} (hQ : ∀ l, Q l → resolvedUpdate l)
     {b : ℕ} (hb : C.UsesBits Q b) : siChecker.UsesBits Q b :=
   exact_resolvedUpdate.usesBits hm hQ hb
 
-/-- The comparison with checkers correct on the larger set `resolvedUpdate` gives
-`ExactRel` for writer-first inputs with the same admissible continuations. A checker
-correct only on `noBlindOverwrite` can reach fewer states. The property `Exact` alone
-does not include correctness. The theorem `monitors` gives it. -/
+/-- Let two inputs in `noBlindOverwrite` have the same admissible continuations.
+If they reach different states, one such continuation gives different SI verdicts. -/
 theorem exactRel_noBlindOverwrite : siChecker.ExactRel .si noBlindOverwrite noBlindOverwrite :=
   exact_resolvedUpdate.exactRel_noBlindOverwrite
 
-/-- For writer-first inputs with the same admissible continuations, `ExactRel` gives
-the state equality test. The comparison uses checkers correct on the larger set
-`resolvedUpdate`. A checker correct only on `noBlindOverwrite` can reach fewer states.
-The property `Exact` alone does not include correctness. The theorem `monitors` gives it. -/
+/-- Let two inputs in `noBlindOverwrite` have the same admissible continuations.
+They reach the same state exactly when none of these continuations gives different
+SI verdicts. -/
 theorem run_eq_iff_noBlindOverwrite (hl : noBlindOverwrite l) (hr : noBlindOverwrite r)
     (hs : SameFutures noBlindOverwrite l r) :
     siChecker.run l = siChecker.run r ↔ ¬ Distinguishable .si noBlindOverwrite l r :=

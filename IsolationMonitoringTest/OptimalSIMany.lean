@@ -10,6 +10,7 @@ meta import IsolationMonitoring
 The inputs include lost update, write skew, long fork, reads without writers and
 transactions that read an old version before or after its child arrives.
 The probes distinguish inputs that differ in their known versions or in one path.
+Long inputs test the number of state entries and state equality after repeated reads.
 -/
 
 namespace IsolationMonitoring.OptimalSIMany
@@ -103,7 +104,8 @@ def inputs : ℕ → List (List (Arrival ℕ ℕ))
 #guard (inputs 3).length = 1389
 #guard (inputs 3).all fun l => siChecker.verdictAfter l == Reference.search .si (ofTrace l)
 
-/-- Both extensions satisfy the promise. Only the first rejects at the last read. -/
+/-- Both extensions pass `agrees`. The checker first rejects the left extension
+at its final arrival and accepts the right extension. -/
 def separates (l r w : List (Arrival ℕ ℕ)) : Bool :=
   agrees (l ++ w) && agrees (r ++ w) && siChecker.verdictAfter (l ++ w).dropLast &&
     !siChecker.verdictAfter (l ++ w) && siChecker.verdictAfter (r ++ w)
@@ -139,5 +141,28 @@ def writerInput (extra : List (Op ℕ ℕ)) : List (Arrival ℕ ℕ) :=
 
 #guard testsPath (.group (1, 0)) ((longFork true).take 3) (base ++ [read 3 (0, 1)])
   [update 2 1 0 0 1, read 2 (0, 0)]
+
+/-- After initialization and two updates, four sessions take turns reading
+both current versions and a value without a writer. -/
+def longInput : List (Arrival ℕ ℕ) :=
+  (longFork false).take 3 ++ (List.range 300).map fun i =>
+    ⟨i % 4, ⟨[.read 0 1, .read 1 1, .read 2 2]⟩⟩
+
+#guard longInput.length = 303
+#guard decide (Optimal.Bounded 4 longInput)
+#guard decide (resolvedUpdate longInput)
+#guard siChecker.verdictAfter longInput
+#guard match siChecker.run longInput with
+  | none => false
+  | some c => c.known.card == 4 && c.paths.card == 14
+
+/-- Session 2 reads the new version of key 0 in each of `n` transactions. -/
+def repeatedReads (n : ℕ) : List (Arrival ℕ ℕ) :=
+  base ++ List.replicate n (read 2 (0, 1))
+
+#guard decide (noBlindOverwrite (repeatedReads 200))
+#guard siChecker.verdictAfter (repeatedReads 200)
+#guard decide (siChecker.run (repeatedReads 1) ≠ siChecker.run base)
+#guard decide (siChecker.run (repeatedReads 200) = siChecker.run (repeatedReads 1))
 
 end IsolationMonitoring.OptimalSIMany

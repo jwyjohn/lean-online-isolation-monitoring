@@ -23,7 +23,8 @@ variable {α : Type*} {r s : α → α → Prop} {P Q I X Y : α → Prop} {n a 
 def Link (r : α → α → Prop) (X Y : α → Prop) : Prop :=
   ∃ a b, X a ∧ Y b ∧ ReflTransGen r a b
 
-/-- The new edges between old vertices form a product. All other new edges end at `n`. -/
+/-- Add all edges from `P` to `Q` and from `I` to the new sink `n`.
+Some edges from `P` to `Q` can already belong to `r`. -/
 structure Change (r s : α → α → Prop) (P Q I : α → Prop) (n : α) : Prop where
   edge : ∀ x y, s x y ↔ r x y ∨ P x ∧ Q y ∨ I x ∧ y = n
   sub : ∀ x, P x → I x
@@ -66,7 +67,8 @@ theorem split (e : TransGen s a b) :
       · exact .inr (.inr ⟨⟨_, h.sub _ hu, hau⟩, rfl⟩)
     · exact absurd e (h.sink _)
 
-/-- A cycle can use a new edge exactly when an old path goes from `Q` to `P`. -/
+/-- If `r` is acyclic, `s` is acyclic exactly when no path in `r` goes from `Q` to `P`.
+This includes paths of length zero. -/
 theorem acyclic_iff (hr : Acyclic r) : Acyclic s ↔ ¬ Link r Q P := by
   constructor
   · rintro hs ⟨v, u, hv, hu, e⟩

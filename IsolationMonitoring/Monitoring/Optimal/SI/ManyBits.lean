@@ -13,9 +13,14 @@ public import Mathlib.Tactic.Linarith
 # A finite code for the SI checker
 
 `limits_run` bounds the names and the number of versions in the state.
-`Core.encode` uses four Boolean matrices. `usesBits_bounded` gives a bit bound
-for inputs in `Bounded n` with any number of arrivals. `tightBits` and
-`tightBits_noBlindOverwrite` combine this bound with the lower bounds for SI.
+`state_size` bounds the number of versions and paths on accepted inputs in `Bounded n`.
+`Core.encode` uses four Boolean matrices. By `usesBits_bounded`, a code of
+`4 * n ^ 2 + 1` bits suffices on `Bounded n` for any number of arrivals.
+
+`tightBits` uses the promise `resolvedUpdate`. `tightBits_noBlindOverwrite` uses
+`noBlindOverwrite`. Each lower bound applies to every online checker that monitors
+SI on the entire promise. Both bounds measure states on inputs that also meet
+`Bounded n`.
 -/
 
 @[expose] public section
@@ -104,6 +109,33 @@ theorem limits_run (hn : NamesBelow n n n l) (hr : siChecker.run l = some c) :
 theorem limits_bounded (hb : Bounded n l) (hr : siChecker.run l = some c) : Limits n n c :=
   let h := limits_run hb.1 hr
   ⟨h.count.trans hb.2, h.names, h.paths⟩
+
+/-- On an accepted input in `Bounded n`, the state contains at most `n` known versions
+and `3 * n ^ 2` path entries. -/
+theorem state_size (hb : Bounded n l) (hr : siChecker.run l = some c) :
+    c.known.card ≤ n ∧ c.paths.card ≤ 3 * n ^ 2 := by
+  have h := limits_bounded hb hr
+  let ports := (Finset.range n).image Port.session ∪ c.known.image Port.writer ∪
+    c.known.image Port.group
+  have hp : ports.card ≤ 3 * n := by
+    have hs : ((Finset.range n).image Port.session).card ≤ n :=
+      Finset.card_image_le.trans_eq (Finset.card_range n)
+    have hv (f : Version → Port) : (c.known.image f).card ≤ n :=
+      Finset.card_image_le.trans h.count
+    have hw := (Finset.card_union_le _ _).trans (Nat.add_le_add hs (hv Port.writer))
+    exact ((Finset.card_union_le _ _).trans (Nat.add_le_add hw (hv Port.group))).trans (by omega)
+  have sub : c.paths ⊆ c.known ×ˢ ports := by
+    rintro ⟨x, q⟩ hx
+    obtain ⟨hk, hq⟩ := h.paths x q hx
+    refine Finset.mk_mem_product hk ?_
+    simp only [ports, Finset.mem_union]
+    cases q with
+    | session s => exact .inl (.inl (Finset.mem_image_of_mem _ (Finset.mem_range.mpr hq)))
+    | writer y => exact .inl (.inr (Finset.mem_image_of_mem _ hq))
+    | group y => exact .inr (Finset.mem_image_of_mem _ hq)
+  refine ⟨h.count, (Finset.card_le_card sub).trans ?_⟩
+  rw [Finset.card_product, sq, Nat.mul_left_comm 3]
+  exact Nat.mul_le_mul h.count hp
 
 /-- List the known versions in the range in order of key and then value. -/
 def versionList (n : ℕ) (vs : Finset Version) : List Version :=
@@ -201,27 +233,27 @@ theorem bits_le (n : ℕ) : 4 * n ^ 2 + 1 ≤ 20 * (n / 2) ^ 2 + 21 := by
 
 open Admissible
 
-/-- The SI checker on `resolvedUpdate` uses at most 20 times the lower bound plus 21 bits. -/
+/-- On inputs in `resolvedUpdate` that meet `Bounded n`, a code of
+`20 * (n / 2) ^ 2 + 21` bits suffices for `siChecker`. -/
 theorem usesBits (n : ℕ) :
     siChecker.UsesBits (fun l => resolvedUpdate l ∧ Bounded n l) (20 * (n / 2) ^ 2 + 21) :=
   ((usesBits_bounded n).mono_bits (bits_le n)).mono fun _ h => h.2
 
-/-- The same upper bound holds for `noBlindOverwrite` with the same limits. -/
+/-- On inputs in `noBlindOverwrite` that meet `Bounded n`, a code of
+`20 * (n / 2) ^ 2 + 21` bits suffices for `siChecker`. -/
 theorem usesBits_noBlindOverwrite (n : ℕ) :
     siChecker.UsesBits (fun l => noBlindOverwrite l ∧ Bounded n l) (20 * (n / 2) ^ 2 + 21) :=
   ((usesBits_bounded n).mono_bits (bits_le n)).mono fun _ h => h.2
 
-/-- On `resolvedUpdate` within `Bounded n`, the SI checker uses at most
-`20 * (n / 2) ^ 2 + 21` bits. Each correct checker on `resolvedUpdate` needs
-at least `(n / 2) ^ 2` bits on this class. -/
+/-- On `resolvedUpdate` within `Bounded n`, the lower bound is `(n / 2) ^ 2` bits.
+For `siChecker`, `20 * (n / 2) ^ 2 + 21` bits suffice. -/
 theorem tightBits :
     siChecker.TightBits .si resolvedUpdate (fun n l => resolvedUpdate l ∧ Bounded n l)
       (fun n => (n / 2) ^ 2) 20 21 :=
   ⟨usesBits, LowerBound.needsBits_resolvedUpdate (by decide : Level.cc ≤ .si)⟩
 
-/-- On `noBlindOverwrite` within `Bounded n`, the SI checker uses at most
-`20 * (n / 2) ^ 2 + 21` bits. Each correct checker on `noBlindOverwrite` needs
-at least `(n / 2) ^ 2` bits on this class. -/
+/-- On `noBlindOverwrite` within `Bounded n`, the lower bound is `(n / 2) ^ 2` bits.
+For `siChecker`, `20 * (n / 2) ^ 2 + 21` bits suffice. -/
 theorem tightBits_noBlindOverwrite :
     siChecker.TightBits .si noBlindOverwrite (fun n l => noBlindOverwrite l ∧ Bounded n l)
       (fun n => (n / 2) ^ 2) 20 21 :=

@@ -6,8 +6,9 @@ public import Mathlib.Data.Finset.Prod
 /-!
 # An online checker for Snapshot Isolation with many keys
 
-`siChecker` uses the promise `resolvedUpdate`, which includes `noBlindOverwrite`.
-With blind overwrites the check needs a search for a commit order.
+`siChecker` monitors SI on `resolvedUpdate`, which includes `noBlindOverwrite`.
+The checker assumes this promise. It uses the same graph tests on all inputs.
+With a blind overwrite, it can accept a history that violates SI.
 
 The state keeps versions and paths in the SI graph. Each row starts at the child of a
 version. Each column ends at a session, a writer or a group. The group of a version
@@ -70,7 +71,9 @@ def Core.event (c : Core) (a : Arrival ℕ ℕ) : Event :=
 def Event.parents (e : Event) : Finset Port :=
   insert (.session e.sid) (e.reads.image .writer)
 
-/-- All sources of edges into the arrival in the SI graph. -/
+/-- Assume the old state satisfies `Model`, the extended input is writer-first,
+and the arrival creates no fork. These ports give all sources of SI graph
+edges to the arrival. -/
 def Event.incoming (e : Event) : Finset Port :=
   e.parents ∪ e.updates.image .group
 
@@ -122,5 +125,9 @@ def siChecker : OnlineChecker ℕ ℕ where
   init := some Core.empty
   step o a := o.bind fun c => c.step a
   verdict o := o.isSome
+
+/-- Compare accepted states by their known versions and paths. All rejections have state
+`none`. -/
+instance : DecidableEq siChecker.State := inferInstanceAs (DecidableEq (Option Core))
 
 end IsolationMonitoring.Optimal.SI.Many
