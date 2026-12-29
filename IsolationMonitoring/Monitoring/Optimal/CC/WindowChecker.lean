@@ -13,7 +13,7 @@ in the window, the row gives the keys of the versions that the source reaches in
 frontier. One more bit records a path to a different version of the source key.
 The end of such a path can be outside the window.
 
-`scan` tests each read for a cycle and adds paths through its inferred edges.
+`scan` tests external reads for cycles and adds paths through their inferred edges.
 `State.push` adds the new writes and removes the sources and rows that leave the window.
 `windowChecker` accepts all inputs for a staleness bound of zero or one.
 -/

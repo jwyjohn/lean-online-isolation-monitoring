@@ -12,6 +12,8 @@ meta import IsolationMonitoringTest.Staleness
 through a version outside the window, a path across keys, and a cycle from two reads.
 `small` enumerates short inputs with a single operation per arrival. `smallState` checks
 state equality and the sizes of both finite sets after 300 reads.
+`subsetProbes` checks all eight fields when each reader also writes another key pair.
+`oneMark` identifies the extra mark after a read of the oldest version.
 -/
 
 namespace IsolationMonitoring.Optimal.CC.Window
@@ -112,5 +114,37 @@ def smallState : Bool :=
 #guard NamesBelow 3 1 3 (repeated 300)
 #guard Staleness.isStale 2 (repeated 300)
 #guard smallState
+
+/-- Each session reads one of the two values on the other pair of keys. -/
+def selected (r : Subsets.Field 2 2 4) : Bool := r.1.2.val == r.2.val
+
+/-- Compare the two verdicts and the selected bit after each probe. -/
+def subsetProbes : Bool :=
+  let l := Subsets.input selected
+  let rs := Subsets.fields (fun _ : Subsets.Field 2 2 4 => true)
+  rs.length == 8 && decide (NamesBelow 4 4 2 l) && rs.all fun r =>
+    let i := (r.1.1, if r.1.2.val = 0 then (1 : Fin 2) else 0)
+    let w := Subsets.probe 4 (Subsets.reader r) i r.1
+    Staleness.isStale 2 (l ++ w) &&
+      ((windowChecker 2).verdictAfter (l ++ w) != selected r) &&
+      (Reference.saturation .cc (ofTrace (l ++ w)) != selected r)
+
+#guard subsetProbes
+
+/-- Session 1 reads the older of the two versions that session 0 wrote. -/
+def oldRead := Forget.twoWrites 0 1 ++ [readAt 1 (0, 0)]
+
+#guard agrees 2 oldRead
+#guard (windowChecker 2).run (Forget.twoWrites 0 1) ≠ (windowChecker 2).run oldRead
+
+/-- The two states have the same cells. The read adds just one path mark. -/
+def oneMark : Bool :=
+  match (windowChecker 2).run (Forget.twoWrites 0 1), (windowChecker 2).run oldRead with
+  | some σ, some τ =>
+    let p : Index × Mark := (.inl 1, (0, 0), some 0)
+    decide (σ.cells = τ.cells ∧ p ∉ σ.paths ∧ τ.paths = insert p σ.paths)
+  | _, _ => false
+
+#guard oneMark
 
 end IsolationMonitoring.Optimal.CC.Window

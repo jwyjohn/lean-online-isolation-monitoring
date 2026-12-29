@@ -11,6 +11,7 @@ public import IsolationMonitoring.Monitoring.Staleness.LowerBoundCausal
 `needsBits` transfers the session lower bound to inputs that permit blind overwrites.
 `needsBits_factorial` uses the orders of the writers of one key in a window.
 `tightBits` compares the upper and lower bounds as the session limit varies.
+The bounds are tight as stated, and the checker can keep marks that no continuation observes.
 `not_exact` excludes exactness on the same bounded class for positive session and key
 limits, a window of at least two and at least two values.
 `causal_sat_ra_not_cc` gives an input with staleness two that separates RA and CC.
@@ -34,8 +35,9 @@ theorem needsBits (d K V S : ℕ) (hk : 1 ≤ K) (hv : d ≤ V) :
   exact LowerBound.needsBits_updateStale le_rfl d K V S hk hv C
     (hm.mono fun _ h => ⟨h.1.writerFirst, h.2⟩)
 
-/-- The `d !` writer orders force at least the ceiling of their binary logarithm in bits.
-The class permits key 0, sessions 0 and 1, and values below `V`. -/
+/-- Let `d ≤ V`. Each checker correct for CC on `Admissible.stale d` needs at least
+`Nat.clog 2 (d !)` bits on the admissible inputs with `NamesBelow 2 1 V`.
+The `d !` writer orders give this bound. -/
 theorem needsBits_factorial_clog (d V : ℕ) (hv : d ≤ V) :
     NeedsBits .cc (Admissible.stale d)
       (fun l => Admissible.stale d l ∧ NamesBelow 2 1 V l) (Nat.clog 2 (d !)) := by
@@ -56,9 +58,11 @@ theorem needsBits_factorial (d V : ℕ) (hv : d ≤ V) :
       (fun l => Admissible.stale d l ∧ NamesBelow 2 1 V l) (Nat.log 2 (d !)) :=
   fun C hm b hb => (Nat.log_le_clog _ _).trans (needsBits_factorial_clog d V hv C hm b hb)
 
-/-- With at least one key and `d` available values, the bit bounds for CC with arrival
-staleness at most `d` are tight in the session limit `S`. The factor `rowBits d K` depends
-only on `d` and `K`. The additive term `extraBits d K V` depends only on `d`, `K` and `V`. -/
+/-- Fix `1 ≤ K` and `d ≤ V`. Compare codes on inputs in `Admissible.stale d` with
+`NamesBelow S K V`. The lower bound applies to each checker correct for CC on all
+of `Admissible.stale d`. For `2 ≤ d`, both bounds grow linearly in `S`.
+The factor `rowBits d K = K * d * (K + 1)` grows with `d` and `K`.
+The additive term `extraBits d K V` is independent of `S`. For `d ≤ 1`, zero bits suffice. -/
 theorem tightBits (d K V : ℕ) (hk : 1 ≤ K) (hv : d ≤ V) :
     (windowChecker d).TightBits .cc (Admissible.stale d)
       (fun S l => Admissible.stale d l ∧ NamesBelow S K V l)

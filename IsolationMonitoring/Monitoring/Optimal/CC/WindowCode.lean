@@ -92,7 +92,8 @@ def value (V : ℕ) (σ : State) (p : Slot d K) : Option (Fin V) :=
 def version (V : ℕ) (σ : State) (p : Slot d K) : Option Version :=
   (value V σ p).map fun v => (p.1.val, v.val)
 
-/-- The row at a bounded address, if its index is present. -/
+/-- A session address always gives its row index. A version address gives a row index
+only if its position contains a value. -/
 def index (V : ℕ) (σ : State) : Address d K S → Option Index
   | .inl s => some (.inl s.val)
   | .inr p => (version V σ p).map Sum.inr

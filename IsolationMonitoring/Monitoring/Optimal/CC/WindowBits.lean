@@ -12,8 +12,9 @@ public import Mathlib.Tactic.Ring
 # Bit bounds for the CC window checker
 
 `usesBits_code` counts the positions and path marks in the code. The bound is independent
-of the number of arrivals. `usesBits` expresses it in terms of the session limit `S` and
-the lower bound `(S - 1) * Nat.log 2 d`. These statements concern codes for reached states.
+of the number of arrivals. `usesBits` uses the expression `(S - 1) * Nat.log 2 d`.
+For `1 ≤ K` and `d ≤ V`, `needsBits` in `WindowOptimal` proves this lower bound.
+These statements concern codes for reached states.
 -/
 
 @[expose] public section
@@ -54,8 +55,9 @@ private theorem code_le (d K V S : ℕ) :
   have := Nat.two_pow_pos (K * d * Nat.clog 2 (V + 1) + (S + K * d) * rowBits d K)
   omega
 
-/-- For arrival staleness at most `d` and bounded names, `bits d K V S` bits suffice
-for a code of the reached states. The number of arrivals has no bound. -/
+/-- On inputs in `Admissible.stale d` with `NamesBelow S K V`, the reached states have
+a code of `bits d K V S` bits. For `S > 0`, the class permits any number of empty
+transactions in session 0. -/
 theorem usesBits_code (d K V S : ℕ) :
     (windowChecker d).UsesBits (fun l => Admissible.stale d l ∧ NamesBelow S K V l)
       (bits d K V S) := by
@@ -77,8 +79,8 @@ theorem usesBits_zero {d : ℕ} (hd : d ≤ 1) :
   ⟨fun _ => ⟨0, Nat.two_pow_pos _⟩, fun l l' _ _ _ =>
     (run_small hd l).trans (run_small hd l').symm⟩
 
-/-- With bounded names and arrival staleness at most `d`, the coefficient of the session
-lower bound can be the number of bits in one path row. -/
+/-- On inputs in `Admissible.stale d` with `NamesBelow S K V`, the coefficient of
+`(S - 1) * Nat.log 2 d` in the upper bound is the number of bits in one path row. -/
 theorem usesBits (d K V S : ℕ) :
     (windowChecker d).UsesBits (fun l => Admissible.stale d l ∧ NamesBelow S K V l)
       (rowBits d K * ((S - 1) * Nat.log 2 d) + extraBits d K V) := by

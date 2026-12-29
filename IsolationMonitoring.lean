@@ -107,6 +107,8 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowBits
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowChecker
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCode
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCorrect
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowFutures
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowLower
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowOptimal
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowPush
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowReads

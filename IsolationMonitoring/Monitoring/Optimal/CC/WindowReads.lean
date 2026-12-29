@@ -8,9 +8,9 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.ManyProbes
 
 `Tracks` relates the path table to the graph of `ManyKeys`. During inference the frontiers
 stay fixed and the order grows. `Tracks.spread` gives the new marks after a successful read.
-The path to the read writer is new exactly for the sources in `incoming`. For these sources,
-the cycle test excludes a return path. Thus the keys of the targets suffice even for the
-test for a path to a different version. `scan_spec` gives the result for all reads.
+Among the sources in the window, exactly those in `incoming` gain a path to the read writer.
+For these sources, the cycle test excludes a return path. Thus the keys of the targets suffice
+even for the test for a path to a different version. `scan_spec` gives the result for all reads.
 -/
 
 @[expose] public section

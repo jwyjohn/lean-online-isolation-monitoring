@@ -8,9 +8,10 @@ public import IsolationMonitoring.Monitoring.Staleness.Serial
 
 `Recent` specifies the contents of the window by lag in arrival order.
 `Sim` relates a full graph to a window state and pairs the two violation states.
-`sim_step` preserves this relation for one arrival with fresh reads. For `2 ≤ d`,
-`sim_run` gives the relation after each admissible input. For smaller bounds, arrival
-order gives a serial schedule. `monitors` proves correctness for every bound.
+For a successful prefix and an extension in `Admissible.stale d`, `sim_step` relates
+`Graph.step` and `State.step`. For `2 ≤ d`, `sim_run` relates the two checker runs on
+each admissible input. For smaller bounds, arrival order gives a serial schedule.
+`monitors` proves correctness for every bound.
 -/
 
 @[expose] public section
@@ -91,8 +92,9 @@ theorem Recent.subset (h : Recent d l C) (he : checker.run l = some g) :
     C.image Prod.fst ⊆ g.vers :=
   fun x hx => (vers_run he x).mpr (mem_versions.mp (List.mem_of_mem_take (h.mem.mp hx)))
 
-/-- A fresh arrival gives the same decision in both checkers. On success, the two new
-states satisfy the simulation relation. -/
+/-- Let the full run on the prefix succeed, and let the window satisfy `Recent` and `Tracks`.
+If the extended input is in `Admissible.stale d`, the results of `Graph.step` and
+`State.step` satisfy `Sim`. -/
 theorem sim_step (hw : Admissible.stale d (l ++ [a])) (he : checker.run l = some g)
     (hc : Recent d l σ.cells) (h : Tracks g (σ.cells.image Prod.fst) g.le σ.paths) :
     Sim d (l ++ [a]) (g.step a) (σ.step d a) := by
@@ -153,8 +155,8 @@ theorem run_small (hd : d ≤ 1) (l : List (Arrival ℕ ℕ)) :
     rw [OnlineChecker.run_concat, ih]
     simp [windowChecker, hd]
 
-/-- The window checker monitors CC on all inputs with arrival staleness at most `d`.
-The input can have blind overwrites and any number of keys. -/
+/-- The window checker monitors CC on `Admissible.stale d`.
+These writer-first inputs satisfy `Fresh d` and can have blind overwrites and any number of keys. -/
 theorem monitors (d : ℕ) : (windowChecker d).Monitors .cc (Admissible.stale d) := by
   intro l hw
   by_cases hd : d ≤ 1
