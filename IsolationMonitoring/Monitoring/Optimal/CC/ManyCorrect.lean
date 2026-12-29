@@ -22,6 +22,7 @@ that satisfies RA and violates CC.
 namespace IsolationMonitoring.Optimal.CC.ManyKeys
 
 open History Relation Staleness
+open Txn (writes mem_writes)
 
 variable {l : List (Arrival ℕ ℕ)} {a : Arrival ℕ ℕ} {g g' : Graph}
 
@@ -120,7 +121,7 @@ theorem step_eraseReads {keep : ℕ → ℕ → Bool} (hk : ∀ x ∈ g.vers, ke
     · simp [hx]
   have hw : writes (a.txn.eraseReads keep) = writes a.txn := by
     ext x
-    simp
+    simp [mem_writes]
   simp only [Graph.step, he, hw]
 
 /-- Removing external reads preserves the state if `keep` accepts each pair `(k, v)` that

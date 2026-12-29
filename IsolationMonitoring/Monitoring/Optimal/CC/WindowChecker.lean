@@ -51,12 +51,12 @@ def State.empty : State := ⟨∅, ∅⟩
 /-- Increase the lag on written keys, add the new versions, and enforce the lag limit. -/
 def slide (d : ℕ) (C : Finset Cell) (T : Txn ℕ ℕ) : Finset Cell :=
   let old := C.image fun p => (p.1, if T.Writes p.1.1 then p.2 + 1 else p.2)
-  let new := (writes T).image fun x => (x, 0)
+  let new := T.writes.image fun x => (x, 0)
   (old ∪ new).filter fun p => p.2 < d
 
 /-- All marks in one row. -/
 def lookup (B : Table) (i : Index) : Finset Mark :=
-  (B.filter fun p => p.1 = i).image Prod.snd
+  CC.Table.row B i
 
 /-- The union of the rows of the session and the versions that the transaction reads. -/
 def parents (B : Table) (s : ℕ) (rs : List Version) : Finset Mark :=
@@ -64,7 +64,7 @@ def parents (B : Table) (s : ℕ) (rs : List Version) : Finset Mark :=
 
 /-- The keys that the source reaches in one row. -/
 def keys (F : Finset Mark) (x : Version) : Finset ℕ :=
-  Finset.eraseNone ((F.filter fun p => p.1 = x).image Prod.snd)
+  Finset.eraseNone (CC.Table.row F x)
 
 /-- The marks for a path from `a` to a version of `k`. The flag tests for distinct versions. -/
 def marks (a : Version) (k : ℕ) (distinct : Bool) : Finset Mark :=
@@ -110,7 +110,7 @@ def indices (s : ℕ) (W : Finset Version) : Finset Index :=
 /-- Advance the window and give the new frontier to the session and the new versions. -/
 def State.push (σ : State) (d : ℕ) (a : Arrival ℕ ℕ) (B : Table) : State :=
   let C := slide d σ.cells a.txn
-  let W := writes a.txn
+  let W := a.txn.writes
   let F := written (parents B a.sid a.txn.extReads) W
   ⟨C, replaceRows B (indices a.sid W) F (C.image Prod.fst)⟩
 

@@ -9,10 +9,12 @@ public import IsolationMonitoring.Monitoring.Optimal.EmptyInput
 
 After two writes by session 0, a read of the older version by session 1 adds a mark.
 Every row with another source that reaches key 0 already records a conflict for the
-older version. With this property, the proof ignores the key tags of that source
-until the next write of key 0. The write removes the source from the window.
+older version. With this property, the proof ignores the key tags of the older
+version until the next write of key 0. The write removes the older version from the window.
 
-`not_exactRel_two` excludes relative exactness of the CC window checker at size two.
+`sameFutures_of_versions` gives equal admissible continuations for two inputs
+with identical version lists. `not_exactRel_two` excludes relative exactness of
+the CC window checker at size two.
 -/
 
 @[expose] public section
@@ -20,6 +22,35 @@ until the next write of key 0. The write removes the source from the window.
 namespace IsolationMonitoring.Optimal.CC.Window
 
 open ManyKeys OnlineChecker Staleness
+open Txn (writes mem_writes)
+
+/-- Inputs in `Admissible.stale d` with the same version list for each key
+admit the same continuations. -/
+theorem sameFutures_of_versions {d : ℕ} {l r : List (Arrival ℕ ℕ)}
+    (hl : Admissible.stale d l) (hr : Admissible.stale d r)
+    (he : ∀ k, versions l k = versions r k) :
+    SameFutures (Admissible.stale d) l r := by
+  have hw : SameFutures Admissible.writerFirst l r := by
+    apply sameFutures_writerFirst_of_lastWrite hl.1 hr.1
+    intro k v
+    rw [← mem_versions, ← mem_versions, he]
+  have hv (w : List (Arrival ℕ ℕ)) (k : ℕ) :
+      versions (l ++ w) k = versions (r ++ w) k := by
+    induction w using List.reverseRecOn with
+    | nil => simpa using he k
+    | append_singleton w a ih =>
+      rw [← List.append_assoc, ← List.append_assoc, versions_concat, versions_concat, ih]
+  intro w
+  refine and_congr (hw w) ?_
+  induction w using List.reverseRecOn with
+  | nil => simpa using iff_of_true hl.2 hr.2
+  | append_singleton w a ih =>
+    rw [← List.append_assoc, ← List.append_assoc, fresh_concat, fresh_concat, ih]
+    simp only [hv]
+
+/-- The table after insertion of the writes and removal of expired versions. -/
+def store (B : Table) (s : ℕ) (rs : List Version) (W L : Finset Version) :=
+  replaceRows B (indices s W) (written (parents B s rs) W) L
 
 namespace Hidden
 
@@ -107,10 +138,6 @@ private theorem Agree.read (h : Agree B D) (L : Finset Version)
       h.mem _ x _ (.inl hx), h.parent_iff (s := s) (rs := rs) (b := b) (.inl hb)]
 
 /-! ### Writes and removal of the oldest version -/
-
-/-- The table that the checker stores after it has processed the reads. -/
-private def store (B : Table) (s : ℕ) (rs : List Version) (W L : Finset Version) :=
-  replaceRows B (indices s W) (written (parents B s rs) W) L
 
 private theorem Safe.store_safe (h : Safe B) (hl : old ∈ L)
     (hw : ∀ z ∈ W, z.1 ≠ 0) : Safe (store B s rs W L) := by
@@ -218,7 +245,7 @@ private theorem Related.step {o p : Option State} (h : Related o p)
 private def first := Forget.twoWrites 0 1
 
 /-- The additional read by session 1. -/
-private def second := first ++ [readAt 1 old]
+private def second := first ++ [Probes.read 1 old]
 
 /-- The state of the checker at window size two. -/
 private def result (l : List (Arrival ℕ ℕ)) : Option State := (windowChecker 2).run l
@@ -251,24 +278,10 @@ private theorem initial : Related ((windowChecker 2).run first) ((windowChecker 
 private theorem futures : SameFutures (Admissible.stale 2) first second := by
   have hf : Admissible.stale 2 first := stale_twoWrites_zero_one 2
   have hs : Admissible.stale 2 second := stale_append_read_iff.mpr ⟨hf, by decide⟩
-  have hv (w : List (Arrival ℕ ℕ)) (k : ℕ) :
-      versions (first ++ w) k = versions (second ++ w) k := by
-    induction w using List.reverseRecOn with
-    | nil => simp only [second, List.append_nil, versions_concat]; rfl
-    | append_singleton w a ih =>
-      rw [← List.append_assoc, ← List.append_assoc, versions_concat, versions_concat, ih]
-  have hw : SameFutures Admissible.writerFirst first second := by
-    apply sameFutures_writerFirst_of_lastWrite hf.1 hs.1
-    intro k v
-    rw [← mem_versions, ← mem_versions]
-    simpa using (show v ∈ versions (first ++ []) k ↔ v ∈ versions (second ++ []) k by rw [hv])
-  intro w
-  refine and_congr (hw w) ?_
-  induction w using List.reverseRecOn with
-  | nil => exact iff_of_true hf.2 hs.2
-  | append_singleton w a ih =>
-    rw [← List.append_assoc, ← List.append_assoc, fresh_concat, fresh_concat, ih]
-    simp only [hv]
+  apply sameFutures_of_versions hf hs
+  intro k
+  rw [second, versions_concat]
+  rfl
 
 private theorem run {w : List (Arrival ℕ ℕ)} (hw : Admissible.stale 2 (first ++ w)) :
     Related ((windowChecker 2).run (first ++ w)) ((windowChecker 2).run (second ++ w)) := by

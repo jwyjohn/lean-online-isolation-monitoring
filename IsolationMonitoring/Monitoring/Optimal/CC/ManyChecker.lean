@@ -116,16 +116,6 @@ def Graph.past (g : Graph) : Version → Finset Version := row g.pasts
 /-- The state before the first arrival. -/
 def Graph.empty : Graph := ⟨∅, ⟨∅⟩, ∅, ∅⟩
 
-/-- Each key that the transaction writes gives one version. -/
-def writes (T : Txn ℕ ℕ) : Finset Version :=
-  (T.writeKeys.dedup.filterMap fun k => (T.lastWrite k).map fun v => (k, v)).toFinset
-
-/-- The versions of the checker are the last writes of the transaction. -/
-theorem writes_eq_txn_writes (T : Txn ℕ ℕ) : writes T = T.writes := rfl
-
-@[simp] theorem mem_writes {T : Txn ℕ ℕ} {x : Version} :
-    x ∈ writes T ↔ T.lastWrite x.1 = some x.2 := Txn.mem_writes (T := T)
-
 /-- The union of the frontiers before the transaction writes. -/
 def Graph.parents (g : Graph) (s : ℕ) (rs : List Version) : Finset Version :=
   g.sess s ∪ rs.toFinset.biUnion g.past
@@ -220,7 +210,7 @@ theorem Graph.past_push (g : Graph) (s : ℕ) (P W : Finset Version) (r : Order)
 def Graph.step (g : Graph) (a : Arrival ℕ ℕ) : Option Graph :=
   let rs := a.txn.extReads.filter fun x => decide (x ∈ g.vers)
   let P := g.parents a.sid rs
-  (infer P g.le rs).map (g.push a.sid P (writes a.txn))
+  (infer P g.le rs).map (g.push a.sid P a.txn.writes)
 
 /-- The online checker for CC. The state `none` records a violation. -/
 def checker : OnlineChecker ℕ ℕ where

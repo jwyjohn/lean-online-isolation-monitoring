@@ -183,22 +183,7 @@ theorem usesBits_all_versions (d K V S : ℕ) :
 
 private theorem length_le_values (hd : (ofTrace l).Differentiated)
     (hn : NamesBelow S K V l) (k : ℕ) : (versions l k).length ≤ V := by
-  have hc : (versions l k).length = (versions l k).toFinset.card := by
-    clear hn
-    induction l using List.reverseRecOn with
-    | nil => simp
-    | append_singleton l a ih =>
-      obtain ⟨hl, he⟩ := differentiated_ofTrace_concat_iff.mp hd
-      rw [versions_concat]
-      cases hv : a.txn.lastWrite k with
-      | none => exact ih hl
-      | some v =>
-        have hf : v ∉ (versions l k).toFinset := by
-          intro h
-          obtain ⟨b, hb, hw⟩ := mem_versions.mp (List.mem_toFinset.mp h)
-          exact he b hb k v hw hv
-        simp [Finset.card_insert_of_notMem hf, ih hl]
-  rw [hc]
+  rw [← List.toFinset_card_of_nodup (versions_nodup hd k)]
   refine (Finset.card_le_card (t := Finset.range V) ?_).trans (Finset.card_range V).le
   intro v hv
   obtain ⟨a, ha, he⟩ := mem_versions.mp (List.mem_toFinset.mp hv)
@@ -241,7 +226,7 @@ private theorem slide_all {C : Finset Cell} {a : Arrival ℕ ℕ}
         cases hv : a.txn.lastWrite x.1 with
         | none => simp [Txn.lastWrite_eq_none.mp hv, e]
         | some v => simp [Txn.writes_of_lastWrite hv, e]
-      · rw [mem_writes.mp hw]
+      · rw [Txn.mem_writes.mp hw]
         rfl
     exact (List.getElem?_eq_some_iff.mp he).1.trans_le (hl _)
   · intro hm

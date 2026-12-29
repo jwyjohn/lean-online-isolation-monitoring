@@ -47,7 +47,7 @@ theorem same_failure (hd : ¬ Distinguishable .cc Admissible.noLateWriter l₁ l
 /-- Both inputs permit a new version of the key of `x` that differs from `x` and `y`. -/
 theorem common_version (l₁ l₂ : List (Arrival ℕ ℕ)) (x y : Version) :
     ∃ c : Version, c.1 = x.1 ∧ c ≠ x ∧ c ≠ y ∧ Unused l₁ c ∧ Unused l₂ c := by
-  obtain ⟨v, hv, hu⟩ := exists_unused_value (readAt 0 y :: (l₁ ++ l₂)) x.2
+  obtain ⟨v, hv, hu⟩ := exists_unused_value (Probes.read 0 y :: (l₁ ++ l₂)) x.2
   refine ⟨(x.1, v), rfl, fun e => hv (congrArg Prod.snd e), ?_, ?_, ?_⟩
   · exact fun e => (hu _ List.mem_cons_self x.1).1 (List.mem_singleton.mpr e)
   · exact fun a ha => hu a (List.mem_cons_of_mem _ (List.mem_append_left _ ha)) x.1
@@ -57,7 +57,7 @@ theorem common_version (l₁ l₂ : List (Arrival ℕ ℕ)) (x y : Version) :
 has an empty frontier in both graphs. -/
 theorem common_session (h₁ : Live l₁ g₁) (h₂ : Live l₂ g₂) (s : ℕ) :
     ∃ t, s ≠ t ∧ g₁.sess t = ∅ ∧ g₂.sess t = ∅ := by
-  obtain ⟨t, ht⟩ := exists_unused_session (readAt s (0, 0) :: (l₁ ++ l₂))
+  obtain ⟨t, ht⟩ := exists_unused_session (Probes.read s (0, 0) :: (l₁ ++ l₂))
   exact ⟨t, ht _ List.mem_cons_self,
     h₁.empty_session (fun a ha => ht a (List.mem_cons_of_mem _ (List.mem_append_left _ ha))),
     h₂.empty_session (fun a ha => ht a (List.mem_cons_of_mem _ (List.mem_append_right _ ha)))⟩

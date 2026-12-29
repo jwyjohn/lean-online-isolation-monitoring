@@ -22,6 +22,7 @@ bits. `tightBits_window` compares this bound with the code of the window checker
 namespace IsolationMonitoring.Optimal.CC.Window
 
 open History OnlineChecker ManyKeys Staleness
+open Txn (writes mem_writes)
 
 namespace Subsets
 
@@ -120,7 +121,7 @@ private theorem mem_items (i : Item m d) : i ∈ items m d := by
 def header (m d : ℕ) := (items m d).flatMap pair
 
 /-- The field determines a single read of the second key. -/
-def read (r : Field m d S) := readAt (reader r) (B r.1)
+def read (r : Field m d S) := Probes.read (reader r) (B r.1)
 
 /-- Order the selected reads by value. Ties can occur in different sessions or pairs. -/
 def fields (R : Field m d S → Bool) : List (Field m d S) :=
@@ -157,7 +158,7 @@ private theorem names (R : Field m d S → Bool) (hs : m * d ≤ S) :
   · intro a ha
     obtain ⟨r, _, rfl⟩ := List.mem_map.mp ha
     refine ⟨reader_lt r, ?_⟩
-    simp [read, readAt, B, Op.key, Op.val]
+    simp [read, Probes.read, B, Op.key, Op.val]
     omega
 
 /-! ### The prefix of blind writes -/
@@ -290,22 +291,9 @@ private theorem present {w : List (Arrival ℕ ℕ)} (hl : Live (header m d ++ w
   obtain ⟨a, ha, he⟩ := mem_versions.mp (header_mem h)
   exact (vers_run hl.run x).mpr ⟨a, List.mem_append_left _ ha, he⟩
 
-private theorem nodup (hd : (ofTrace l).Differentiated) (k : ℕ) : (versions l k).Nodup := by
-  induction l using List.reverseRecOn with
-  | nil => simp
-  | append_singleton l a ih =>
-    obtain ⟨hl, h⟩ := differentiated_ofTrace_concat_iff.mp hd
-    rw [versions_concat]
-    cases hv : a.txn.lastWrite k with
-    | none => exact ih hl
-    | some v =>
-      refine List.nodup_cons.mpr ⟨?_, ih hl⟩
-      intro hm
-      obtain ⟨b, hb, hw⟩ := mem_versions.mp hm
-      exact h b hb k v hw hv
-
 private theorem stale_reads (w : List (Arrival ℕ ℕ))
-    (hw : ∀ a ∈ w, ∃ s, ∃ i : Item m d, a = readAt s (A i) ∨ a = readAt s (B i)) :
+    (hw : ∀ a ∈ w, ∃ s, ∃ i : Item m d,
+      a = Probes.read s (A i) ∨ a = Probes.read s (B i)) :
     Admissible.stale d (header m d ++ w) := by
   obtain ⟨_, hl, _⟩ := writers (items m d) (List.nodup_dedup _)
   have ha : Admissible.stale d (header m d) := by
@@ -316,7 +304,7 @@ private theorem stale_reads (w : List (Arrival ℕ ℕ))
     simp only [pair, List.mem_cons, List.not_mem_nil, or_false] at hm
     rcases hm with rfl | rfl <;> simp
   have hv (k : ℕ) : (versions (header m d) k).length ≤ d := by
-    rw [← List.toFinset_card_of_nodup (nodup ha.1.1 k)]
+    rw [← List.toFinset_card_of_nodup (versions_nodup ha.1.1 k)]
     refine (Finset.card_le_card (t := Finset.range d) ?_).trans (Finset.card_range d).le
     intro v h
     obtain ⟨a, hm, he⟩ := mem_versions.mp (List.mem_toFinset.mp h)
@@ -331,7 +319,7 @@ private theorem stale_reads (w : List (Arrival ℕ ℕ))
     obtain ⟨hw', he⟩ := ih fun b hb => hw b (List.mem_append_left _ hb)
     obtain ⟨s, i, h⟩ := hw a (by simp)
     have step (x : Version) (hx : x = A i ∨ x = B i) :
-        Admissible.stale d (header m d ++ w ++ [readAt s x]) := by
+        Admissible.stale d (header m d ++ w ++ [Probes.read s x]) := by
       refine stale_append_read_iff.mpr ⟨hw', ?_⟩
       rw [he, List.take_of_length_le (hv _)]
       exact header_mem hx
@@ -424,7 +412,7 @@ private theorem advance_past (g : Graph) (s : ℕ) (x y : Version) :
 
 private theorem live_read (hl : Live l g) (hx : x ∈ g.vers)
     (hc : conflict g.le (g.sess s) x = false) :
-    Live (l ++ [readAt s x]) (advance g s x) := by
+    Live (l ++ [Probes.read s x]) (advance g s x) := by
   refine ⟨adm_read hl.adm _ _, ?_⟩
   rw [run_concat_of_some hl.run]
   simp [Graph.step, hx, Graph.parents, infer, hl.conflict_union, hc, advance]
@@ -510,10 +498,10 @@ private theorem record (R : Field m d S → Bool) : ∃ g, Record (fields R) g :
 
 /-! ### A common continuation that reads one field -/
 
-/-- Session `S` puts the first version below the second one. The last read tests
-whether the second version is in the frontier of session `s`. -/
+/-- Session `S` reads `A i` and `A j`. Session `s` then reads `A i`.
+See `sat_probe_iff` for the conditions of the test. -/
 def probe (S s : ℕ) (i j : Item m d) :=
-  [readAt S (A i), readAt S (A j), readAt s (A i)]
+  [Probes.read S (A i), Probes.read S (A j), Probes.read s (A i)]
 
 private theorem stale_probe (R : Field m d S → Bool) (s : ℕ) (i j : Item m d) :
     Admissible.stale d (input R ++ probe S s i j) := by
@@ -540,7 +528,7 @@ private theorem probe_failure (hl : Live l g) (ho : Ordered m d g.le)
     (he : g.sess S = ∅) (hs : s ≠ S) :
     checker.run (l ++ probe S s i j) = none ↔ A j ∈ g.sess s := by
   let q := advance g S (A i)
-  have hq : Live (l ++ [readAt S (A i)]) q := live_read hl hi (ho.free S i)
+  have hq : Live (l ++ [Probes.read S (A i)]) q := live_read hl hi (ho.free S i)
   have eq : q.le = g.le := by
     rw [show q.le = _ from advance_le _ _ _, he, Finset.empty_union, hl.inv.extend_past]
   have oq : Ordered m d q.le := eq.symm ▸ ho
@@ -552,7 +540,7 @@ private theorem probe_failure (hl : Live l g) (ho : Ordered m d g.le)
     · exact (hl.inv.sess _).closed hl.inv
   let u := advance q S (A j)
   have hj' : A j ∈ q.vers := vq.symm ▸ hj
-  have hu : Live (l ++ [readAt S (A i)] ++ [readAt S (A j)]) u :=
+  have hu : Live (l ++ [Probes.read S (A i)] ++ [Probes.read S (A j)]) u :=
     live_read hq hj' (oq.free S j)
   have path : u.le (A i) (A j) = true := by
     rw [show u.le = _ from advance_le _ _ _, extend_apply, Bool.or_eq_true,
@@ -582,8 +570,9 @@ private theorem probe_failure (hl : Live l g) (ho : Ordered m d g.le)
     exact ⟨A j, Finset.mem_filter.mpr ⟨hv, A j, hm, rfl, hu.inv.refl hv⟩, hk.symm,
       fun e => hne (A_inj e.symm), path⟩
 
-/-- The probe fails exactly when the selected field is true. The first two reads
-use a fresh session index outside the name limit on the prefixes. -/
+/-- Assume `m * d ≤ S`. Choose a different value of the same pair as field `r`.
+The probe fails exactly when `R r` is true. The first two reads use a fresh
+session index outside the name limit on the prefixes. -/
 theorem sat_probe_iff (R : Field m d S → Bool) (hs : m * d ≤ S) (r : Field m d S)
     (i : Item m d) (hk : i.1 = r.1.1) (hne : i ≠ r.1) :
     ofTrace (input R ++ probe S (reader r) i r.1) ⊨ .cc ↔ R r = false := by

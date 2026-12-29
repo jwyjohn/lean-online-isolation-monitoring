@@ -18,6 +18,7 @@ writer order and `Live.session_probe` tests membership in a different session's 
 namespace IsolationMonitoring.Optimal.CC.ManyKeys
 
 open History Relation
+open Txn (writes mem_writes)
 
 /-- An admissible input on which the checker gives a graph. -/
 structure Live (l : List (Arrival ℕ ℕ)) (g : Graph) : Prop where
@@ -25,12 +26,6 @@ structure Live (l : List (Arrival ℕ ℕ)) (g : Graph) : Prop where
   adm : Admissible.noLateWriter l
   /-- The state contains the graph. -/
   run : checker.run l = some g
-
-/-- An arrival that reads one version. The value can also have no writer. -/
-def readAt (s : ℕ) (x : Version) : Arrival ℕ ℕ := ⟨s, ⟨[.read x.1 x.2]⟩⟩
-
-/-- A read of one version is the shared read probe. -/
-theorem readAt_eq_read (s : ℕ) (x : Version) : readAt s x = Probes.read s x := rfl
 
 /-- An arrival that writes the key and value of `c`. -/
 def writeAt (s : ℕ) (c : Version) : Arrival ℕ ℕ := ⟨s, ⟨[.write c.1 c.2]⟩⟩
@@ -46,11 +41,11 @@ def Unused (l : List (Arrival ℕ ℕ)) (c : Version) : Prop :=
 variable {l : List (Arrival ℕ ℕ)} {g : Graph} {s t : ℕ} {x y z c : Version}
   {H : History ℕ ℕ}
 
-@[simp] theorem reads_readAt (s : ℕ) (x : Version) : (readAt s x).txn.extReads = [x] := rfl
+@[simp] theorem reads_read (s : ℕ) (x : Version) : (Probes.read s x).txn.extReads = [x] := rfl
 
-@[simp] theorem sid_readAt (s : ℕ) (x : Version) : (readAt s x).sid = s := rfl
+@[simp] theorem sid_read (s : ℕ) (x : Version) : (Probes.read s x).sid = s := rfl
 
-@[simp] theorem writes_readAt (s : ℕ) (x : Version) : writes (readAt s x).txn = ∅ := rfl
+@[simp] theorem writes_read (s : ℕ) (x : Version) : (Probes.read s x).txn.writes = ∅ := rfl
 
 @[simp] theorem reads_writeAt (s : ℕ) (c : Version) : (writeAt s c).txn.extReads = [] := rfl
 
@@ -73,7 +68,7 @@ variable {l : List (Arrival ℕ ℕ)} {g : Graph} {s t : ℕ} {x y z c : Version
   rfl
 
 theorem adm_read (h : Admissible.noLateWriter l) (s : ℕ) (x : Version) :
-    Admissible.noLateWriter (l ++ [readAt s x]) :=
+    Admissible.noLateWriter (l ++ [Probes.read s x]) :=
   h.concat_of_not_writes rfl (fun _ => List.not_mem_nil)
 
 theorem Unused.adm_write (hc : Unused l c) (h : Admissible.noLateWriter l) (s : ℕ) :
@@ -172,9 +167,9 @@ theorem addWriter_empty (r : Order) (P : Finset Version) : addWriter r P ∅ = r
 /-- Assume `Live l g`. A read of `y` in a session with an empty frontier preserves `Live`
 and sets that session's frontier to `g.past y`. -/
 theorem Live.first_read (h : Live l g) (hs : g.sess s = ∅) (y : Version) :
-    ∃ g', Live (l ++ [readAt s y]) g' ∧ g'.sess s = g.past y := by
-  have he := h.first_step (a := readAt s y) hs (reads_readAt s y)
-  rw [writes_readAt] at he
+    ∃ g', Live (l ++ [Probes.read s y]) g' ∧ g'.sess s = g.past y := by
+  have he := h.first_step (a := Probes.read s y) hs (reads_read s y)
+  rw [writes_read] at he
   refine ⟨_, ⟨adm_read h.adm _ _, (run_concat_of_some h.run _).trans he⟩, ?_⟩
   change (g.push s (g.past y) ∅ g.le).sess s = _
   simpa [Graph.sess_push, addWriter_empty] using (h.inv.past y).closed h.inv
@@ -193,7 +188,7 @@ theorem Live.conflict_union (h : Live l g) (P : Finset Version) (x : Version) :
 /-- After a successful run on an input without a late writer, a single read fails exactly
 when it conflicts with the session frontier. -/
 theorem Live.read_failure (h : Live l g) (s : ℕ) (x : Version) :
-    checker.run (l ++ [readAt s x]) = none ↔ conflict g.le (g.sess s) x = true := by
+    checker.run (l ++ [Probes.read s x]) = none ↔ conflict g.le (g.sess s) x = true := by
   rw [run_concat_of_some h.run]
   by_cases hx : x ∈ g.vers
   · cases he : conflict g.le (g.sess s) x <;>
@@ -210,7 +205,7 @@ updated session fails exactly when `x` is below `c`. -/
 theorem Live.last_read {P W : Finset Version} {r : Order}
     (h : Live l (g.push s P W r)) (hk : c.1 = x.1) (hn : c ≠ x) (hc : c ∈ P ∪ W)
     (hm : ∀ y ∈ P ∪ W, y.1 = x.1 → addWriter r P W y c = true) :
-    checker.run (l ++ [readAt s x]) = none ↔ addWriter r P W x c = true := by
+    checker.run (l ++ [Probes.read s x]) = none ↔ addWriter r P W x c = true := by
   rw [h.read_failure, conflict, decide_eq_true_eq]
   have hs : (g.push s P W r).sess s = close (g.vers ∪ W) (addWriter r P W) (P ∪ W) := by
     simp [Graph.sess_push]
@@ -228,7 +223,7 @@ the key of `x` and distinct from `x` and `y`. Session `s` reads `y` and writes `
 Its next read of `x` fails exactly when `g.le x y` holds. The case `x = y` tests existence. -/
 theorem Live.order_probe (h : Live l g) (hs : g.sess s = ∅) (hc : Unused l c)
     (hk : c.1 = x.1) (hn : c ≠ x) (hy : c ≠ y) :
-    checker.run (l ++ [readWriteAt s y c, readAt s x]) = none ↔ g.le x y = true := by
+    checker.run (l ++ [readWriteAt s y c, Probes.read s x]) = none ↔ g.le x y = true := by
   have he := h.first_step (a := readWriteAt s y c) hs (reads_readWriteAt s y c)
   rw [writes_readWriteAt] at he
   have h' : Live (l ++ [readWriteAt s y c]) (g.push s (g.past y) {c} g.le) :=
@@ -293,7 +288,7 @@ theorem Live.independent_write (h : Live l g) (ht : g.sess t = ∅) (hc : Unused
       exact ⟨Finset.mem_union_left _ hxm, x, hx, rfl, by simp [addWriter_apply, h.inv.refl hxm]⟩
 
 theorem Live.read_independent (h : Live l g) (hc : Independent g c) (s : ℕ) :
-    Live (l ++ [readAt s c])
+    Live (l ++ [Probes.read s c])
       (g.push s (g.sess s ∪ {c}) ∅ (extend g.le (g.sess s ∪ {c}) c)) := by
   have hn : conflict g.le (g.sess s ∪ {c}) c = false := by
     rw [Bool.eq_false_iff, ne_eq, conflict, decide_eq_true_eq]
@@ -308,7 +303,7 @@ theorem Live.read_independent (h : Live l g) (hc : Independent g c) (s : ℕ) :
 Reading `c` and then `x` in one session fails exactly when its old frontier contains `x`. -/
 theorem Live.two_reads (h : Live l g) (hc : Independent g c) (s : ℕ)
     (hk : c.1 = x.1) (hn : c ≠ x) :
-    checker.run (l ++ [readAt s c, readAt s x]) = none ↔ x ∈ g.sess s := by
+    checker.run (l ++ [Probes.read s c, Probes.read s x]) = none ↔ x ∈ g.sess s := by
   let P := g.sess s ∪ {c}
   have hcc := h.inv.refl hc.mem
   have hm : ∀ y ∈ P ∪ ∅, y.1 = x.1 →
@@ -339,7 +334,8 @@ different pair with the same key. Session `t` writes `c`. A different session `s
 and then `x`. The extension fails exactly when `x` was in the frontier of `s`. -/
 theorem Live.session_probe (h : Live l g) (ht : g.sess t = ∅) (hc : Unused l c)
     (hne : s ≠ t) (hk : c.1 = x.1) (hn : c ≠ x) :
-    checker.run (l ++ [writeAt t c, readAt s c, readAt s x]) = none ↔ x ∈ g.sess s := by
+    checker.run (l ++ [writeAt t c, Probes.read s c, Probes.read s x]) = none ↔
+      x ∈ g.sess s := by
   obtain ⟨g', h', hi, he⟩ := h.independent_write ht hc hne
   rw [List.append_cons, h'.two_reads hi s hk hn, he]
 

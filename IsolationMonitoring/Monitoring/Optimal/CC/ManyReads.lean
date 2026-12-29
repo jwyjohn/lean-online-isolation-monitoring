@@ -44,7 +44,7 @@ def Link (H : History ℕ ℕ) (A : Version → Prop) (x : Version) (u v : TxnId
 def Links (H : History ℕ ℕ) (A : Version → Prop) (rs : List Version) (u v : TxnId) : Prop :=
   ∃ x ∈ rs, Link H A x u v
 
-variable {H : History ℕ ℕ} {R E : TxnId → TxnId → Prop} {r r₀ : Order}
+variable {H : History ℕ ℕ} {R : TxnId → TxnId → Prop} {r r₀ : Order}
   {A : Version → Prop} {P : Finset Version} {x y z : Version} {u v w : TxnId}
 
 theorem writer_unique (h : Writer H x u) (h' : Writer H x v) : u = v :=
@@ -79,11 +79,6 @@ theorem Rep.antisymm (hr : Rep H R r) (ha : Acyclic R) (hk : x.1 = y.1)
 theorem Front.mem (hp : Front r A P) (hr : Rep H R r) (hx : Writer H x u) (h : A x) :
     x ∈ P :=
   (hp x).mpr ⟨x, h, rfl, hr.refl hx⟩
-
-/-- If each new edge ends at transaction `w`, a path needs at most one new edge. -/
-theorem path_into (he : ∀ a b, E a b → b = w) (h : TransGen (R ⊔ E) u v) :
-    TransGen R u v ∨ ∃ t, ReflTransGen R u t ∧ E t w ∧ ReflTransGen R w v :=
-  IsolationMonitoring.path_into he h
 
 theorem link_target (hx : Writer H x w) (u v : TxnId) (h : Link H A x u v) : v = w :=
   writer_unique h.1 hx

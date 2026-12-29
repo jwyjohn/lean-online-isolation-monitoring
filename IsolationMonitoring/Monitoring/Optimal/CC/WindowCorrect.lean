@@ -19,6 +19,7 @@ each admissible input. For smaller bounds, arrival order gives a serial schedule
 namespace IsolationMonitoring.Optimal.CC.Window
 
 open History ManyKeys Staleness
+open Txn (writes mem_writes)
 
 /-- The window contains precisely the versions with lag less than `d`. -/
 def Recent (d : ℕ) (l : List (Arrival ℕ ℕ)) (C : Finset Cell) : Prop :=
@@ -62,18 +63,18 @@ theorem slide_subset :
 theorem Recent.slide (h : Recent d l C) (a : Arrival ℕ ℕ) :
     Recent d (l ++ [a]) (slide d C a.txn) := by
   intro x i
-  rw [mem_slide, versions_concat]
+  rw [mem_slide, mem_writes, versions_concat]
   refine and_congr_right fun hi => ?_
   cases he : a.txn.lastWrite x.1 with
   | none =>
-    simp [h x, Txn.lastWrite_eq_none.mp he, he, hi]
+    simp [h x, Txn.lastWrite_eq_none.mp he, hi]
   | some v =>
     have hw := Txn.writes_of_lastWrite he
     cases i with
-    | zero => simp [hw, he]
+    | zero => simp [hw]
     | succ i =>
       have hj : i < d := Nat.lt_trans (Nat.lt_succ_self i) hi
-      simp [h x, hw, he, hj]
+      simp [h x, hw, hj]
 
 theorem Recent.mem (h : Recent d l C) :
     x ∈ C.image Prod.fst ↔ x.2 ∈ (versions l x.1).take d := by

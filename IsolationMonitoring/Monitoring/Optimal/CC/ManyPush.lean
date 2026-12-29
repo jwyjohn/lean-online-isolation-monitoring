@@ -17,6 +17,7 @@ Assume `Inv H g` and `GoodArrival H s T`. Given the writer order after inference
 namespace IsolationMonitoring.Optimal.CC.ManyKeys
 
 open History Relation Staleness
+open Txn (writes mem_writes)
 
 variable {H : History ℕ ℕ} {s : ℕ} {T : Txn ℕ ℕ} {g : Graph} {r : Order}
   {x y : Version} {u v p : TxnId}

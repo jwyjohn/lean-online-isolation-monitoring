@@ -63,7 +63,7 @@ def joint : List (Arrival ℕ ℕ) :=
 #guard checker.verdictAfter joint
 #guard decide (Small 0 [])
 #guard !decide (Small 0 [⟨0, ⟨[]⟩⟩])
-#guard decide (Small 3 (joint ++ List.replicate 6 (readAt 1 (2, 0))))
+#guard decide (Small 3 (joint ++ List.replicate 6 (Probes.read 1 (2, 0))))
 #guard !decide (Small 3 (joint ++ [writeAt 1 (0, 1)]))
 #guard agrees (joint ++ [⟨1, ⟨[.write 0 1]⟩⟩, ⟨1, ⟨[.read 0 0]⟩⟩])
 #guard !checker.verdictAfter (joint ++ [⟨1, ⟨[.write 0 1]⟩⟩, ⟨1, ⟨[.read 0 0]⟩⟩])
@@ -71,23 +71,24 @@ def joint : List (Arrival ℕ ℕ) :=
 /-- The reads in session 2 put the first writer before the second one in the writer order.
 The second writer has no causal predecessor. -/
 def inferred : List (Arrival ℕ ℕ) :=
-  [⟨0, ⟨[.write 0 0, .write 1 1]⟩⟩, writeAt 1 (0, 2), readAt 2 (0, 0), readAt 2 (0, 2)]
+  [⟨0, ⟨[.write 0 0, .write 1 1]⟩⟩, writeAt 1 (0, 2),
+    Probes.read 2 (0, 0), Probes.read 2 (0, 2)]
 
 /-- Test the order from the first writer to the second writer. -/
 def orderTest : List (Arrival ℕ ℕ) :=
-  [readWriteAt 3 (0, 2) (1, 2), readAt 3 (1, 1)]
+  [readWriteAt 3 (0, 2) (1, 2), Probes.read 3 (1, 1)]
 
 /-- Test whether session `s` has the version of key 1 in its frontier. -/
 def sessionTest (s : ℕ) : List (Arrival ℕ ℕ) :=
-  [writeAt 4 (1, 2), readAt s (1, 2), readAt s (1, 1)]
+  [writeAt 4 (1, 2), Probes.read s (1, 2), Probes.read s (1, 1)]
 
 #guard checker.verdictAfter inferred
 #guard agrees (inferred ++ orderTest)
 #guard !checker.verdictAfter (inferred ++ orderTest)
 #guard agrees (inferred ++ sessionTest 2)
 #guard !checker.verdictAfter (inferred ++ sessionTest 2)
-#guard agrees (inferred ++ [readAt 3 (0, 2)] ++ sessionTest 3)
-#guard checker.verdictAfter (inferred ++ [readAt 3 (0, 2)] ++ sessionTest 3)
+#guard agrees (inferred ++ [Probes.read 3 (0, 2)] ++ sessionTest 3)
+#guard checker.verdictAfter (inferred ++ [Probes.read 3 (0, 2)] ++ sessionTest 3)
 
 /-- The three versions of `joint` have one writer. Session 1 sees all of them. -/
 def codeJoint : Bool :=
@@ -101,7 +102,7 @@ def codeJoint : Bool :=
 
 /-- Two independent writes followed by `n` reads of the first version in its own session. -/
 def repeated (n : ℕ) : List (Arrival ℕ ℕ) :=
-  [writeAt 0 (0, 0), writeAt 1 (0, 1)] ++ List.replicate n (readAt 0 (0, 0))
+  [writeAt 0 (0, 0), writeAt 1 (0, 1)] ++ List.replicate n (Probes.read 0 (0, 0))
 
 #guard checker.verdictAfter (repeated 200) ==
   (OneKey.checker ℕ).verdictAfter
@@ -116,7 +117,7 @@ def unchanged (o : Option Graph) : Bool :=
   | some g => !g.le (0, 1) (0, 0) && decide (some g = initial)
 
 #guard unchanged (checker.run (repeated 200))
-#guard !checker.verdictAfter (repeated 200 ++ [readAt 0 (0, 1), readAt 0 (0, 0)])
+#guard !checker.verdictAfter (repeated 200 ++ [Probes.read 0 (0, 1), Probes.read 0 (0, 0)])
 
 -- The same reads in a single transaction also leave the state unchanged.
 #guard unchanged (checker.run (repeated 0 ++ [⟨0, ⟨List.replicate 200 (.read 0 0)⟩⟩]))

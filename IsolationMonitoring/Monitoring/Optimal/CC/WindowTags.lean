@@ -24,6 +24,7 @@ choices for each reader, source version and target key.
 namespace IsolationMonitoring.Optimal.CC.Window
 
 open History OnlineChecker ManyKeys Staleness
+open Txn (writes mem_writes)
 
 namespace Tags
 
@@ -121,7 +122,7 @@ private theorem hear_other (hz : End g z) (hy : y ≠ z) :
 
 private theorem Good.hear_good (h : Good d l g) (hz : End g z)
     (hv : z.2 ∈ (versions l z.1).take d) (s : ℕ) :
-    Good d (l ++ [readAt s z]) (hear g s z) := by
+    Good d (l ++ [Probes.read s z]) (hear g s z) := by
   have hm := (vers_run h.run z).mpr (mem_versions.mp (List.mem_of_mem_take hv))
   have hn : conflict g.le (g.sess s ∪ g.past z) z = false := by
     rw [Bool.eq_false_iff, ne_eq, conflict, decide_eq_true_eq]
@@ -156,7 +157,7 @@ private theorem hear_hits {w : List (Arrival ℕ ℕ)}
     simp
 
 /-- One transaction for each selected reader of a signal. -/
-def reads (z : Version) (ss : List ℕ) := ss.map fun s => readAt s z
+def reads (z : Version) (ss : List ℕ) := ss.map fun s => Probes.read s z
 
 private theorem Good.signal (h : Good d l g) (hz : End g z)
     (hv : z.2 ∈ (versions l z.1).take d) (ss : List ℕ) :
@@ -168,7 +169,7 @@ private theorem Good.signal (h : Good d l g) (hz : End g z)
   | nil => exact ⟨g, by simpa [reads] using h, rfl, by simp, by simp⟩
   | cons s ss ih =>
     have hm := h.hear_good hz hv s
-    have hv' : z.2 ∈ (versions (l ++ [readAt s z]) z.1).take d := by
+    have hv' : z.2 ∈ (versions (l ++ [Probes.read s z]) z.1).take d := by
       rw [versions_concat]
       exact hv
     obtain ⟨q, hq, he, hr, ht⟩ := ih hm (hz.hear_end s) hv'
@@ -224,7 +225,7 @@ private theorem Good.send_tags (h : Good (d + 1) l g) (hs : g.sess s = ∅)
 /-- A new target writer, a read by the chosen session and two transactions
 in a fresh session that test the order of the source and the new writer. -/
 def test (S u : ℕ) (x b c : Version) :=
-  [writeAt S b, readAt u b, readWriteAt (S + 1) b c, readAt (S + 1) x]
+  [writeAt S b, Probes.read u b, readWriteAt (S + 1) b c, Probes.read (S + 1) x]
 
 private theorem Good.test_tag {S : ℕ} {c : Version} (h : Good (d + 1) l g)
     (hs : ∀ a ∈ l, a.sid < S) (hu : u < S) (hb : b ∉ g.vers) (hc : c ∉ g.vers)
@@ -265,7 +266,7 @@ private theorem Good.test_tag {S : ℕ} {c : Version} (h : Good (d + 1) l g)
     have hc'' := mem_writes.mp (show c ∈ writes (readWriteAt (S + 1) b c).txn by simp)
     rw [hk] at hc''
     rw [versions_concat, versions_concat, versions_concat, hc'', hb']
-    simpa [readAt, Txn.lastWrite, Txn.bufAux] using (Or.inr hx : x.2 = c.2 ∨ _)
+    simpa [Probes.read, Txn.lastWrite, Txn.bufAux] using (Or.inr hx : x.2 = c.2 ∨ _)
   have hxb : p.le x b ≠ true := fun he => hne (congrArg Prod.fst (hi.below x he))
   have hoff : q.le x b = true ↔ Has g u x b.1 := by
     rw [← keep_has h hp hb hu.ne]
@@ -409,7 +410,7 @@ private theorem events {a : Arrival ℕ ℕ} (ha : a ∈ prefixFor R ts) :
     (∃ i : Source m w, a = writeAt (number i).val (source i)) ∨
     ∃ t ∈ ts, a = readWriteAt (sender t) (source t.1) (target t) ∨
       a = writeAt (sender t) (signal t) ∨
-      ∃ r : Fin n, a = readAt (writers m w + r.val) (signal t) := by
+      ∃ r : Fin n, a = Probes.read (writers m w + r.val) (signal t) := by
   rcases List.mem_append.mp ha with ha | ha
   · obtain ⟨i, _, rfl⟩ := List.mem_map.mp ha
     exact Or.inl ⟨i, rfl⟩
@@ -464,22 +465,8 @@ private theorem absent (h : Good (w + 1) (prefixFor R ts) g) (ht : t ∉ ts) :
 private theorem source_fresh (h : Good (w + 1) (prefixFor R ts) g) (i : Source m w) :
     (source i).2 ∈ (versions (prefixFor R ts) (source i).1).take w := by
   let key := (source i).1
-  have hn {l : List (Arrival ℕ ℕ)} (hd : (ofTrace l).Differentiated) :
-      (versions l key).Nodup := by
-    induction l using List.reverseRecOn with
-    | nil => simp
-    | append_singleton l a ih =>
-      obtain ⟨hl, he⟩ := differentiated_ofTrace_concat_iff.mp hd
-      rw [versions_concat]
-      cases hv : a.txn.lastWrite key with
-      | none => exact ih hl
-      | some v =>
-        refine List.nodup_cons.mpr ⟨?_, ih hl⟩
-        intro hm
-        obtain ⟨b, hb, hw⟩ := mem_versions.mp hm
-        exact he b hb key v hw hv
   have bound : (versions (prefixFor R ts) key).length ≤ w := by
-    rw [← List.toFinset_card_of_nodup (hn h.adm.1.1)]
+    rw [← List.toFinset_card_of_nodup (versions_nodup h.adm.1.1 key)]
     refine (Finset.card_le_card (t := Finset.range w) ?_).trans (Finset.card_range w).le
     intro v hv
     have he := (vers_run h.run (key, v)).mpr (mem_versions.mp (List.mem_toFinset.mp hv))
@@ -595,7 +582,7 @@ private theorem names (R : Link m w × Fin n → Bool) (hm : 1 ≤ m) :
     omega
   · subst a
     refine ⟨Nat.add_lt_add_left r.isLt _, ?_⟩
-    simp [readAt, signal, Op.key, Op.val]
+    simp [Probes.read, signal, Op.key, Op.val]
     omega
 
 /-- For `w ≥ 1`, the window checker with size `w + 1` accepts each input of the

@@ -14,6 +14,8 @@ through a version outside the window, a path across keys, and a cycle from two r
 state equality and the sizes of both finite sets after 300 reads.
 `subsetProbes` checks all eight fields when each reader also writes another key pair.
 `oneMark` identifies the extra mark after a read of the oldest version.
+`checkProject` compares the two runs at each prefix and checks idempotence.
+`coveredTag` tests a difference that remains after projection at window size two.
 `checkCompact` reconstructs the marks when each key has at most two versions.
 `checkTag` tests a link after its target and signal have left the window.
 -/
@@ -34,7 +36,7 @@ def agrees (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
 
 /-- The writer of value 1 reaches the writer of value 0. Value 0 then leaves the window. -/
 def expired : List (Arrival ℕ ℕ) :=
-  [writeAt 0 (0, 0), writeAt 1 (0, 1), readAt 1 (0, 0), writeAt 2 (0, 2)]
+  [writeAt 0 (0, 0), writeAt 1 (0, 1), Probes.read 1 (0, 0), writeAt 2 (0, 2)]
 
 /-- The old value has left the window. The code retains a mark for the path to that value
 in the frontier of session 0. -/
@@ -48,15 +50,15 @@ def expiredCode : Bool :=
 
 #guard expiredCode
 #guard (windowChecker 2).verdictAfter expired
-#guard agrees 2 (expired ++ [readAt 0 (0, 1)])
-#guard !(windowChecker 2).verdictAfter (expired ++ [readAt 0 (0, 1)])
-#guard (windowChecker 2).verdictAfter (expired ++ [readAt 2 (0, 1)])
+#guard agrees 2 (expired ++ [Probes.read 0 (0, 1)])
+#guard !(windowChecker 2).verdictAfter (expired ++ [Probes.read 0 (0, 1)])
+#guard (windowChecker 2).verdictAfter (expired ++ [Probes.read 2 (0, 1)])
 
 /-- A write of key 0 reaches a version of key 1 that leaves the window. The next read
 of key 1 adds a path through that version. The final read closes a cycle. -/
 def across : List (Arrival ℕ ℕ) :=
   [writeAt 0 (0, 0), readWriteAt 0 (0, 0) (1, 0), writeAt 1 (1, 1), writeAt 2 (1, 2),
-    readAt 0 (1, 1), readWriteAt 1 (1, 1) (0, 1), readAt 1 (0, 0)]
+    Probes.read 0 (1, 1), readWriteAt 1 (1, 1) (0, 1), Probes.read 1 (0, 0)]
 
 #guard agrees 2 across
 #guard (windowChecker 2).verdictAfter across.dropLast
@@ -76,11 +78,11 @@ def opposite : List (Arrival ℕ ℕ) :=
 /-- Repeated blind writes, reads and writes of a second key. -/
 def moving : List (Arrival ℕ ℕ) :=
   (List.range 6).flatMap fun i =>
-    [writeAt (i % 2) (0, i), readWriteAt 2 (0, i) (1, i), readAt (i % 2) (1, i)]
+    [writeAt (i % 2) (0, i), readWriteAt 2 (0, i) (1, i), Probes.read (i % 2) (1, i)]
 
 #guard [1, 2, 3].all fun d => agrees d moving && (windowChecker d).verdictAfter moving
-#guard agrees 3 (moving ++ [readAt 2 (0, 3)])
-#guard !(windowChecker 3).verdictAfter (moving ++ [readAt 2 (0, 3)])
+#guard agrees 3 (moving ++ [Probes.read 2 (0, 3)])
+#guard !(windowChecker 3).verdictAfter (moving ++ [Probes.read 2 (0, 3)])
 
 /-- All admissible inputs of length at most `n` over the arrivals in `al`. -/
 def small (d : ℕ) (al : List (Arrival ℕ ℕ)) : ℕ → List (List (Arrival ℕ ℕ))
@@ -91,7 +93,7 @@ def small (d : ℕ) (al : List (Arrival ℕ ℕ)) : ℕ → List (List (Arrival 
 /-- Compare all prefixes in the enumeration with reference saturation. -/
 def compareSmall (K V S d : ℕ) : Bool :=
   let al := (List.range S).flatMap fun s => (List.range K).flatMap fun k =>
-    (List.range V).flatMap fun v => [writeAt s (k, v), readAt s (k, v)]
+    (List.range V).flatMap fun v => [writeAt s (k, v), Probes.read s (k, v)]
   let ls := small d al 3
   ls.any (fun l => l.length == 3) &&
     ls.all fun l => (windowChecker d).verdictAfter l == Reference.saturation .cc (ofTrace l)
@@ -101,7 +103,8 @@ def compareSmall (K V S d : ℕ) : Bool :=
 
 /-- Three writes and `n` reads of the newest version. -/
 def repeated (n : ℕ) : List (Arrival ℕ ℕ) :=
-  [writeAt 0 (0, 0), writeAt 1 (0, 1), writeAt 0 (0, 2)] ++ List.replicate n (readAt 2 (0, 2))
+  [writeAt 0 (0, 0), writeAt 1 (0, 1), writeAt 0 (0, 2)] ++
+    List.replicate n (Probes.read 2 (0, 2))
 
 /-- The reads after the first leave the state unchanged. The window has two cells and
 the table has five marks. -/
@@ -134,7 +137,7 @@ def subsetProbes : Bool :=
 #guard subsetProbes
 
 /-- Session 1 reads the older of the two versions that session 0 wrote. -/
-def oldRead := Forget.twoWrites 0 1 ++ [readAt 1 (0, 0)]
+def oldRead := Forget.twoWrites 0 1 ++ [Probes.read 1 (0, 0)]
 
 #guard agrees 2 oldRead
 #guard (windowChecker 2).run (Forget.twoWrites 0 1) ≠ (windowChecker 2).run oldRead
@@ -148,6 +151,38 @@ def oneMark : Bool :=
   | _, _ => false
 
 #guard oneMark
+#guard (canonChecker 2).run (Forget.twoWrites 0 1) = (canonChecker 2).run oldRead
+
+/-- The projected checker gives the projection of each original state.
+Projecting this state again has no effect. -/
+def checkProject (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
+  l.inits.all fun p =>
+    let o : Option State := (windowChecker d).run p
+    let q : Option State := (canonChecker d).run p
+    Staleness.isStale d p && decide (q = o.map (project d) ∧ q.map (project d) = q)
+
+#guard checkProject 0 opposite.dropLast
+#guard [1, 2, 3].all fun d => checkProject d moving
+#guard [across, causal, oldRead, opposite, Cover.first, Cover.second].all (checkProject 2)
+#guard (canonChecker 2).run (repeated 300) = (canonChecker 2).run (repeated 1)
+#guard agrees 2 Cover.first
+#guard agrees 2 Cover.second
+
+/-- In the row of session 2 both states have the tag for the newer source.
+The read adds the tag for the older source. A write of key 0 removes the difference. -/
+def coveredTag : Bool := Id.run do
+  let some σ := ((canonChecker 2).run Cover.first : Option State) | return false
+  let some τ := ((canonChecker 2).run Cover.second : Option State) | return false
+  let p : Index × Mark := (.inl 2, (0, 0), some 1)
+  let q : Index × Mark := (.inl 2, (0, 1), some 1)
+  let w := [writeAt 3 (0, 2)]
+  let l := Cover.first ++ w
+  let r := Cover.second ++ w
+  return decide (σ.cells = τ.cells ∧ p ∉ σ.paths ∧ q ∈ σ.paths ∧ τ.paths = insert p σ.paths) &&
+    agrees 2 l && agrees 2 r && (canonChecker 2).verdictAfter l &&
+    decide ((canonChecker 2).run l = (canonChecker 2).run r)
+
+#guard coveredTag
 
 /-- Check every source, row and tag on two keys, four sessions and two values. -/
 def checkCompact (l : List (Arrival ℕ ℕ)) : Bool := Id.run do

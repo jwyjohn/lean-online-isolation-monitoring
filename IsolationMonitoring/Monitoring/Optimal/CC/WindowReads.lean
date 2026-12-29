@@ -57,19 +57,11 @@ theorem hits_key : Hits r F a (some k) ↔ ∃ y ∈ F, y.1 = k ∧ r a y = true
 theorem hits_conflict : Hits r F x none ↔ conflict r F x = true := by
   simp [Hits, Tag, conflict, and_comm, and_left_comm, and_assoc]
 
-theorem mem_lookup : (a, t) ∈ lookup B i ↔ (i, a, t) ∈ B := by
-  simp only [lookup, Finset.mem_image, Finset.mem_filter]
-  constructor
-  · rintro ⟨⟨_, _⟩, ⟨h, rfl⟩, rfl⟩
-    exact h
-  · exact fun h => ⟨(i, a, t), ⟨h, rfl⟩, rfl⟩
+theorem mem_lookup : (a, t) ∈ lookup B i ↔ (i, a, t) ∈ B :=
+  CC.Table.mem_row
 
 theorem mem_keys : k ∈ keys M x ↔ (x, some k) ∈ M := by
-  simp only [keys, Finset.mem_eraseNone, Finset.mem_image, Finset.mem_filter]
-  constructor
-  · rintro ⟨⟨_, _⟩, ⟨h, rfl⟩, rfl⟩
-    exact h
-  · exact fun h => ⟨(x, some k), ⟨h, rfl⟩, rfl⟩
+  rw [keys, Finset.mem_eraseNone, CC.Table.mem_row]
 
 theorem mem_marks {c : Bool} : (a, t) ∈ marks b k c ↔ a = b ∧ Tag b t k (c = true) := by
   unfold marks Tag
