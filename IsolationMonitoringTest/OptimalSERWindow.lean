@@ -10,6 +10,8 @@ meta import IsolationMonitoring
 prefix. The cases include write skew, a fork, a cycle of three updates and a path through
 expired versions. Write skew separates the SER window checker from the SI front checker.
 The code test checks the window values and the minimum lags for three sessions.
+`separates` checks the probes of session, writer and reader group entries.
+Two other inputs have the same retained versions in opposite orders.
 
 `repeated` extends the input with a read in each transaction. `within` uses the staleness
 test to check for earlier writers. `withinSize` tests the two table sizes after each arrival.
@@ -74,6 +76,41 @@ def expired : List (Arrival ℕ ℕ) :=
 #guard match (checker 2).run expired.dropLast with
   | none => false
   | some σ => decide ((0, 0) ∉ σ.live ∧ (0, 1) ∉ σ.live ∧ ((1, 0), .sess 2) ∈ σ.paths)
+
+/-! ### Common continuations for the retained ports -/
+
+/-- Key 0 has two versions. Key 1 has its first version. -/
+def start : List (Arrival ℕ ℕ) :=
+  [⟨0, ⟨[.write 0 0, .write 1 0]⟩⟩, change 0 0 0]
+
+/-- The two states have equal slots and differ at the specified path entry.
+The same probe rejects the first input and accepts the second. -/
+def separates (q : Optimal.SER.Src) (l r w : List (Arrival ℕ ℕ)) : Bool :=
+  match (checker 2).run l, (checker 2).run r with
+  | some σ, some τ =>
+    decide (σ.slots = τ.slots ∧ ((0, 0), q) ∈ σ.paths ∧ ((0, 0), q) ∉ τ.paths) &&
+    agrees 2 (l ++ w) && agrees 2 (r ++ w) &&
+    !(checker 2).verdictAfter (l ++ w) && (checker 2).verdictAfter (r ++ w)
+  | _, _ => false
+
+#guard separates (.sess 1) (start ++ [read 1 (0, 1)]) start [read 1 (0, 0)]
+#guard separates (.ver (1, 1))
+  (start ++ [read 1 (0, 1), change 1 1 0]) (start ++ [change 1 1 0, read 1 (0, 1)])
+  [read 2 (1, 1), read 2 (0, 0)]
+#guard separates (.rg (1, 0))
+  (start ++ [read 1 (0, 1), read 1 (1, 0)]) (start ++ [read 1 (1, 0), read 1 (0, 1)])
+  [Optimal.SER.update 2 1 0 0 1, read 2 (0, 0)]
+
+/-- The two values of key 0 occur in the opposite order from `start`. -/
+def reversed : List (Arrival ℕ ℕ) :=
+  [⟨0, ⟨[.write 0 1, .write 1 0]⟩⟩, ⟨0, ⟨[.read 0 1, .write 0 0]⟩⟩]
+
+#guard match (checker 2).run start, (checker 2).run reversed with
+  | some σ, some τ => decide (σ.live = τ.live ∧ σ.slots ≠ τ.slots)
+  | _, _ => false
+#guard [start, reversed].all fun l => agrees 2 (l ++ [read 2 (0, 1), read 2 (0, 0)])
+#guard !(checker 2).verdictAfter (start ++ [read 2 (0, 1), read 2 (0, 0)])
+#guard (checker 2).verdictAfter (reversed ++ [read 2 (0, 1), read 2 (0, 0)])
 
 /-! ### The code for three versions and three sessions -/
 

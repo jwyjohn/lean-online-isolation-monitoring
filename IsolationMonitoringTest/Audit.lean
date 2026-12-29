@@ -134,10 +134,14 @@ import all IsolationMonitoring.Monitoring.Optimal.SER.Window
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowBits
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowCode
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowCorrect
+import all IsolationMonitoring.Monitoring.Optimal.SER.WindowExact
+import all IsolationMonitoring.Monitoring.Optimal.SER.WindowExactProbes
+import all IsolationMonitoring.Monitoring.Optimal.SER.WindowExactState
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowExamples
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowModel
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowPorts
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowSize
+import all IsolationMonitoring.Monitoring.Optimal.SER.WindowTight
 import all IsolationMonitoring.Monitoring.Optimal.SI.Chain
 import all IsolationMonitoring.Monitoring.Optimal.SI.ChainCorrect
 import all IsolationMonitoring.Monitoring.Optimal.SI.ChainExact

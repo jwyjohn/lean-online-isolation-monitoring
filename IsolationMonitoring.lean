@@ -132,10 +132,14 @@ public import IsolationMonitoring.Monitoring.Optimal.SER.Window
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowBits
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowCode
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowCorrect
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowExact
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowExactProbes
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowExactState
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowExamples
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowModel
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowPorts
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowSize
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowTight
 public import IsolationMonitoring.Monitoring.Optimal.SI.Chain
 public import IsolationMonitoring.Monitoring.Optimal.SI.ChainCorrect
 public import IsolationMonitoring.Monitoring.Optimal.SI.ChainExact
