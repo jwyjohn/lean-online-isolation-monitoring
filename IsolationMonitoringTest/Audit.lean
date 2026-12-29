@@ -154,6 +154,10 @@ import all IsolationMonitoring.Monitoring.Optimal.SI.FrontChecker
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontCode
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontCorrect
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontEdges
+import all IsolationMonitoring.Monitoring.Optimal.SI.FrontExact
+import all IsolationMonitoring.Monitoring.Optimal.SI.FrontExactFinite
+import all IsolationMonitoring.Monitoring.Optimal.SI.FrontExactProbes
+import all IsolationMonitoring.Monitoring.Optimal.SI.FrontExactWindow
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontGraph
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontInv
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontOptimal

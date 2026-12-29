@@ -4,12 +4,13 @@ public import IsolationMonitoring
 meta import IsolationMonitoring
 
 /-!
-# Long inputs for the SI front checker
+# Long inputs and probes for the SI front checker
 
 Each window holds two versions. `longInput` updates both keys three times. Session 1 reads
 the two newest values after each update. `boundedRun` checks the number of entries after
 each arrival. The equality checks compare the finite maps after repeated reads.
-The last probe tests the two reader groups after reads in opposite orders.
+The probes test window order and paths to sessions, versions and reader groups.
+With two values on two keys, both read orders give different states and the same verdict.
 -/
 
 namespace IsolationMonitoring.OptimalSIFront
@@ -81,5 +82,42 @@ def probe : List (Arrival ℕ ℕ) :=
   SI.Within 2 2 3 4 (readOrder 1 0 ++ probe))
 #guard !(checker ℕ ℕ 2).verdictAfter (readOrder 0 1 ++ probe)
 #guard (checker ℕ ℕ 2).verdictAfter (readOrder 1 0 ++ probe)
+
+/-! ### Relative exactness -/
+
+#guard decide ((checker ℕ ℕ 0).run [initial] = (checker ℕ ℕ 0).run [])
+
+/-- Start with two versions of key 0. The next update removes the older one. -/
+def eviction (v w : ℕ) : List (Arrival ℕ ℕ) :=
+  [⟨0, ⟨[.write 0 v]⟩⟩, updateProbe 0 0 v w, updateProbe 1 0 0 2]
+
+#guard decide (Admissible.updateStale 2 (eviction 0 1) ∧ Admissible.updateStale 2 (eviction 1 0))
+#guard decide (Admissible.updateStale 2 (eviction 0 1 ++ [readProbe 2 0 1]))
+#guard !decide (Admissible.updateStale 2 (eviction 1 0 ++ [readProbe 2 0 1]))
+
+/-- Session 1 reads a version and then the parent of the newest version. -/
+def sessionProbe (v : ℕ) : List (Arrival ℕ ℕ) :=
+  [initial, updateProbe 0 0 0 1, readProbe 1 0 v, readProbe 1 0 0]
+
+#guard decide (Admissible.updateStale 2 (sessionProbe 0) ∧
+  Admissible.updateStale 2 (sessionProbe 1))
+#guard (checker ℕ ℕ 2).verdictAfter (sessionProbe 0)
+#guard !(checker ℕ ℕ 2).verdictAfter (sessionProbe 1)
+
+/-- The updates use one or two sessions. Session 2 tests the path between the writers. -/
+def versionProbe (s : ℕ) : List (Arrival ℕ ℕ) :=
+  [initial, updateProbe 0 0 0 1, updateProbe s 1 0 1, readProbe 2 1 1, readProbe 2 0 0]
+
+#guard decide (Admissible.updateStale 2 (versionProbe 0) ∧
+  Admissible.updateStale 2 (versionProbe 1))
+#guard !(checker ℕ ℕ 2).verdictAfter (versionProbe 0)
+#guard (checker ℕ ℕ 2).verdictAfter (versionProbe 1)
+
+#guard decide ((checker (Fin 2) (Fin 2) 2).run (finiteReadOrder 0 1) ≠
+  (checker (Fin 2) (Fin 2) 2).run (finiteReadOrder 1 0))
+#guard match (checker (Fin 2) (Fin 2) 2).run (finiteReadOrder 0 1),
+    (checker (Fin 2) (Fin 2) 2).run (finiteReadOrder 1 0) with
+  | some σ, some τ => decide (σ.front (.readers 1) 0 = some 0 ∧ τ.front (.readers 1) 0 = none)
+  | _, _ => false
 
 end IsolationMonitoring.OptimalSIFront

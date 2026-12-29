@@ -64,7 +64,9 @@ theorem Group.index (hn : NamesBelow S K V l) (hr : r.valid d = true) (hg : Grou
     obtain hw | ⟨_, _, hw, _⟩ := hg <;> exact ⟨.inr (.inr ⟨k, hw.key hn⟩), rfl⟩
 
 /-- Each stored lag has a valid role and a parent in the window. -/
-theorem stored (hs : (checker ℕ ℕ d).run l = some σ) (he : σ.front r k = some i) :
+theorem stored {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {l : List (Arrival κ ν)}
+    {σ : Core κ ν} {r : Role κ} {k : κ} (hs : (checker κ ν d).run l = some σ)
+    (he : σ.front r k = some i) :
     r.valid d = true ∧ i < d - 1 ∧ i + 1 < (σ.window k).length := by
   cases l using List.reverseRecOn with
   | nil =>
@@ -72,7 +74,7 @@ theorem stored (hs : (checker ℕ ℕ d).run l = some σ) (he : σ.front r k = s
     cases he
   | append_singleton l a =>
     rw [OnlineChecker.run_concat] at hs
-    cases h : (checker ℕ ℕ d).run l with
+    cases h : (checker κ ν d).run l with
     | none => rw [h] at hs; cases hs
     | some τ =>
       rw [h] at hs
