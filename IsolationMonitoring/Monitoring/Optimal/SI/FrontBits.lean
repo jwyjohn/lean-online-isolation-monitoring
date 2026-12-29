@@ -12,7 +12,10 @@ public import Mathlib.Tactic.Ring
 # Space for the SI front checker
 
 Assume no blind overwrite and arrival staleness at most `d`. The keys, values and sessions
-are below `K`, `V` and `S`. The number of arrivals has no bound.
+are below `K`, `V` and `S`. For positive `S`, the number of arrivals has no bound.
+The executable state stores two finite maps on acceptance and `none` on rejection.
+A bound of `b` bits gives an injective code for the reached states. Thus the checker
+reaches at most `2 ^ b` states on the specified input class.
 
 * `usesBits_code` counts the cells of the two finite arrays. Each session needs one
   minimum lag per key.
@@ -54,8 +57,8 @@ private theorem code_le (d K V S : ℕ) :
   have := Nat.two_pow_pos (K * d * Nat.clog 2 (V + 1) + (S + (K * d + K)) * K * Nat.clog 2 d)
   omega
 
-/-- With no blind overwrite, staleness at most `d` and bounded names, the checker needs
-at most one flag bit and the bits for the two arrays. -/
+/-- Assume no blind overwrite, staleness at most `d` and bounded names.
+One flag bit and the bits for two arrays suffice to encode the reached states. -/
 theorem usesBits_code (d K V S : ℕ) :
     (checker ℕ ℕ d).UsesBits
       (fun l => (Admissible.noBlindOverwrite l ∧ Fresh d l) ∧ NamesBelow S K V l)
@@ -84,8 +87,9 @@ private theorem clog_le_twice_log (d : ℕ) : Nat.clog 2 d ≤ 2 * Nat.log 2 d :
   have := Nat.clog_le_of_le_pow (Nat.lt_pow_succ_log_self Nat.one_lt_two d).le
   omega
 
-/-- With no blind overwrite and arrival staleness at most `d`, the part of the bit bound
-that depends on the number of sessions is `2 * K * ((S - 1) * Nat.log 2 d)`. -/
+/-- Assume no blind overwrite, arrival staleness at most `d` and bounded names.
+The code for the reached states needs at most `2 * K * ((S - 1) * Nat.log 2 d)` bits
+in addition to `extraBits d K V`. -/
 theorem usesBits (d K V S : ℕ) :
     (checker ℕ ℕ d).UsesBits
       (fun l => (Admissible.noBlindOverwrite l ∧ Fresh d l) ∧ NamesBelow S K V l)

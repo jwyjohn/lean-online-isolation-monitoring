@@ -35,7 +35,7 @@ structure New (R : α → α → Prop) (P T B : α → Prop) (n : α) : Prop whe
   out : ∀ x, ¬ R n x
   /-- No old edge ends at the new node. -/
   into : ∀ x, ¬ R x n
-  /-- No edge from the new node goes to a target. -/
+  /-- The new node is outside the predecessor set `P`. -/
   pred : ¬ P n
   /-- No target is the new node. -/
   target : ¬ T n
@@ -131,7 +131,7 @@ theorem reach_old (hq : ¬ Q n) :
     · exact ⟨y, ReflTransGen.mono (fun _ _ he => Or.inl he) _ _ p, hy⟩
     · exact ⟨y, (h.transGen_extend.mpr (Or.inr (Or.inl ⟨hp, t, ht, p⟩))).to_reflTransGen, hy⟩
 
-/-- The paths to the predecessors do not change. -/
+/-- A node reaches some member of `P` after the extension exactly when it did before. -/
 theorem reach_pred : Reach (extend R P T B n) x P ↔ Reach R x P := by
   rw [h.reach_old h.pred]
   exact ⟨fun he => he.elim id And.left, Or.inl⟩

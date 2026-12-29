@@ -24,7 +24,7 @@ variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν]
   {k : κ} {d i : ℕ} {w : TxnId} {r : Role κ}
 
 /-- The writers form chains. The graph is acyclic. Each window contains the last `d` versions.
-The minimum lag answers each path query from a possible child to a valid role. -/
+The minimum lag answers path queries from writers with a parent in the window to valid roles. -/
 structure Inv (d : ℕ) (l : List (Arrival κ ν)) (σ : Core κ ν) : Prop where
   /-- Each child is the next writer. -/
   chains : Chains l
@@ -32,8 +32,9 @@ structure Inv (d : ℕ) (l : List (Arrival κ ν)) (σ : Core κ ν) : Prop wher
   acyclic : Acyclic (graph l)
   /-- The window contains the newest versions in order. -/
   window : ∀ k, σ.window k = (versions l k).take d
-  /-- A lag at or above the minimum gives a path to the role. -/
-  covers : ∀ {k i w r}, Writer l k i w → i + 2 ≤ d → r.valid d = true →
+  /-- For a writer with a parent in the window, the comparison tests for a path. -/
+  covers : ∀ {k i w r}, Writer l k i w → i + 1 < ((versions l k).take d).length →
+    r.valid d = true →
     (σ.covers r k i = true ↔ Reach (graph l) w (Group l r))
 
 theorem Reads.lag (h : Reads l a k w) (hf : Fresh d (l ++ [a])) :
@@ -77,16 +78,20 @@ theorem mem_reads : (k, i) ∈ σ.reads d a ↔ i < d ∧ ∃ w, Writer l k i w 
     rwa [h.window, List.getElem?_take_of_lt hi]
 
 theorem child (hc : (k, i) ∈ σ.children d a) :
-    i + 2 ≤ d ∧ ∃ t, Writer l k i t ∧ Target l a t := by
+    i + 1 < ((versions l k).take d).length ∧ ∃ t, Writer l k i t ∧ Target l a t := by
   obtain ⟨hi, w, hw, hr⟩ := h.mem_reads.mp (mem_children.mp hc)
   obtain ⟨t, ht⟩ := hw.newer (Nat.le_succ i)
-  exact ⟨hi, t, ht, k, w, hr, (h.chains hw).mpr ⟨i, rfl, ht⟩⟩
+  refine ⟨?_, t, ht, k, w, hr, (h.chains hw).mpr ⟨i, rfl, ht⟩⟩
+  obtain ⟨_, hv, _⟩ := hw
+  rw [List.length_take]
+  exact lt_min hi (List.getElem?_eq_some_iff.mp hv).1
 
 variable (hf : Fresh d (l ++ [a]))
 include hf
 
 theorem child_any {f : κ → ℕ → Bool} {Q : TxnId → Prop}
-    (he : ∀ {u j t}, Writer l u j t → j + 2 ≤ d → (f u j = true ↔ Q t)) :
+    (he : ∀ {u j t}, Writer l u j t → j + 1 < ((versions l u).take d).length →
+      (f u j = true ↔ Q t)) :
     (σ.children d a).any (fun p => f p.1 p.2) = true ↔ ∃ t, Target l a t ∧ Q t := by
   rw [List.any_eq_true]
   constructor
@@ -96,7 +101,8 @@ theorem child_any {f : κ → ℕ → Bool} {Q : TxnId → Prop}
   · rintro ⟨t, ⟨u, w, hr, hc⟩, hq⟩
     obtain ⟨i, hi, hw⟩ := hr.lag hf
     obtain ⟨j, rfl, ht⟩ := (h.chains hw).mp hc
-    exact ⟨(u, j), mem_children.mpr (h.mem_reads.mpr ⟨hi, w, hw, hr⟩), (he ht hi).mpr hq⟩
+    have hm := mem_children.mpr (h.mem_reads.mpr ⟨hi, w, hw, hr⟩)
+    exact ⟨(u, j), hm, (he ht (h.child hm).1).mpr hq⟩
 
 theorem fork (ha : Admissible.noBlindOverwrite (l ++ [a])) :
     ¬ σ.fork d a = true ↔ Latest l a := by
@@ -118,7 +124,7 @@ theorem fork (ha : Admissible.noBlindOverwrite (l ++ [a])) :
     obtain ⟨i, he, _⟩ := (h.chains ((hl (of_decide_eq_true hu)).mp hr)).mp hc'
     omega
 
-theorem direct (hw : Writer l k i w) (hi : i + 2 ≤ d) :
+theorem direct (hw : Writer l k i w) (hi : i + 1 < ((versions l k).take d).length) :
     σ.direct d a k i = true ↔ Reach (graph l) w (Pred l a) := by
   unfold Pred
   rw [Core.direct, Bool.or_eq_true, h.covers hw hi (r := .last _) rfl, List.any_eq_true, reach_or]
@@ -144,9 +150,9 @@ theorem accept (ha : Admissible.noBlindOverwrite (l ++ [a])) :
 variable (ha : Admissible.noBlindOverwrite (l ++ [a])) (hl : Latest l a)
 include ha hl
 
-/-- A path from an old writer to the arrival reaches a predecessor or the source of
-an edge to a reader of a version that the arrival updates. -/
-theorem incoming (hw : Writer l k i w) (hi : i + 2 ≤ d) :
+/-- For a writer with a parent in the window, the incoming test detects exactly the
+paths to the arrival. -/
+theorem incoming (hw : Writer l k i w) (hi : i + 1 < ((versions l k).take d).length) :
     σ.incoming d a k i = true ↔ ReflTransGen (graph (l ++ [a])) w (node l a) := by
   have hn : w ≠ node l a := ne_nextId_of_mem hw.mem
   rw [Core.incoming, Bool.or_eq_true, List.any_eq_true, h.direct hf hw hi,
@@ -159,8 +165,10 @@ theorem incoming (hw : Writer l k i w) (hi : i + 2 ≤ d) :
   · rintro ⟨x, p, u, hu, hx⟩
     exact ⟨u, hu, (h.covers hw hi (r := .readers u) rfl).mpr ⟨x, p, hx⟩⟩
 
-/-- The updated graph can give paths to old groups through new edges to children. -/
-theorem inherited (hw : Writer l k i w) (hi : i + 2 ≤ d) (hr : r.valid d = true) :
+/-- For a writer with a parent in the window and a valid role, the inherited test
+detects paths in the extended graph to the old group. -/
+theorem inherited (hw : Writer l k i w) (hi : i + 1 < ((versions l k).take d).length)
+    (hr : r.valid d = true) :
     σ.inherited d a k i r = true ↔ Reach (graph (l ++ [a])) w (Group l r) := by
   rw [Core.inherited, Bool.or_eq_true, Bool.and_eq_true, h.covers hw hi hr, h.direct hf hw hi,
     graph_concat ha hl, (new_node l a).reach_old (Q := Group l r)

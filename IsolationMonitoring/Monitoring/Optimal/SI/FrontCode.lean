@@ -7,7 +7,7 @@ public import IsolationMonitoring.Monitoring.Optimal.Size
 # A finite code for the SI front checker
 
 The inputs have no blind overwrite and arrival staleness at most `d`. The names are below
-the bounds `S`, `K` and `V`. There is no limit on the number of arrivals.
+the bounds `S`, `K` and `V`. For positive `S`, there is no limit on the number of arrivals.
 
 * `Fits` gives the bounds of the keys, indices and entries in a state.
 * `fits_run` gives these bounds for each state that the checker reaches before a violation.
@@ -25,7 +25,7 @@ open History Staleness Optimal
 variable {d K V S k i v : ℕ} {l : List (Arrival ℕ ℕ)} {σ τ : Core ℕ ℕ}
   {r : Role ℕ} {w : TxnId}
 
-/-- A session, a version with a lag below `d`, or the readers of a newest version. -/
+/-- A session, a version with a lag below `d`, or a reader group. -/
 abbrev Index (d K S : ℕ) := Fin S ⊕ (Fin K × Fin d) ⊕ Fin K
 
 /-- The role at the given index. -/
@@ -38,7 +38,7 @@ def role : Index d K S → Role ℕ
 structure Fits (d K V S : ℕ) (σ : Core ℕ ℕ) : Prop where
   /-- Each value is in a cell of the window. -/
   window : ∀ {k i v}, (σ.window k)[i]? = some v → k < K ∧ i < d ∧ v < V
-  /-- Each lag needs a parent within the window and a role in the index set. -/
+  /-- Each stored lag is below `d - 1`. The key and role have indices in the code. -/
   front : ∀ {r k i}, σ.front r k = some i →
     k < K ∧ i < d - 1 ∧ ∃ u : Index d K S, role u = r
 
@@ -61,11 +61,11 @@ theorem Group.index (hn : NamesBelow S K V l) (hr : r.valid d = true) (hg : Grou
     have hi : i < d := of_decide_eq_true hr
     exact ⟨.inr (.inl (⟨k, Writer.key hn hg⟩, ⟨i, hi⟩)), rfl⟩
   | readers k =>
-    obtain ⟨_, _, hw, _⟩ := hg
-    exact ⟨.inr (.inr ⟨k, hw.key hn⟩), rfl⟩
+    obtain hw | ⟨_, _, hw, _⟩ := hg <;> exact ⟨.inr (.inr ⟨k, hw.key hn⟩), rfl⟩
 
+/-- Each stored lag has a valid role and a parent in the window. -/
 theorem stored (hs : (checker ℕ ℕ d).run l = some σ) (he : σ.front r k = some i) :
-    r.valid d = true ∧ i < d - 1 ∧ i < (σ.window k).length := by
+    r.valid d = true ∧ i < d - 1 ∧ i + 1 < (σ.window k).length := by
   cases l using List.reverseRecOn with
   | nil =>
     obtain rfl : Core.empty = σ := Option.some.inj hs
@@ -81,7 +81,7 @@ theorem stored (hs : (checker ℕ ℕ d).run l = some σ) (he : σ.front r k = s
       split at hs
       · cases hs
       obtain rfl := Option.some.inj hs
-      simp only [Core.update] at he ⊢
+      simp only [Core.front_update, Core.nextFront, Core.window_update] at he ⊢
       split at he
       · rename_i hr
         have hp := List.find?_some he
@@ -89,8 +89,8 @@ theorem stored (hs : (checker ℕ ℕ d).run l = some σ) (he : σ.front r k = s
         exact ⟨hr, List.mem_range.mp (List.mem_of_find?_eq_some he), hp.1⟩
       · cases he
 
-/-- Each state before a violation uses only the names and lags in the code.
-There is no bound on the length of the input. -/
+/-- On inputs without a blind overwrite, with staleness at most `d` and bounded names,
+each state before a violation uses only the names and lags in the code. -/
 theorem fits_run (ha : Admissible.noBlindOverwrite l) (hf : Fresh d l)
     (hn : NamesBelow S K V l) (hs : (checker ℕ ℕ d).run l = some σ) : Fits d K V S σ := by
   have h := run_spec ha hf
@@ -104,10 +104,12 @@ theorem fits_run (ha : Admissible.noBlindOverwrite l) (hf : Fresh d l)
       (List.length_take_le _ _), hv⟩
   · intro r k i he
     obtain ⟨hr, hi, hi'⟩ := stored hs he
-    rw [h.window, List.length_take] at hi'
+    rw [h.window] at hi'
+    have hv := hi'
+    rw [List.length_take] at hv
     obtain ⟨w, hw⟩ := writer_of_get (k := k) (l := l) (i := i)
       (List.getElem?_eq_getElem (by omega))
-    have hp := (h.covers hw (by omega) hr).mp (by simp [Core.covers, he])
+    have hp := (h.covers hw hi' hr).mp (by simp [Core.covers, he])
     obtain ⟨_, _, hg⟩ := hp
     exact ⟨hw.key hn, hi, hg.index hn hr⟩
 
@@ -155,8 +157,6 @@ theorem encode_inj (h : Fits d K V S σ) (h' : Fits d K V S τ)
     Option.ext fun v => ⟨hw k i v, hw' k i v⟩
   have ef : σ.front = τ.front := funext fun r => funext fun k =>
     Option.ext fun i => ⟨hf r k i, hf' r k i⟩
-  cases σ
-  cases τ
-  exact congrArg₂ Core.mk ew ef
+  exact Core.ext ew ef
 
 end IsolationMonitoring.SI.Front

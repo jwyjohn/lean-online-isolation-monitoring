@@ -51,10 +51,11 @@ theorem update (ha : Admissible.noBlindOverwrite (l ++ [a])) (hf : Fresh d (l ++
     (hs : ofTrace (l ++ [a]) ⊨ .si) : Inv d (l ++ [a]) (σ.update d a) := by
   have hl := ((sat_concat ha h.chains h.acyclic).mp hs).1
   have hc := h.chains.concat ha hl
-  refine ⟨hc, AbsHistory.Sat.acyclic_siGraph hs, h.nextWindow a, ?_⟩
+  refine ⟨hc, AbsHistory.Sat.acyclic_siGraph hs, fun k =>
+    Core.window_update.trans (h.nextWindow a k), ?_⟩
   intro k i w r hw hi hr
-  let p := fun j => decide (j < (σ.nextWindow d a k).length) && σ.path d a r k j
-  simp only [Core.covers, Core.update, hr, ite_true]
+  let p := fun j => decide (j + 1 < (σ.nextWindow d a k).length) && σ.path d a r k j
+  simp only [Core.covers, Core.front_update, Core.nextFront, hr, ite_true]
   constructor
   · intro he
     cases hj : (List.range (d - 1)).find? p with
@@ -74,10 +75,8 @@ theorem update (ha : Admissible.noBlindOverwrite (l ++ [a])) (hf : Fresh d (l ++
   · intro he
     have hp : p i = true := by
       simp only [p, Bool.and_eq_true, decide_eq_true_eq, h.path ha hl hf hw hi hr, he, and_true]
-      rw [h.nextWindow, List.length_take]
-      obtain ⟨v, hv, _⟩ := hw
-      have := (List.getElem?_eq_some_iff.mp hv).1
-      omega
+      rwa [h.nextWindow]
+    have := List.length_take_le d (versions (l ++ [a]) k)
     obtain ⟨j, hj, hji⟩ := find_le (n := d - 1) (by omega) hp
     unfold p at hj
     simp [hj, hji]
@@ -90,7 +89,7 @@ theorem inv_nil (d : ℕ) : Inv d ([] : List (Arrival κ ν)) Core.empty := by
   · refine acyclic_iff.mpr fun x hx => ?_
     obtain ⟨_, he, _⟩ := TransGen.head'_iff.mp hx
     exact notMem_empty _ (graph_mem he).1
-  · simp [Core.empty]
+  · simp [Core.empty, Core.window]
 
 /-- After each input with no blind overwrite and arrival staleness at most `d`, the checker
 reports a violation of SI or has a state that satisfies the invariant. -/

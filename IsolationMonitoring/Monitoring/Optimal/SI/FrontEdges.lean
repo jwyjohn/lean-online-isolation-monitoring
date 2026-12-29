@@ -7,12 +7,13 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontVersions
 # The new edges of the SI graph with no blind overwrite
 
 `Role` names a group of transactions. `Group` specifies the ends of the paths to each role.
-For the readers of the newest version, the last edge must be in session order or the
-write-read relation. Thus the group contains the sources of these last edges.
+The group for the readers of the newest version contains its writer and the direct
+predecessors of its readers in session order or the write-read relation. Each update
+of this version already has an edge from the writer.
 
-`graph_concat` gives the edges of the SI graph after one arrival. The graph gets edges
-from predecessors to the children of stale versions and edges into the new node.
-`sat_concat` uses these edges to test for a cycle.
+For an arrival that satisfies `Latest l a`, `graph_concat` gives the new SI graph.
+It adds edges from predecessors to the children of stale versions and edges into the new node.
+For a prefix with writer chains and an acyclic graph, `sat_concat` tests for a fork and a cycle.
 -/
 
 @[expose] public section
@@ -30,16 +31,18 @@ inductive Role (κ : Type) where
   | last (s : ℕ)
   /-- The writer of the version with the given lag. -/
   | version (k : κ) (i : ℕ)
-  /-- The readers of the newest version of a key. -/
+  /-- The newest writer and the direct predecessors of readers of its version. -/
   | readers (k : κ)
+deriving DecidableEq
 
 /-- The set of possible ends for a path. A path to any transaction of a session also reaches
-its last transaction. For readers the path stops just before the last edge. -/
+its last transaction. A reader group includes the newest writer and each direct predecessor
+of a reader of that version. -/
 def Group (l : List (Arrival κ ν)) : Role κ → TxnId → Prop
   | .last s => fun x => x ∈ ofTrace l ∧ x.sid = s
   | .version k i => Writer l k i
-  | .readers k => fun x => ∃ w t, Writer l k 0 w ∧ (ofTrace l).toAbs.wrK k w t ∧
-      (ofTrace l).toAbs.rel x t
+  | .readers k => fun x => Writer l k 0 x ∨
+      ∃ w t, Writer l k 0 w ∧ (ofTrace l).toAbs.wrK k w t ∧ (ofTrace l).toAbs.rel x t
 
 /-- The SI graph of a trace. -/
 abbrev graph (l : List (Arrival κ ν)) := (ofTrace l).toAbs.siGraph
@@ -52,7 +55,7 @@ def Pred (l : List (Arrival κ ν)) (a : Arrival κ ν) (x : TxnId) : Prop :=
 def Target (l : List (Arrival κ ν)) (a : Arrival κ ν) (x : TxnId) : Prop :=
   ∃ k w, Reads l a k w ∧ (ofTrace l).toAbs.Child k w x
 
-/-- The predecessors of the readers of the newest version of a written key. -/
+/-- The members of the reader groups of the keys that the arrival writes. -/
 def Other (l : List (Arrival κ ν)) (a : Arrival κ ν) (x : TxnId) : Prop :=
   ∃ k, a.txn.Writes k ∧ Group l (.readers k) x
 
@@ -61,6 +64,8 @@ theorem Group.mem {r : Role κ} (h : Group l r x) : x ∈ ofTrace l := by
   | last => exact h.1
   | version => exact Writer.mem h
   | readers =>
+    rcases h with hw | h
+    · exact hw.mem
     obtain ⟨_, _, _, _, hr⟩ := h
     exact (mem_of_rel hr).1
 
@@ -97,8 +102,9 @@ theorem rel_concat : (ofTrace (l ++ [a])).toAbs.rel x y ↔
     exists_and_right, Pred]
   tauto
 
-/-- With no blind overwrite, a write of a key consumes all the reads of its newest version.
-An arrival that reads a stale version adds edges to its child. -/
+/-- Assume no blind overwrite and `Latest l a`. On each written key with an earlier writer,
+the external reads use exactly the newest version. The graph adds edges into the arrival
+and from its predecessors to the children of stale versions that it reads. -/
 theorem graph_concat (hl : Latest l a) :
     graph (l ++ [a]) = extend (graph l) (Pred l a) (Target l a) (Other l a) (node l a) := by
   funext x y
@@ -113,13 +119,13 @@ theorem graph_concat (hl : Latest l a) :
         ne_nextId_of_mem (mem_of_rel he).2 h.2
       rcases (child_concat ha).mp hc with hc | ⟨hw, hk, rfl⟩
       · exact Or.inl (Or.inr ⟨t, he, k, w, hro, hc, hn⟩)
-      · exact Or.inr (Or.inr ⟨Or.inr ⟨k, hk, w, t, (hl hk).mp hw, hro, he⟩, rfl⟩)
+      · exact .inr (.inr ⟨.inr ⟨k, hk, .inr ⟨w, t, (hl hk).mp hw, hro, he⟩⟩, rfl⟩)
     · have hnew := ((wr_concat ha).mp hr).resolve_left fun h =>
         nextId_notMem _ _ (mem_of_mem_reads h)
       have hc' := ((child_concat ha).mp hc).resolve_right fun h => hn h.2.2
       exact Or.inr (Or.inl ⟨hp, k, w, hnew.1, hc'⟩)
   · rintro ((he | ⟨t, he, k, w, hr, hc, hn⟩) | ⟨hp, k, w, hr, hc⟩ |
-      ⟨hp | ⟨k, hk, w, t, hw, hr, he⟩, rfl⟩)
+      ⟨hp | ⟨k, hk, hw | ⟨w, t, hw, hr, he⟩⟩, rfl⟩)
     · exact Or.inl ((rel_concat ha).mpr (Or.inl he))
     · exact Or.inr ⟨t, (rel_concat ha).mpr (Or.inl he), k, w,
         (wr_concat ha).mpr (Or.inl hr), (child_concat ha).mpr (Or.inl hc), hn⟩
@@ -127,12 +133,14 @@ theorem graph_concat (hl : Latest l a) :
         (wr_concat ha).mpr (Or.inr ⟨hr, rfl⟩), (child_concat ha).mpr (Or.inl hc),
         ne_nextId_of_mem (mem_of_toAbs_writes hc.2)⟩
     · exact Or.inl ((rel_concat ha).mpr (Or.inr ⟨hp, rfl⟩))
+    · exact .inl ((rel_concat ha).mpr (.inr ⟨.inr ⟨k, (hl hk).mpr hw⟩, rfl⟩))
     · exact Or.inr ⟨t, (rel_concat ha).mpr (Or.inl he), k, w, (wr_concat ha).mpr (Or.inl hr),
         (child_concat ha).mpr (Or.inr ⟨(hl hk).mpr hw, hk, rfl⟩),
         Ne.symm (ne_nextId_of_mem (mem_of_mem_reads hr))⟩
 
-/-- With no blind overwrite, the next step must avoid a fork and a path from a child of a
-stale version to a predecessor of the arrival. -/
+/-- Assume no blind overwrite and a prefix with writer chains and an acyclic graph.
+The extension satisfies SI exactly when the arrival satisfies `Latest` and no child
+of a version that it reads reaches a predecessor of the arrival. -/
 theorem sat_concat (h : Chains l) (hac : Acyclic (graph l)) :
     ofTrace (l ++ [a]) ⊨ .si ↔ Latest l a ∧ ¬ ∃ t, Target l a t ∧ Reach (graph l) t (Pred l a) := by
   rw [ha.sat_si_iff]

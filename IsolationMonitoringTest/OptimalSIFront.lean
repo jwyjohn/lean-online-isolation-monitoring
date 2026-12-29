@@ -1,0 +1,85 @@
+module
+
+public import IsolationMonitoring
+meta import IsolationMonitoring
+
+/-!
+# Long inputs for the SI front checker
+
+Each window holds two versions. `longInput` updates both keys three times. Session 1 reads
+the two newest values after each update. `boundedRun` checks the number of entries after
+each arrival. The equality checks compare the finite maps after repeated reads.
+The last probe tests the two reader groups after reads in opposite orders.
+-/
+
+namespace IsolationMonitoring.OptimalSIFront
+
+open SI.Front
+
+/-- Write the first version of both keys. -/
+def initial : Arrival ℕ ℕ := ⟨0, ⟨[.write 0 0, .write 1 0]⟩⟩
+
+/-- Read the current values and write their successors. -/
+def updateBoth (v : ℕ) : Arrival ℕ ℕ :=
+  ⟨0, ⟨[.read 0 v, .read 1 v, .write 0 (v + 1), .write 1 (v + 1)]⟩⟩
+
+/-- Read one version of each key in session 1. -/
+def readBoth (v : ℕ) : Arrival ℕ ℕ := ⟨1, ⟨[.read 0 v, .read 1 v]⟩⟩
+
+/-- Three updates and 297 reads follow the first write. -/
+def longInput : List (Arrival ℕ ℕ) :=
+  initial :: (List.range 3).flatMap fun v => updateBoth v :: List.replicate 99 (readBoth (v + 1))
+
+/-- Check acceptance and all three bounds of `state_size` at each step for two keys,
+two sessions and a window of size two. -/
+def boundedRun (l : List (Arrival ℕ ℕ)) : Bool :=
+  let c := checker ℕ ℕ 2
+  let check := fun (p : Option (Core ℕ ℕ) × Bool) (a : Arrival ℕ ℕ) =>
+    let state := c.step p.1 a
+    let ok := match state with
+      | none => false
+      | some σ => decide (σ.windows.keys.card ≤ 2 ∧
+          (∑ k ∈ σ.windows.keys, (σ.window k).length) ≤ 2 * 2 ∧
+          σ.lags.keys.card ≤ (2 + (2 * 2 + 2)) * 2)
+    (state, p.2 && ok)
+  (l.foldl check (c.init, true)).2
+
+#guard longInput.length = 301
+#guard decide (SI.Within 2 2 4 2 longInput)
+#guard (checker ℕ ℕ 2).verdictAfter longInput
+#guard boundedRun longInput
+#guard match (checker ℕ ℕ 2).run longInput with
+  | none => false
+  | some σ => σ.window 0 == [3, 2] && σ.window 1 == [3, 2]
+
+/-- A session reads the two updated versions `n` times. -/
+def repeatedReads (n : ℕ) : List (Arrival ℕ ℕ) :=
+  [initial, updateBoth 0] ++ List.replicate n (readBoth 1)
+
+#guard decide ((checker ℕ ℕ 2).run (repeatedReads 1) ≠ (checker ℕ ℕ 2).run (repeatedReads 0))
+#guard decide ((checker ℕ ℕ 2).run (repeatedReads 200) = (checker ℕ ℕ 2).run (repeatedReads 1))
+
+/-! ### Writers with no parent and paths to reader groups -/
+
+#guard decide ((checker ℕ ℕ 2).run [initial] =
+  (checker ℕ ℕ 2).run [{ initial with sid := 1 }])
+#guard decide ((checker ℕ ℕ 2).run [initial, updateBoth 0] =
+  (checker ℕ ℕ 2).run [initial, updateBoth 0, { readBoth 1 with sid := 0 }])
+
+/-- Two sessions update different keys. Session 2 reads the newest versions in two arrivals. -/
+def readOrder (i j : ℕ) : List (Arrival ℕ ℕ) :=
+  [initial, ⟨0, ⟨[.read 0 0, .write 0 1]⟩⟩, ⟨1, ⟨[.read 1 0, .write 1 1]⟩⟩,
+    ⟨2, ⟨[.read i 1]⟩⟩, ⟨2, ⟨[.read j 1]⟩⟩]
+
+/-- Session 3 writes a fresh value on key 1 and reads the old version of key 0. -/
+def probe : List (Arrival ℕ ℕ) :=
+  [⟨3, ⟨[.read 1 1, .write 1 2]⟩⟩, ⟨3, ⟨[.read 0 0]⟩⟩]
+
+#guard decide (SI.Within 2 2 2 3 (readOrder 0 1) ∧ SI.Within 2 2 2 3 (readOrder 1 0))
+#guard decide ((checker ℕ ℕ 2).run (readOrder 0 1) ≠ (checker ℕ ℕ 2).run (readOrder 1 0))
+#guard decide (SI.Within 2 2 3 4 (readOrder 0 1 ++ probe) ∧
+  SI.Within 2 2 3 4 (readOrder 1 0 ++ probe))
+#guard !(checker ℕ ℕ 2).verdictAfter (readOrder 0 1 ++ probe)
+#guard (checker ℕ ℕ 2).verdictAfter (readOrder 1 0 ++ probe)
+
+end IsolationMonitoring.OptimalSIFront

@@ -6,10 +6,11 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontInv
 # Paths to the new roles of the front checker
 
 The new transaction ends the session of the arrival. Each write shifts the lags of the
-versions of its key and removes the old readers from the role for that key.
+versions of its key. The reader group of a written key now contains only the new writer.
 
 * `isNew` gives the paths from the new transaction.
-* `Inv.fromOld` gives the paths from old writers.
+* `Inv.fromOld` tests paths to valid roles from old writers at lags `i` with `i + 2 ≤ d`
+  and a parent in the window.
 * `Inv.path` gives all the paths that the checker needs after a change of the source lags.
 -/
 
@@ -48,8 +49,12 @@ theorem last_new : Reach (graph (l ++ [a])) w (Group (l ++ [a]) (.last a.sid)) �
   · intro p
     exact ⟨_, p, nextId_mem_ofTrace_split l [] a, rfl⟩
 
-theorem no_readers (hu : a.txn.Writes u) :
-    ¬ Group (l ++ [a]) (.readers u) x := by
+/-- For each written key the new reader group consists of the arrival alone. -/
+theorem readers_new (hu : a.txn.Writes u) :
+    Group (l ++ [a]) (.readers u) x ↔ x = node l a := by
+  simp only [Group]
+  rw [writer_zero ha hu]
+  apply or_iff_left
   rintro ⟨y, t, hy, hr, _⟩
   obtain rfl := (writer_zero ha hu).mp hy
   rcases (wr_concat ha).mp hr with hr | ⟨hr, _⟩
@@ -59,7 +64,7 @@ theorem no_readers (hu : a.txn.Writes u) :
 variable (hl : Latest l a)
 include hl
 
-/-- From the new node a path can only reach the node itself. -/
+/-- The new node reaches a role exactly when it belongs to the role. -/
 theorem isNew :
     r.isNew a = true ↔ Reach (graph (l ++ [a])) (node l a) (Group (l ++ [a]) r) := by
   rw [graph_concat ha hl]
@@ -76,8 +81,11 @@ theorem isNew :
     · cases j <;> simp [Role.isNew, Group, hu, writer_zero ha hu, writer_succ ha hu, hn]
     · simp [Role.isNew, Group, hu, writer_keep ha hu, hn]
   | readers u =>
-    refine ⟨fun he => (by cases he), ?_⟩
-    rintro ⟨_, _, _, _, he⟩
+    by_cases hu : a.txn.Writes u
+    · simp [Role.isNew, readers_new ha hu, hu]
+    refine ⟨fun he => (by simp [Role.isNew, hu] at he), ?_⟩
+    rintro (hw | ⟨_, _, _, _, he⟩)
+    · exact absurd ((writer_keep ha hu).mp hw).mem (nextId_notMem _ _)
     rcases (rel_concat ha).mp he with he | ⟨hp, _⟩
     · exact absurd (mem_of_rel he).1 (nextId_notMem _ _)
     · exact absurd hp (new_node l a).pred
@@ -92,21 +100,23 @@ theorem readers_keep (hu : ¬ a.txn.Writes u) :
     Group (l ++ [a]) (.readers u) x ↔
       Group l (.readers u) x ∨ ((u, 0) ∈ σ.reads d a ∧ Pred l a x) := by
   constructor
-  · rintro ⟨y, t, hy, hr, he⟩
+  · rintro (hw | ⟨y, t, hy, hr, he⟩)
+    · exact .inl (.inl ((writer_keep ha hu).mp hw))
     have hw := (writer_keep ha hu).mp hy
     rcases (wr_concat ha).mp hr with hold | ⟨hnew, rfl⟩
     · have ho := ((rel_concat ha).mp he).resolve_right fun hn =>
         ne_nextId_of_mem (mem_of_mem_reads hold) hn.2
-      exact Or.inl ⟨y, t, hw, hold, ho⟩
+      exact .inl (.inr ⟨y, t, hw, hold, ho⟩)
     · have hp := ((rel_concat ha).mp he).resolve_left fun hn =>
         nextId_notMem _ _ (mem_of_rel hn).2
       obtain ⟨i, hi, _⟩ := hnew.lag hf
       exact Or.inr ⟨h.mem_reads.mpr ⟨by omega, y, hw, hnew⟩, hp.1⟩
-  · rintro (⟨y, t, hw, hr, he⟩ | ⟨hm, hp⟩)
-    · exact ⟨y, t, (writer_keep ha hu).mpr hw, (wr_concat ha).mpr (Or.inl hr),
+  · rintro ((hw | ⟨y, t, hw, hr, he⟩) | ⟨hm, hp⟩)
+    · exact .inl ((writer_keep ha hu).mpr hw)
+    · exact .inr ⟨y, t, (writer_keep ha hu).mpr hw, (wr_concat ha).mpr (Or.inl hr),
         (rel_concat ha).mpr (Or.inl he)⟩
     · obtain ⟨_, y, hw, hr⟩ := h.mem_reads.mp hm
-      exact ⟨y, node l a, (writer_keep ha hu).mpr hw, (wr_concat ha).mpr (Or.inr ⟨hr, rfl⟩),
+      exact .inr ⟨y, node l a, (writer_keep ha hu).mpr hw, (wr_concat ha).mpr (Or.inr ⟨hr, rfl⟩),
         (rel_concat ha).mpr (Or.inr ⟨hp, rfl⟩)⟩
 
 theorem reach_readers (hu : ¬ a.txn.Writes u) :
@@ -124,8 +134,10 @@ theorem reach_readers (hu : ¬ a.txn.Writes u) :
     · rintro ⟨hm, x, p, hp⟩
       exact ⟨x, p, hm, hp⟩)
 
-/-- The checker computes the paths to the new groups from each old source. -/
-theorem fromOld (hw : Writer l k i w) (hi : i + 2 ≤ d) (hr : r.valid d = true) :
+/-- For an old writer at lag `i` with `i + 2 ≤ d` and a parent in the window, the checker
+tests reachability to a valid role in the new graph. -/
+theorem fromOld (hw : Writer l k i w) (hi : i + 1 < ((versions l k).take d).length)
+    (hr : r.valid d = true) :
     σ.fromOld d a k i r = true ↔ Reach (graph (l ++ [a])) w (Group (l ++ [a]) r) := by
   cases r with
   | last s =>
@@ -153,12 +165,15 @@ theorem fromOld (hw : Writer l k i w) (hi : i + 2 ≤ d) (hr : r.valid d = true)
   | readers u =>
     rw [Core.fromOld]
     by_cases hu : a.txn.Writes u
-    · simp [hu, Reach, no_readers ha hu]
+    · rw [ite_eq_left hu]
+      simpa only [Reach, readers_new ha hu, exists_eq_right] using h.incoming hf ha hl hw hi
     · rw [ite_eq_right hu, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
         h.inherited hf ha hl hw hi hr, h.direct hf hw hi, h.reach_readers ha hl hf hu]
 
-/-- The path query uses the new lag of the writer. -/
-theorem path (hw : Writer (l ++ [a]) k i w) (hi : i + 2 ≤ d) (hr : r.valid d = true) :
+/-- For a writer with a parent in the new window, the path query tests reachability
+to a valid role in the new graph. -/
+theorem path (hw : Writer (l ++ [a]) k i w)
+    (hi : i + 1 < ((versions (l ++ [a]) k).take d).length) (hr : r.valid d = true) :
     σ.path d a r k i = true ↔ Reach (graph (l ++ [a])) w (Group (l ++ [a]) r) := by
   rw [Core.path.eq_def]
   by_cases hk : a.txn.Writes k
@@ -167,8 +182,14 @@ theorem path (hw : Writer (l ++ [a]) k i w) (hi : i + 2 ≤ d) (hr : r.valid d =
     | zero =>
       obtain rfl := (writer_zero ha hk).mp hw
       exact isNew ha hl
-    | succ j => exact h.fromOld ha hl hf ((writer_succ ha hk).mp hw) (by omega) hr
+    | succ j =>
+      obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (Txn.lastWrite_isSome.mpr hk)
+      refine h.fromOld ha hl hf ((writer_succ ha hk).mp hw) ?_ hr
+      simp only [versions_concat, hv, Option.toList_some, List.length_take, List.length_append,
+        List.length_singleton] at hi ⊢
+      omega
   · rw [ite_eq_right hk]
+    rw [versions_concat, Txn.lastWrite_eq_none.mpr hk, Option.toList_none, List.nil_append] at hi
     exact h.fromOld ha hl hf ((writer_keep ha hk).mp hw) hi hr
 
 end Inv
