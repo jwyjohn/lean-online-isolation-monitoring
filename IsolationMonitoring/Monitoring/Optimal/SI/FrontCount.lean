@@ -37,6 +37,7 @@ def tableBits (d K V : ℕ) : ℕ :=
   K * d * Nat.clog 2 (V + 1) + (K * d + K) * K * Nat.clog 2 d + 1 +
     K * (K * (d - 1)) * Nat.clog 2 (K * (d - 1) + 1)
 
+/-- The number of codes for one session is at most `2 ^ sessionBits d K`. -/
 theorem session_card (d K : ℕ) : Fintype.card (SessionCode d K) ≤ 2 ^ sessionBits d K := by
   let N := K * (d - 1)
   have h : K * N + 1 ≤ 2 ^ Nat.clog 2 (K * N + 1) := Nat.le_pow_clog Nat.one_lt_two _

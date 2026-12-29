@@ -26,6 +26,8 @@ variable {d K V S s n : ℕ} {l : List (Arrival ℕ ℕ)} {x : Source d K}
 def LastVisit (l : List (Arrival ℕ ℕ)) (s : ℕ) (x : Source d K) (n : ℕ) : Prop :=
   (∃ p, Visit l s x p ∧ position p = n) ∧ ∀ p, Visit l s x p → position p ≤ n
 
+/-- In a differentiated history with bounded names, each source that reaches a session
+has a last witness in that session. -/
 theorem Seen.lastVisit (hd : (ofTrace l).Differentiated) (hn : NamesBelow S K V l)
     (h : Seen l s x) : ∃ n, LastVisit l s x n := by
   classical

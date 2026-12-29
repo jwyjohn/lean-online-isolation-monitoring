@@ -8,7 +8,7 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountColumns
 Use two groups of `m` keys. Give each key its own writer session. In round zero
 initialize the keys. In each later round, update all keys in order. Each writer
 in the second group reads a subset of the first group at the current round.
-Each write also reads the preceding version of its own key.
+Each update transaction also reads the preceding version of its own key.
 
 `within_rounds` gives the bounds and the input conditions. The session of a key
 has one transaction per round. Its position is the round number.
@@ -33,11 +33,14 @@ def selected (F : Choices d m) (k r u : ℕ) : Bool :=
 
 variable {F : Choices d m}
 
+/-- A selection uses a positive round below `d`, a target in the second group
+and a source in the first group. -/
 theorem selected_bounds (h : selected F k r u = true) :
     0 < r ∧ r < d ∧ m ≤ k ∧ k < 2 * m ∧ u < m := by
   unfold selected at h
   split at h <;> first | assumption | contradiction
 
+/-- In round `t + 1`, the selection from key `i` to key `m + j` is the bit `F t i j`. -/
 theorem selected_bit (F : Choices d m) (t : Fin (d - 1)) (i j : Fin m) :
     selected F (m + j.val) (t.val + 1) i.val = F t i j := by
   unfold selected
@@ -63,14 +66,18 @@ private theorem read_write_spec (xs : List (ℕ × ℕ)) (k r : ℕ) :
   | cons p xs ih =>
     exact ⟨ih.1, ih.2.1, ih.2.2.1, congrArg (p :: ·) ih.2.2.2⟩
 
+/-- The transaction for key `k` writes exactly that key. -/
 theorem round_writes : (roundTxn F k r).Writes u ↔ u = k := by
   unfold Txn.Writes
   rw [roundTxn, (read_write_spec (roundReads F k r) k r).1]
   exact List.mem_singleton
 
+/-- The last write on the key gives the round number. -/
 theorem round_last : (roundTxn F k r).lastWrite k = some r :=
   (read_write_spec (roundReads F k r) k r).2.1
 
+/-- The external reads are the preceding version of the key, if any, and the
+versions of the selected keys in this round. -/
 theorem round_reads : (u, v) ∈ (roundTxn F k r).extReads ↔
     (u = k ∧ r = v + 1) ∨ (selected F k r u = true ∧ v = r) := by
   have he : (roundTxn F k r).extReads = roundReads F k r :=
@@ -91,6 +98,7 @@ def roundBlock (F : Choices d m) (r j : ℕ) : List (Arrival ℕ ℕ) :=
 def rounds (F : Choices d m) (n : ℕ) : List (Arrival ℕ ℕ) :=
   (List.range n).flatMap fun r => roundBlock F r (2 * m)
 
+/-- One more round appends the block for all `2 * m` keys. -/
 theorem rounds_succ (F : Choices d m) (n : ℕ) :
     rounds F (n+1) = rounds F n ++ roundBlock F n (2*m) := by
   simp [rounds, List.range_succ]
@@ -99,6 +107,8 @@ private theorem block_succ (F : Choices d m) (n j : ℕ) :
     roundBlock F n (j+1) = roundBlock F n j ++ [⟨j, roundTxn F j n⟩] := by
   simp [roundBlock, List.range_succ]
 
+/-- The arrivals are exactly the transactions for rounds below `n` and keys below
+`2 * m`. Each key uses its own session. -/
 theorem mem_rounds {a : Arrival ℕ ℕ} : a ∈ rounds F n ↔
     ∃ r < n, ∃ k < 2 * m, (⟨k, roundTxn F k r⟩ : Arrival ℕ ℕ) = a := by
   simp [rounds, roundBlock]
@@ -142,6 +152,7 @@ private theorem noBlind_step (h : Admissible.noBlindOverwrite (rounds F n ++ rou
     · exact .inl (List.mem_map.mpr
         ⟨(k,n-1), round_reads.mpr (.inl ⟨rfl, by omega⟩), rfl⟩)
 
+/-- Every choice of reads and number of rounds gives an input without blind overwrites. -/
 theorem noBlind_rounds (F : Choices d m) (n : ℕ) : Admissible.noBlindOverwrite (rounds F n) := by
   induction n with
   | zero => exact Admissible.noBlindOverwrite_nil
@@ -154,6 +165,7 @@ theorem noBlind_rounds (F : Choices d m) (n : ℕ) : Admissible.noBlindOverwrite
     rw [rounds_succ]
     exact aux _ le_rfl
 
+/-- In `d` rounds, sessions and keys are below `2 * m`, and values are below `d`. -/
 theorem names_rounds (F : Choices d m) : NamesBelow (2*m) (2*m) d (rounds F d) := by
   intro a ha
   obtain ⟨r, hr, k, hk, rfl⟩ := mem_rounds.mp ha
@@ -196,6 +208,8 @@ private theorem block_filter (F : Choices d m) (n j k : ℕ) :
     · simp
     · simp [h.ne, h.le, Nat.not_lt.mpr h]
 
+/-- Each session below `2 * m` has one transaction per round in round order.
+All other sessions are empty. -/
 theorem rounds_session (F : Choices d m) (n k : ℕ) :
     (ofTrace (rounds F n)).session k =
       if k < 2*m then (List.range n).map (roundTxn F k) else [] := by
@@ -206,11 +220,14 @@ theorem rounds_session (F : Choices d m) (n k : ℕ) :
       ← session_ofTrace, ih, block_filter, List.range_succ, List.map_append]
     split <;> simp
 
+/-- A transaction belongs to the history exactly when its session is below `2 * m`
+and its position is below the number of rounds. -/
 theorem rounds_mem {t : TxnId} :
     t ∈ ofTrace (rounds F n) ↔ t.sid < 2*m ∧ t.idx < n := by
   rw [mem_def, rounds_session]
   split <;> simp_all
 
+/-- The session and position of a transaction give its key and round. -/
 theorem rounds_txn {t : TxnId} (h : t ∈ ofTrace (rounds F n)) :
     (ofTrace (rounds F n)).txn t = roundTxn F t.sid t.idx := by
   obtain ⟨hk, hn⟩ := rounds_mem.mp h

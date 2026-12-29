@@ -7,7 +7,8 @@ public import IsolationMonitoring.Monitoring.Staleness.Basic
 /-!
 # Writers and children in the window for Snapshot Isolation
 
-With no blind overwrite, each write after the first reads a version of the same key.
+With no blind overwrite, each writer after the first writer of a key reads an earlier
+version of that key.
 
 * `Writer l k i w` means that `w` wrote the version with lag `i` of key `k`.
 * `Chains l` relates each child to the next writer in arrival order.
@@ -21,12 +22,10 @@ With no blind overwrite, each write after the first reads a version of the same 
 namespace IsolationMonitoring.SI.Front
 
 open History Staleness Relation
+open Incremental (newId)
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν]
   {l : List (Arrival κ ν)} {a : Arrival κ ν} {k : κ} {i j : ℕ} {w t u : TxnId}
-
-/-- The identifier of the new transaction. -/
-def node (l : List (Arrival κ ν)) (a : Arrival κ ν) : TxnId := (ofTrace l).nextId a.sid
 
 /-- The writer of the version with lag `i`. Lag zero is the newest version. -/
 def Writer (l : List (Arrival κ ν)) (k : κ) (i : ℕ) (w : TxnId) : Prop :=
@@ -45,30 +44,36 @@ def Chains (l : List (Arrival κ ν)) : Prop :=
 def Latest (l : List (Arrival κ ν)) (a : Arrival κ ν) : Prop :=
   ∀ ⦃k w⦄, a.txn.Writes k → (Reads l a k w ↔ Writer l k 0 w)
 
+/-- The writer of a version belongs to the history. -/
 theorem Writer.mem (h : Writer l k i w) : w ∈ ofTrace l := by
   obtain ⟨_, _, hw⟩ := h
   exact mem_of_writer? hw
 
+/-- The writer that supplies the read belongs to the old history. -/
 theorem Reads.mem (h : Reads l a k w) : w ∈ ofTrace l := by
   obtain ⟨_, _, hw⟩ := h
   exact mem_of_writer? hw
 
+/-- The key and lag determine the writer. -/
 theorem Writer.unique (h : Writer l k i w) (h' : Writer l k i t) : w = t := by
   obtain ⟨v, hv, hw⟩ := h
   obtain ⟨b, hb, ht⟩ := h'
   obtain rfl := Option.some.inj (hv.symm.trans hb)
   exact Option.some.inj (hw.symm.trans ht)
 
+/-- Each entry in the list of versions has a writer at its index. -/
 theorem writer_of_get {v : ν} (h : (versions l k)[i]? = some v) : ∃ w, Writer l k i w := by
   have hm := mem_versions.mp (List.mem_of_getElem? h)
   obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (writer?_ofTrace_isSome_iff.mpr hm)
   exact ⟨w, v, h, hw⟩
 
+/-- A writer at lag `i` implies that each lag at most `i` has a writer. -/
 theorem Writer.newer (h : Writer l k i w) (hj : j ≤ i) : ∃ t, Writer l k j t := by
   obtain ⟨v, hv, _⟩ := h
   exact writer_of_get (List.getElem?_eq_getElem
     (Nat.lt_of_le_of_lt hj (List.getElem?_eq_some_iff.mp hv).1))
 
+/-- A successful writer lookup gives a writer at some lag of the key. -/
 theorem writer_lag {v : ν} (hw : (ofTrace l).writer? k v = some w) : ∃ i, Writer l k i w := by
   have hm : v ∈ versions l k :=
     mem_versions.mpr (writer?_ofTrace_isSome_iff.mp (by simp [hw]))
@@ -102,18 +107,14 @@ theorem Chains.noFork (h : Chains l) : (ofTrace l).toAbs.NoFork := by
 variable (ha : Admissible.noBlindOverwrite (l ++ [a]))
 include ha
 
-theorem good : GoodArrival (ofTrace l) a.sid a.txn := by
-  obtain ⟨hl, hd, _, hr⟩ := Admissible.writerFirst_concat_iff.mp ha.writerFirst
-  rw [ofTrace_concat] at hd
-  exact ⟨hd, hl.readsResolved, hr⟩
-
 /-- Old reads stay unchanged. The new reads use only old writers. -/
 theorem wr_concat : (ofTrace (l ++ [a])).toAbs.wrK k w t ↔
-    (ofTrace l).toAbs.wrK k w t ∨ Reads l a k w ∧ t = node l a := by
+    (ofTrace l).toAbs.wrK k w t ∨ Reads l a k w ∧ t = newId l a := by
+  have hg := goodArrival_of_writerFirst ha.writerFirst
   rw [ofTrace_concat, add, AbsHistory.wrK]
-  by_cases e : t = node l a
+  by_cases e : t = newId l a
   · subst t
-    rw [node, reads_push_new (good ha), AbsHistory.wrK, toAbs_reads_of_notMem (nextId_notMem _ _)]
+    rw [newId, reads_push_new hg, AbsHistory.wrK, toAbs_reads_of_notMem (nextId_notMem _ _)]
     simp only [newReads, List.mem_filterMap, resolve, Option.map_eq_some_iff, Prod.mk.injEq,
       List.not_mem_nil, false_or, and_true]
     constructor
@@ -121,35 +122,40 @@ theorem wr_concat : (ofTrace (l ++ [a])).toAbs.wrK k w t ↔
       exact ⟨v, hv, hw⟩
     · rintro ⟨v, hv, hw⟩
       exact ⟨(k, v), hv, w, hw, rfl, rfl⟩
-  · rw [reads_push_of_ne (good ha) e]
+  · rw [reads_push_of_ne hg e]
     exact (or_iff_left fun h => e h.2).symm
 
+/-- With no blind overwrite, the only new child of a writer is an arrival that
+reads its version and writes the same key. -/
 theorem child_concat : (ofTrace (l ++ [a])).toAbs.Child k w t ↔
-    (ofTrace l).toAbs.Child k w t ∨ Reads l a k w ∧ a.txn.Writes k ∧ t = node l a := by
+    (ofTrace l).toAbs.Child k w t ∨ Reads l a k w ∧ a.txn.Writes k ∧ t = newId l a := by
   rw [AbsHistory.Child, wr_concat ha, toAbs_writes_iff]
   have le := ofTrace_le_of_prefix (List.prefix_append l [a])
   constructor
   · rintro ⟨hr | ⟨hr, rfl⟩, hw⟩
     · rw [txn_of_le le (mem_of_mem_reads hr)] at hw
       exact Or.inl ⟨hr, hw⟩
-    · rw [node, txn_ofTrace_split] at hw
+    · rw [newId, txn_ofTrace_split] at hw
       exact Or.inr ⟨hr, hw, rfl⟩
   · rintro (hc | ⟨hr, hw, rfl⟩)
     · exact ⟨Or.inl hc.1, hc.2.mono (toAbs_mono le ha.writerFirst.1)⟩
-    · exact ⟨Or.inr ⟨hr, rfl⟩, by rw [node, txn_ofTrace_split]; exact hw⟩
+    · exact ⟨Or.inr ⟨hr, rfl⟩, by rw [newId, txn_ofTrace_split]; exact hw⟩
 
+/-- The writers keep their lags on each key that the arrival leaves unchanged. -/
 theorem writer_keep (hn : ¬ a.txn.Writes k) :
     Writer (l ++ [a]) k i w ↔ Writer l k i w := by
   have he := Txn.lastWrite_eq_none.mpr hn
   simp [Writer, versions_concat, he, writer?_ofTrace_concat ha.writerFirst.1,
     -ofTrace_concat]
 
+/-- The arrival is the writer at lag zero on each key that it writes. -/
 theorem writer_zero (hw : a.txn.Writes k) :
-    Writer (l ++ [a]) k 0 w ↔ w = node l a := by
+    Writer (l ++ [a]) k 0 w ↔ w = newId l a := by
   obtain ⟨v, he⟩ := Option.isSome_iff_exists.mp (Txn.lastWrite_isSome.mpr hw)
   simp [Writer, versions_concat, he, writer?_ofTrace_split ha.writerFirst.1 he,
-    -ofTrace_concat, node, eq_comm]
+    -ofTrace_concat, newId, eq_comm]
 
+/-- On each key that the arrival writes, the lag of each old writer increases by one. -/
 theorem writer_succ (hw : a.txn.Writes k) :
     Writer (l ++ [a]) k (i + 1) w ↔ Writer l k i w := by
   obtain ⟨v, he⟩ := Option.isSome_iff_exists.mp (Txn.lastWrite_isSome.mpr hw)
@@ -170,13 +176,16 @@ theorem latest_of_reads (hr : ∀ {k w}, a.txn.Writes k → Reads l a k w → Wr
   refine ⟨hr hw, fun hv => ?_⟩
   rcases ha.2 l a (List.prefix_refl _) k hw with hread | hn
   · obtain ⟨⟨k, v⟩, he, rfl⟩ := List.mem_map.mp hread
-    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp ((good ha).reads (k, v) he)
+    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp
+      ((goodArrival_of_writerFirst ha.writerFirst).reads (k, v) he)
     have h : Reads l a k t := ⟨v, he, ht⟩
     rwa [hv.unique (hr hw h)]
   · obtain ⟨v, he, _⟩ := hv
     obtain ⟨b, hb, hw⟩ := mem_versions.mp (List.mem_of_getElem? he)
     exact absurd (Txn.writes_of_lastWrite hw) (hn b hb)
 
+/-- With writer chains and no blind overwrite, an extension without a fork
+satisfies `Latest`. -/
 theorem Chains.latest (h : Chains l) (hf : (ofTrace (l ++ [a])).toAbs.NoFork) :
     Latest l a := by
   apply latest_of_reads ha
@@ -188,7 +197,7 @@ theorem Chains.latest (h : Chains l) (hf : (ofTrace (l ++ [a])).toAbs.NoFork) :
   | succ i =>
     obtain ⟨t, ht⟩ := hi.newer (Nat.le_succ i)
     have hc := (h (t := t) hi).mpr ⟨i, rfl, ht⟩
-    exact absurd (hf k w t (node l a) ((child_concat ha).mpr (Or.inl hc))
+    exact absurd (hf k w t (newId l a) ((child_concat ha).mpr (Or.inl hc))
       ((child_concat ha).mpr (Or.inr ⟨⟨v, he, hv⟩, hw, rfl⟩))) (ne_nextId_of_mem ht.mem)
 
 /-- With no blind overwrite, extending the newest versions keeps all the chains. -/

@@ -39,10 +39,12 @@ def Feeds (l : List (Arrival ℕ ℕ)) (x : Source d K) (w : TxnId) : Prop :=
 def Earlier (l : List (Arrival ℕ ℕ)) (k : Fin K) (x y : Source d K) : Prop :=
   ∀ w, (ofTrace l).toAbs.Writes w k.val → Feeds l y w → Feeds l x w
 
+/-- Test session order or a write-read edge between two transactions. -/
 local instance (l : List (Arrival ℕ ℕ)) (a b : TxnId) :
     Decidable ((ofTrace l).toAbs.rel a b) :=
   inferInstanceAs (Decidable ((ofTrace l).so a b ∨ a ∈ ((ofTrace l).toAbs.reads b).map Prod.snd))
 
+/-- Test an SI edge by a search over identifiers and reads in the history. -/
 local instance (l : List (Arrival ℕ ℕ)) (a b : TxnId) : Decidable (graph l a b) :=
   decidable_of_iff ((ofTrace l).toAbs.rel a b ∨
     ∃ t ∈ (ofTrace l).ids, (ofTrace l).toAbs.rel a t ∧
@@ -66,6 +68,7 @@ private theorem rankEdges_eq (l : List (Arrival ℕ ℕ)) : (rankEdges l).toRel 
     mem_ids, decide_eq_true_eq]
   exact ⟨And.right, fun h => ⟨graph_mem h, h⟩⟩
 
+/-- Test whether a source has a parent in the window and a path to a transaction. -/
 local instance (l : List (Arrival ℕ ℕ)) (x : Source d K) (w : TxnId) :
     Decidable (Feeds l x w) :=
   decidable_of_iff (x.2.val + 1 < ((versions l x.1.val).take d).length ∧
@@ -80,6 +83,7 @@ local instance (l : List (Arrival ℕ ℕ)) (x : Source d K) (w : TxnId) :
     · rintro ⟨t, ⟨v, he, hw⟩, h⟩
       exact ⟨t, mem_of_writer? hw, ⟨v, List.mem_of_getElem? he, he, hw⟩, h⟩)
 
+/-- Compare two sources on a key by a search over the writers of the key. -/
 local instance (l : List (Arrival ℕ ℕ)) (k : Fin K) (x y : Source d K) :
     Decidable (Earlier l k x y) :=
   decidable_of_iff (∀ w ∈ (ofTrace l).ids, k.val ∈ (ofTrace l).toAbs.writeKeys w →
@@ -92,10 +96,12 @@ def sourceRank (l : List (Arrival ℕ ℕ)) (k : Fin K) (x : Source d K) : ℕ :
 
 variable {x y : Source d K} {w t : TxnId} {k : Fin K}
 
+/-- A source that reaches a node also reaches each node at the end of a path from it. -/
 theorem Feeds.path (h : Feeds l x w) (p : ReflTransGen (graph l) w t) : Feeds l x t := by
   obtain ⟨hi, a, ha, hp⟩ := h
   exact ⟨hi, a, ha, hp.trans p⟩
 
+/-- The number of possible sources bounds the rank on each key. -/
 theorem sourceRank_le (l : List (Arrival ℕ ℕ)) (k : Fin K) (x : Source d K) :
     sourceRank l k x ≤ K * (d - 1) := by
   classical
@@ -106,11 +112,13 @@ private theorem earlier_subset (h : Earlier l k x y) :
     ∀ z, Earlier l k z x → Earlier l k z y :=
   fun _ hz a ha hy => hz a ha (h a ha hy)
 
+/-- If `x` reaches every writer of the key that `y` reaches, its rank is at most that of `y`. -/
 theorem Earlier.le (h : Earlier l k x y) : sourceRank l k x ≤ sourceRank l k y := by
   classical
   exact Finset.card_le_card fun z hz =>
     Finset.mem_filter.mpr ⟨Finset.mem_univ _, earlier_subset h z (Finset.mem_filter.mp hz).2⟩
 
+/-- In a differentiated history, each writer has a lag for each key that it writes. -/
 theorem lag_of_writes (hd : (ofTrace l).Differentiated) {u : ℕ}
     (hw : (ofTrace l).toAbs.Writes w u) : ∃ i, Writer l u i w := by
   obtain ⟨_, hv⟩ := exists_writer_of_writes hd hw
@@ -136,6 +144,8 @@ theorem rank_lt_of_feeds (hd : (ofTrace l).Differentiated) (hc : Chains l)
     (Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun _ _ h => h⟩))).2
   exact hy (he w hw hx)
 
+/-- Assume a differentiated history with writer chains. If a source reaches a writer,
+each source of equal or smaller rank on that key also reaches the writer. -/
 theorem feeds_of_rank_le (hd : (ofTrace l).Differentiated) (hc : Chains l)
     (hw : (ofTrace l).toAbs.Writes w k.val) (hx : Feeds l x w)
     (h : sourceRank l k y ≤ sourceRank l k x) : Feeds l y w := by
@@ -170,8 +180,11 @@ def Seen (l : List (Arrival ℕ ℕ)) (s : ℕ) (x : Source d K) : Prop :=
 /-- At a write use the transaction itself. At a read in a transaction without writes
 use the transaction that wrote the version of the read. -/
 structure Touch (l : List (Arrival ℕ ℕ)) (s : ℕ) (p : TxnId × Fin K) (w : TxnId) : Prop where
+  /-- The transaction belongs to session `s`. -/
   group : Group l (.last s) p.1
+  /-- The writer writes the key at this position. -/
   writes : (ofTrace l).toAbs.Writes w p.2.val
+  /-- The transaction is the writer or a read-only transaction that reads its version. -/
   kind : w = p.1 ∨ ((ofTrace l).toAbs.wrK p.2.val w p.1 ∧
     ∀ u, ¬ (ofTrace l).toAbs.Writes p.1 u)
 
@@ -181,11 +194,13 @@ def Visit (l : List (Arrival ℕ ℕ)) (s : ℕ) (x : Source d K) (p : TxnId × 
 
 variable {p q : TxnId × Fin K}
 
+/-- Each source that reaches the writer also reaches the transaction at this position. -/
 theorem Touch.feeds (h : Touch l s p w) (hx : Feeds l x w) : Feeds l x p.1 := by
   rcases h.kind with rfl | ⟨hr, _⟩
   · exact hx
   · exact hx.path (.single (Or.inl (Or.inr hr.wr)))
 
+/-- A witness for a source in a session gives a path from the source to the session. -/
 theorem Visit.seen (h : Visit l s x p) : Seen l s x := by
   obtain ⟨_, hw, hx⟩ := h
   exact ⟨_, hw.group, hw.feeds hx⟩
@@ -222,12 +237,14 @@ theorem Seen.visit (hd : (ofTrace l).Differentiated) (hn : NamesBelow S K V l)
 /-- Order the witnesses in a session by transaction index, then by key. -/
 def position (p : TxnId × Fin K) : ℕ := p.1.idx * K + p.2.val
 
+/-- A smaller transaction index gives a smaller position for any pair of keys. -/
 theorem position_lt (h : p.1.idx < q.1.idx) : position p < position q := by
   have he := Nat.mul_le_mul_right K (show p.1.idx + 1 ≤ q.1.idx from h)
   rw [Nat.succ_mul] at he
   unfold position
   omega
 
+/-- Equal positions specify the same key. -/
 theorem key_of_position_eq (h : position p = position q) : p.2 = q.2 := by
   have he : p.1.idx = q.1.idx := le_antisymm
     (le_of_not_gt fun e => (position_lt (p := q) (q := p) e).ne h.symm)

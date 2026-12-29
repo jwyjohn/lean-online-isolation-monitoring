@@ -9,7 +9,8 @@ meta import IsolationMonitoring
 Each window holds two versions. `longInput` updates both keys three times. Session 1 reads
 the two newest values after each update. `boundedRun` checks the number of entries after
 each arrival. The equality checks compare the finite maps after repeated reads.
-The probes test window order and paths to sessions, versions and reader groups.
+The probes test window order and paths to sessions and versions.
+`probe` tests the reader group of key 1 after reads in opposite orders.
 With two values on two keys, both read orders give different states and the same verdict.
 -/
 
@@ -27,7 +28,8 @@ def updateBoth (v : ℕ) : Arrival ℕ ℕ :=
 /-- Read one version of each key in session 1. -/
 def readBoth (v : ℕ) : Arrival ℕ ℕ := ⟨1, ⟨[.read 0 v, .read 1 v]⟩⟩
 
-/-- Three updates and 297 reads follow the first write. -/
+/-- Three update transactions and 297 read-only transactions follow the initial transaction.
+The 301 transactions contain 600 read operations. -/
 def longInput : List (Arrival ℕ ℕ) :=
   initial :: (List.range 3).flatMap fun v => updateBoth v :: List.replicate 99 (readBoth (v + 1))
 
@@ -46,6 +48,7 @@ def boundedRun (l : List (Arrival ℕ ℕ)) : Bool :=
   (l.foldl check (c.init, true)).2
 
 #guard longInput.length = 301
+#guard (longInput.flatMap fun a => a.txn.extReads).length = 600
 #guard decide (SI.Within 2 2 4 2 longInput)
 #guard (checker ℕ ℕ 2).verdictAfter longInput
 #guard boundedRun longInput
@@ -67,7 +70,8 @@ def repeatedReads (n : ℕ) : List (Arrival ℕ ℕ) :=
 #guard decide ((checker ℕ ℕ 2).run [initial, updateBoth 0] =
   (checker ℕ ℕ 2).run [initial, updateBoth 0, { readBoth 1 with sid := 0 }])
 
-/-- Two sessions update different keys. Session 2 reads the newest versions in two arrivals. -/
+/-- Two sessions update different keys. Session 2 reads value 1 of key `i` and then
+value 1 of key `j` in separate arrivals. -/
 def readOrder (i j : ℕ) : List (Arrival ℕ ℕ) :=
   [initial, ⟨0, ⟨[.read 0 0, .write 0 1]⟩⟩, ⟨1, ⟨[.read 1 0, .write 1 1]⟩⟩,
     ⟨2, ⟨[.read i 1]⟩⟩, ⟨2, ⟨[.read j 1]⟩⟩]

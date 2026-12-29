@@ -28,20 +28,7 @@ variable {d K V S : ℕ} {l r : List (Arrival ℕ ℕ)} {σ τ : Core ℕ ℕ}
 /-- With bounded values, the number of versions of a key is at most the value limit. -/
 theorem length_versions_le (hd : (ofTrace l).Differentiated)
     (hn : NamesBelow S K V l) (k : ℕ) : (versions l k).length ≤ V := by
-  have ht : (versions l k).Nodup := by
-    clear hn
-    induction l using List.reverseRecOn with
-    | nil => simp
-    | append_singleton l a ih =>
-      obtain ⟨h, ha⟩ := differentiated_ofTrace_concat_iff.mp hd
-      rw [versions_concat]
-      cases he : a.txn.lastWrite k with
-      | none => exact ih h
-      | some v =>
-        refine List.nodup_cons.mpr ⟨fun hv => ?_, ih h⟩
-        obtain ⟨b, hb, hw⟩ := mem_versions.mp hv
-        exact ha b hb k v hw he
-  rw [← List.toFinset_card_of_nodup ht]
+  rw [← List.toFinset_card_of_nodup (versions_nodup hd k)]
   refine (Finset.card_le_card (t := Finset.range V) ?_).trans (Finset.card_range V).le
   exact fun _ hv => Finset.mem_range.mpr (version_bounds hn (List.mem_toFinset.mp hv)).2
 
@@ -109,6 +96,7 @@ theorem columnLag_mono (h : Inv d l σ) (hs : (checker ℕ ℕ d).run l = some �
 def columnIndex (σ : Core ℕ ℕ) (d k u : ℕ) (j : Fin (d + 1)) : Fin (2 * d + 1) :=
   ⟨j.val + min d (columnLag σ d k u j.val), by omega⟩
 
+/-- In a reached state with the invariant, the column indices increase strictly. -/
 theorem column_strict (h : Inv d l σ) (hs : (checker ℕ ℕ d).run l = some σ) (k u : ℕ) :
     StrictMono (columnIndex σ d k u) := by
   intro i j hij
@@ -145,12 +133,16 @@ def columns (d K V : ℕ) (σ : Core ℕ ℕ) : ColumnCode d K V :=
   (fun p => entry V ((σ.window p.1)[p.2.val]?),
     fun p => Set.range (columnIndex σ d p.1 p.2))
 
+/-- For reached states with the invariant, equal column codes give equal lag queries
+for reader groups and versions within the key and lag limits. -/
 theorem columns_front (h : Inv d l σ) (h' : Inv d r τ)
     (hs : (checker ℕ ℕ d).run l = some σ) (ht : (checker ℕ ℕ d).run r = some τ)
     (he : columns d K V σ = columns d K V τ) (k u : Fin K) {j : ℕ} (hj : j < d + 1) :
     σ.front (targetRole u j) k = τ.front (targetRole u j) k :=
   front_of_column h h' hs ht (congrFun (congrArg Prod.snd he) (k, u)) hj
 
+/-- For reached states with the invariant, equal column codes give equal array codes
+when the array has no session cells. -/
 theorem columns_encode (h : Inv d l σ) (h' : Inv d r τ)
     (hs : (checker ℕ ℕ d).run l = some σ) (ht : (checker ℕ ℕ d).run r = some τ)
     (he : columns d K V σ = columns d K V τ) :

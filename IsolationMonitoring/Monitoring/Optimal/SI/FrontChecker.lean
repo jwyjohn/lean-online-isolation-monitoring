@@ -30,7 +30,8 @@ variable {κ ν : Type}
 structure Core (κ ν : Type) where
   /-- The newest value and the list of older values for each key with a window. -/
   windows : Finmap (fun _ : κ => ν × List ν)
-  /-- One lag per role and key with a path from a writer with a parent in the window. -/
+  /-- One minimum lag per valid role and key with a path from a writer
+  whose parent is in the window. -/
   lags : Finmap (fun _ : Role κ × κ => ℕ)
 deriving DecidableEq
 
@@ -188,6 +189,7 @@ def update (σ : Core κ ν) (d : ℕ) (a : Arrival κ ν) : Core κ ν :=
 def step (σ : Core κ ν) (d : ℕ) (a : Arrival κ ν) : Option (Core κ ν) :=
   if σ.fork d a || σ.cycle d a then none else some (σ.update d a)
 
+/-- The table returns the given value on the index set and `none` elsewhere. -/
 theorem lookup_table {α β : Type} [DecidableEq α] (s : Finset α) (f : α → Option β) (i : α) :
     (table s f).lookup i = if i ∈ s then f i else none := by
   apply Option.ext
@@ -197,6 +199,7 @@ theorem lookup_table {α β : Type} [DecidableEq α] (s : Finset α) (f : α →
 variable {σ : Core κ ν} {d : ℕ} {a : Arrival κ ν} {r : Role κ} {k : κ}
 
 omit [DecidableEq ν] in
+/-- A key without an old window or a new write has an empty new window. -/
 theorem nextWindow_nil (h : k ∉ σ.windows.keys ∪ a.txn.writeKeys.toFinset) :
     σ.nextWindow d a k = [] := by
   rw [Finset.mem_union, Finmap.mem_keys, List.mem_toFinset, not_or] at h

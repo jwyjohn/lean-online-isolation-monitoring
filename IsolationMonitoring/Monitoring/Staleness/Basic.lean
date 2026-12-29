@@ -20,6 +20,7 @@ arrived before the reader.
 ## Main statements
 
 * `Staleness.versions_nodup` excludes duplicate versions of a key in a differentiated history.
+* `Staleness.get_version` gives the index of a window entry in the list of all versions.
 * `Staleness.fresh_concat`: the staleness bound after one more arrival.
 * `OnlineChecker.fresh_of_extReads_eq_nil` gives each bound for an input without external reads.
 * `Staleness.stale_append_read_iff` gives the exact window condition for one more read.
@@ -82,7 +83,7 @@ theorem mem_versions : v ∈ versions l k ↔ ∃ b ∈ l, b.txn.lastWrite k = s
   simp [versions]
 
 /-- In a differentiated history, the versions of a key have no duplicate. -/
-theorem versions_nodup {l : List (Arrival ℕ ℕ)} (hd : (ofTrace l).Differentiated) (k : ℕ) :
+theorem versions_nodup (hd : (ofTrace l).Differentiated) (k : κ) :
     (versions l k).Nodup := by
   induction l using List.reverseRecOn with
   | nil => simp
@@ -96,6 +97,12 @@ theorem versions_nodup {l : List (Arrival ℕ ℕ)} (hd : (ofTrace l).Differenti
       intro hm
       obtain ⟨b, hb, hw⟩ := mem_versions.mp hm
       exact h b hb k v hw hv
+
+/-- A window entry has an index below `d` and the same index in the list of versions. -/
+theorem get_version {i : ℕ} (hv : ((versions l k).take d)[i]? = some v) :
+    i < d ∧ (versions l k)[i]? = some v := by
+  have hi := (List.getElem?_eq_some_iff.mp hv).1.trans_le (List.length_take_le _ _)
+  exact ⟨hi, (List.getElem?_take_of_lt hi).symm.trans hv⟩
 
 theorem fresh_nil (d : ℕ) : Fresh d ([] : List (Arrival κ ν)) := by
   intro p a h

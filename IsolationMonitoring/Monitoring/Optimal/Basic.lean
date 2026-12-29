@@ -1,6 +1,7 @@
 module
 
 public import IsolationMonitoring.Monitoring.Bits
+public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Set.Card
 public import Mathlib.Order.Bounds.Defs
 
@@ -60,6 +61,8 @@ need these two conditions.
   converse holds if each two inputs of `P` have the same admissible continuations.
 * `OnlineChecker.Exact.needsBits_iff`: let `C` be correct on `A` and exact on `P`. Then `b`
   is a lower bound on `P` for all checkers correct on `A` exactly when it is one for `C`.
+* `OnlineChecker.ExactRel.needsBits` gives a lower bound on a larger set from the number
+  of states on one class of inputs with the same admissible continuations.
 * `OnlineChecker.NeedsBits.of_distinguishable`, `OnlineChecker.NeedsBits.of_distinguishable_card`:
   a family of inputs in `P` that are distinguishable in pairs gives the bits that each correct
   checker needs on `P`.
@@ -378,6 +381,28 @@ def NeedsBits (I : Level) (A P : List (Arrival κ ν) → Prop) (b : ℕ) : Prop
 theorem NeedsBits.mono {b : ℕ} (h : NeedsBits I A P' b) (hP : ∀ l, P' l → P l) :
     NeedsBits I A P b :=
   fun C' hm b' hb => h C' hm b' (hb.mono hP)
+
+/-- Assume `C.ExactRel I A P`. Let `Q` lie in `P` and `P'` and admit the same
+continuations under `A` for all its inputs. Suppose `M ≤ (C.run '' Q).ncard`.
+Then each checker correct for `I` on `A` needs at least `Nat.clog 2 M` bits on `P'`.
+
+For an infinite image, `Set.ncard` gives zero. For finite images, the largest class
+count gives the strongest of these bounds when the maximum exists.
+Different classes can share states, so the sum gives no general lower bound.
+The largest count can be smaller than the number of states of `C` on `P'`. -/
+theorem ExactRel.needsBits (h : C.ExactRel I A P)
+    {Q : Set (List (Arrival κ ν))} {l₀ : List (Arrival κ ν)} {M : ℕ}
+    (hQ : ∀ l ∈ Q, P l ∧ SameFutures A l₀ l) (hP : ∀ l ∈ Q, P' l)
+    (hM : M ≤ (C.run '' Q).ncard) :
+    NeedsBits I A P' (Nat.clog 2 M) := by
+  intro D hm b hb
+  obtain ⟨enc, he⟩ := h.usesBits hm hQ (hb.mono hP)
+  have hinj : Set.InjOn enc (C.run '' Q) := by
+    rintro _ ⟨l, hl, rfl⟩ _ ⟨r, hr, rfl⟩
+    exact he l r hl hr
+  have hc := Set.ncard_le_ncard_of_injOn enc (fun s _ => Set.mem_univ (enc s)) hinj
+  rw [Set.ncard_univ, Nat.card_eq_fintype_card, Fintype.card_fin] at hc
+  exact Nat.clog_le_of_le_pow (hM.trans hc)
 
 /-- A family of inputs in `P` that are distinguishable in pairs, with at least `2 ^ b` indices,
 shows that each correct checker needs `b` bits on `P`. -/

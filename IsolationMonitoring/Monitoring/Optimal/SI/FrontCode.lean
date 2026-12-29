@@ -42,14 +42,17 @@ structure Fits (d K V S : ℕ) (σ : Core ℕ ℕ) : Prop where
   front : ∀ {r k i}, σ.front r k = some i →
     k < K ∧ i < d - 1 ∧ ∃ u : Index d K S, role u = r
 
+/-- The key and value of each version satisfy the name limits of the input. -/
 theorem version_bounds (hn : NamesBelow S K V l) (hv : v ∈ versions l k) : k < K ∧ v < V := by
   obtain ⟨a, ha, hw⟩ := mem_versions.mp hv
   exact hn.of_lastWrite ha hw
 
+/-- A key with a writer is below the key limit. -/
 theorem Writer.key (hn : NamesBelow S K V l) (hw : Writer l k i w) : k < K := by
   obtain ⟨_, hv, _⟩ := hw
   exact (version_bounds hn (List.mem_of_getElem? hv)).1
 
+/-- With bounded names, each valid role with a nonempty group has an index in the code. -/
 theorem Group.index (hn : NamesBelow S K V l) (hr : r.valid d = true) (hg : Group l r w) :
     ∃ u : Index d K S, role u = r := by
   cases r with
@@ -63,7 +66,8 @@ theorem Group.index (hn : NamesBelow S K V l) (hr : r.valid d = true) (hg : Grou
   | readers k =>
     obtain hw | ⟨_, _, hw, _⟩ := hg <;> exact ⟨.inr (.inr ⟨k, hw.key hn⟩), rfl⟩
 
-/-- Each stored lag has a valid role and a parent in the window. -/
+/-- Each stored lag has a valid role. The lag is below `d - 1`.
+The window contains the next older entry. -/
 theorem stored {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {l : List (Arrival κ ν)}
     {σ : Core κ ν} {r : Role κ} {k : κ} (hs : (checker κ ν d).run l = some σ)
     (he : σ.front r k = some i) :
@@ -101,9 +105,9 @@ theorem fits_run (ha : Admissible.noBlindOverwrite l) (hf : Fresh d l)
   constructor
   · intro k i v he
     rw [h.window] at he
-    obtain ⟨hk, hv⟩ := version_bounds hn (List.mem_of_mem_take (List.mem_of_getElem? he))
-    exact ⟨hk, Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp he).1
-      (List.length_take_le _ _), hv⟩
+    obtain ⟨hi, he⟩ := get_version he
+    obtain ⟨hk, hv⟩ := version_bounds hn (List.mem_of_getElem? he)
+    exact ⟨hk, hi, hv⟩
   · intro r k i he
     obtain ⟨hr, hi, hi'⟩ := stored hs he
     rw [h.window] at hi'
@@ -123,6 +127,8 @@ abbrev Code (d K V S : ℕ) := Option ((Fin K × Fin d → Option (Fin V)) ×
 def entry (n : ℕ) (o : Option ℕ) : Option (Fin n) :=
   o.bind fun b => if h : b < n then some ⟨b, h⟩ else none
 
+/-- If two entries have equal codes and the first has a value below the limit,
+the second has the same value. -/
 theorem entry_eq {n : ℕ} {o o' : Option ℕ} (he : entry n o = entry n o') (ho : o = some v)
     (hv : v < n) : o' = some v := by
   simp only [entry, ho, Option.bind_some, dite_eq_left hv] at he
@@ -137,6 +143,8 @@ def encode (d K V S : ℕ) (o : Option (Core ℕ ℕ)) : Code d K V S :=
   o.map fun σ => (fun p => entry V ((σ.window p.1)[p.2.val]?),
     fun p => entry (d - 1) (σ.front (role p.1) p.2))
 
+/-- If the first state fits and the codes agree, the second state contains each
+window entry and lag of the first state. -/
 theorem Fits.entries (h : Fits d K V S σ) (he : encode d K V S (some σ) =
     encode d K V S (some τ)) :
     (∀ k i v : ℕ, (σ.window k)[i]? = some v → (τ.window k)[i]? = some v) ∧

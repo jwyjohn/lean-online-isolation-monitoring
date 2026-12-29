@@ -6,10 +6,11 @@ public import Mathlib.Data.List.Nodup
 /-!
 # The admissible continuations determine each SI window
 
-A read tests membership in the window. After an update with a new value, the window
-retains the first `d - 1` values of the old window. Thus the admissible continuations
-determine membership in each prefix of the window. Differentiation excludes repeated
-values. The theorem `window_eq` recovers the order of the values.
+Assume admissible inputs. A read tests membership in the window.
+To recover the order, assume infinitely many values.
+After an update with a new value, the window retains the first `d - 1` values of the old window.
+Thus the admissible continuations determine membership in each prefix of the window.
+Differentiation excludes repeated values. The theorem `window_eq` recovers the order.
 
 For positive `d`, `written_iff` also gives agreement on the set of all versions.
 An update can test if a value has a writer even after the value leaves the window.
@@ -32,22 +33,9 @@ def updateProbe (s : ℕ) (k : κ) (v z : ν) : Arrival κ ν :=
 
 variable [DecidableEq κ]
 
+/-- The update probe writes `z` last on key `k`. -/
 theorem lastWrite_updateProbe : (updateProbe s k v z).txn.lastWrite k = some z := by
   simp [updateProbe, Txn.lastWrite, Txn.bufAux]
-
-private theorem versions_nodup (hd : (ofTrace l).Differentiated) (k : κ) :
-    (versions l k).Nodup := by
-  induction l using List.reverseRecOn with
-  | nil => simp
-  | append_singleton l a ih =>
-    obtain ⟨h, ha⟩ := differentiated_ofTrace_concat_iff.mp hd
-    rw [versions_concat]
-    cases he : a.txn.lastWrite k with
-    | none => exact ih h
-    | some v =>
-      refine List.nodup_cons.mpr ⟨fun hv => ?_, ih h⟩
-      obtain ⟨b, hb, hw⟩ := mem_versions.mp hv
-      exact ha b hb k v hw he
 
 variable [DecidableEq ν]
 
@@ -61,7 +49,8 @@ theorem admissible_read (hl : updateStale d l) :
     have h := (stale_append_read_iff (s := s)).mpr ⟨⟨hl.1.writerFirst, hl.2⟩, hv⟩
     exact ⟨noBlindOverwrite_concat_iff.mpr ⟨hl.1, h.1, fun _ he => nomatch he⟩, h.2⟩
 
-/-- An update that reads a value in the window and writes an unused value is admissible. -/
+/-- After an input in `updateStale d`, an update can read a value in the window
+and write an unused value on the same key. -/
 theorem admissible_update (hl : updateStale d l) (hv : v ∈ (versions l k).take d)
     (hz : z ∉ versions l k) (s : ℕ) : updateStale d (l ++ [updateProbe s k v z]) := by
   have hf : Fresh d (l ++ [updateProbe s k v z]) := by
@@ -83,8 +72,7 @@ theorem admissible_update (hl : updateStale d l) (hv : v ∈ (versions l k).take
 private theorem mem_window (hl : updateStale d l) (hr : updateStale d r)
     (hs : SameFutures (updateStale d) l r) (hv : v ∈ (versions l k).take d) :
     v ∈ (versions r k).take d := by
-  obtain ⟨s, _⟩ := exists_unused_session (l ++ r)
-  exact (admissible_read hr).mp ((hs [readProbe s k v]).mp ((admissible_read hl).mpr hv))
+  exact (admissible_read hr).mp ((hs [readProbe 0 k v]).mp ((admissible_read hl).mpr hv))
 
 private theorem written_imp (hd : 0 < d) (hl : updateStale d l) (hr : updateStale d r)
     (hs : SameFutures (updateStale d) l r) (hz : z ∈ versions l k) : z ∈ versions r k := by
@@ -92,14 +80,13 @@ private theorem written_imp (hd : 0 < d) (hl : updateStale d l) (hr : updateStal
     rw [List.length_take]
     exact lt_min hd (List.length_pos_of_mem hz)
   have hv := mem_window hl hr hs (List.mem_of_getElem? (List.getElem?_eq_getElem hpos))
-  obtain ⟨s, _⟩ := exists_unused_session (l ++ r)
   by_contra hn
-  have ha := (hs _).mpr (admissible_update hr hv hn s)
+  have ha := (hs _).mpr (admissible_update hr hv hn 0)
   obtain ⟨a, ha', he⟩ := mem_versions.mp hz
   exact (differentiated_ofTrace_concat_iff.mp ha.1.writerFirst.1).2 a ha' k z he
     lastWrite_updateProbe
 
-/-- For positive `d`, inputs with the same admissible continuations agree on the
+/-- For positive `d`, admissible inputs with the same admissible continuations agree on the
 existence of a writer of each key and value. This includes versions outside the window. -/
 theorem written_iff (hd : 0 < d) (hl : updateStale d l) (hr : updateStale d r)
     (hs : SameFutures (updateStale d) l r) (k : κ) (v : ν) :
@@ -107,7 +94,7 @@ theorem written_iff (hd : 0 < d) (hl : updateStale d l) (hr : updateStale d r)
   ⟨written_imp hd hl hr hs, written_imp hd hr hl hs.symm⟩
 
 omit [DecidableEq ν] in
-/-- There is a common unused value for an update of this key. -/
+/-- With infinitely many values, the two inputs have a common unused value for this key. -/
 theorem unused_value [Infinite ν] (l r : List (Arrival κ ν)) (k : κ) :
     ∃ z, z ∉ versions l k ∧ z ∉ versions r k := by
   obtain ⟨f, _, hf⟩ := exists_unused_values (l ++ r)
@@ -126,9 +113,8 @@ private theorem take_subset [Infinite ν] (m : ℕ) (hm : n + m = d)
     exact mem_window hl hr hs hv
   | succ m ih =>
     obtain ⟨z, hz, _⟩ := unused_value l r k
-    obtain ⟨s, _⟩ := exists_unused_session (l ++ r)
     have ha := admissible_update hl (List.take_subset_take_left _ (show n ≤ d by omega) hv)
-      hz s
+      hz 0
     have he : v ≠ z := by
       rintro rfl
       exact hz (List.mem_of_mem_take hv)
@@ -160,8 +146,9 @@ private theorem get_iff_takes {xs : List ν} (h : xs.Nodup) :
       omega
     rwa [← he]
 
-/-- For infinitely many values, the same admissible continuations give equal ordered
-windows. This holds also for inputs that violate SI. -/
+/-- Assume infinitely many values and two inputs in `updateStale d`.
+Equal admissible continuations imply equal ordered windows.
+This holds also for inputs that violate SI. -/
 theorem window_eq [Infinite ν] (hl : updateStale d l) (hr : updateStale d r)
     (hs : SameFutures (updateStale d) l r) (k : κ) :
     (versions l k).take d = (versions r k).take d := by

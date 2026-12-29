@@ -21,13 +21,14 @@ For a prefix with writer chains and an acyclic graph, `sat_concat` tests for a f
 namespace IsolationMonitoring.SI.Front
 
 open History Staleness Relation
+open Incremental (newId)
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν]
   {l : List (Arrival κ ν)} {a : Arrival κ ν} {k : κ} {x y : TxnId}
 
 /-- A target for a path in the SI graph. -/
 inductive Role (κ : Type) where
-  /-- The last transaction in a session. -/
+  /-- All transactions in a session. A path to this group reaches the last transaction. -/
   | last (s : ℕ)
   /-- The writer of the version with the given lag. -/
   | version (k : κ) (i : ℕ)
@@ -59,6 +60,7 @@ def Target (l : List (Arrival κ ν)) (a : Arrival κ ν) (x : TxnId) : Prop :=
 def Other (l : List (Arrival κ ν)) (a : Arrival κ ν) (x : TxnId) : Prop :=
   ∃ k, a.txn.Writes k ∧ Group l (.readers k) x
 
+/-- Each member of a role group belongs to the history. -/
 theorem Group.mem {r : Role κ} (h : Group l r x) : x ∈ ofTrace l := by
   cases r with
   | last => exact h.1
@@ -69,33 +71,39 @@ theorem Group.mem {r : Role κ} (h : Group l r x) : x ∈ ofTrace l := by
     obtain ⟨_, _, _, _, hr⟩ := h
     exact (mem_of_rel hr).1
 
+/-- Each predecessor of the arrival belongs to the old history. -/
 theorem Pred.mem (h : Pred l a x) : x ∈ ofTrace l := by
   rcases h with h | ⟨_, h⟩
   · exact h.1
   · exact h.mem
 
+/-- Each target of the arrival belongs to the old history. -/
 theorem Target.mem (h : Target l a x) : x ∈ ofTrace l := by
   obtain ⟨_, _, _, hc⟩ := h
   exact mem_of_toAbs_writes hc.2
 
+/-- Both ends of an SI graph edge belong to the history. -/
 theorem graph_mem (h : graph l x y) : x ∈ ofTrace l ∧ y ∈ ofTrace l := by
   rcases h with h | ⟨t, hr, _, _, _, hc, _⟩
   · exact mem_of_rel h
   · exact ⟨(mem_of_rel hr).1, mem_of_toAbs_writes hc.2⟩
 
+/-- The old graph and the three sets for the extension exclude the new identifier. -/
 theorem new_node (l : List (Arrival κ ν)) (a : Arrival κ ν) :
-    New (graph l) (Pred l a) (Target l a) (Other l a) (node l a) := by
-  have hn : node l a ∉ ofTrace l := nextId_notMem _ _
+    New (graph l) (Pred l a) (Target l a) (Other l a) (newId l a) := by
+  have hn : newId l a ∉ ofTrace l := nextId_notMem _ _
   exact ⟨fun _ h => hn (graph_mem h).1, fun _ h => hn (graph_mem h).2,
     fun h => hn h.mem, fun h => hn h.mem, fun ⟨_, _, h⟩ => hn h.mem⟩
 
 variable (ha : Admissible.noBlindOverwrite (l ++ [a]))
 include ha
 
+/-- With no blind overwrite, session order and the write-read relation add exactly
+the edges from the predecessors to the arrival. -/
 theorem rel_concat : (ofTrace (l ++ [a])).toAbs.rel x y ↔
-    (ofTrace l).toAbs.rel x y ∨ Pred l a x ∧ y = node l a := by
+    (ofTrace l).toAbs.rel x y ∨ Pred l a x ∧ y = newId l a := by
   have hs : (ofTrace (l ++ [a])).so x y ↔
-      (ofTrace l).so x y ∨ Group l (.last a.sid) x ∧ y = node l a := by
+      (ofTrace l).so x y ∨ Group l (.last a.sid) x ∧ y = newId l a := by
     rw [ofTrace_concat]
     exact so_push
   simp only [AbsHistory.rel_iff, toAbs_so, hs, AbsHistory.wr_iff, wr_concat ha, exists_or,
@@ -106,7 +114,7 @@ theorem rel_concat : (ofTrace (l ++ [a])).toAbs.rel x y ↔
 the external reads use exactly the newest version. The graph adds edges into the arrival
 and from its predecessors to the children of stale versions that it reads. -/
 theorem graph_concat (hl : Latest l a) :
-    graph (l ++ [a]) = extend (graph l) (Pred l a) (Target l a) (Other l a) (node l a) := by
+    graph (l ++ [a]) = extend (graph l) (Pred l a) (Target l a) (Other l a) (newId l a) := by
   funext x y
   apply propext
   constructor
@@ -129,7 +137,7 @@ theorem graph_concat (hl : Latest l a) :
     · exact Or.inl ((rel_concat ha).mpr (Or.inl he))
     · exact Or.inr ⟨t, (rel_concat ha).mpr (Or.inl he), k, w,
         (wr_concat ha).mpr (Or.inl hr), (child_concat ha).mpr (Or.inl hc), hn⟩
-    · exact Or.inr ⟨node l a, (rel_concat ha).mpr (Or.inr ⟨hp, rfl⟩), k, w,
+    · exact Or.inr ⟨newId l a, (rel_concat ha).mpr (Or.inr ⟨hp, rfl⟩), k, w,
         (wr_concat ha).mpr (Or.inr ⟨hr, rfl⟩), (child_concat ha).mpr (Or.inl hc),
         ne_nextId_of_mem (mem_of_toAbs_writes hc.2)⟩
     · exact Or.inl ((rel_concat ha).mpr (Or.inr ⟨hp, rfl⟩))

@@ -31,6 +31,8 @@ def Records (σ : Core ℕ ℕ) (c : CountCode d K V S) : Prop :=
     receives (fun k y => (c.2.1 k y).val) (c.2.2 s) x ↔
       x.2.val + 1 < (σ.window x.1.val).length ∧ σ.covers (.last s.val) x.1.val x.2.val = true
 
+/-- Under `Inv`, a session receives a source exactly when the window contains its
+parent and the lag test for that session succeeds. -/
 theorem seen_iff (h : Inv d l σ) (s : ℕ) (x : Source d K) :
     Seen l s x ↔ x.2.val + 1 < (σ.window x.1.val).length ∧
       σ.covers (.last s) x.1.val x.2.val = true := by

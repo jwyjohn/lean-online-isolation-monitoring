@@ -17,8 +17,8 @@ The executable state stores two finite maps on acceptance and `none` on rejectio
 A bound of `b` bits gives an injective code for the reached states. Thus the checker
 reaches at most `2 ^ b` states on the specified input class.
 
-* `usesBits_code` counts the cells of the two finite arrays. Each session needs one
-  minimum lag per key.
+* `usesBits_code` counts the cells of the two finite arrays.
+  The code has one cell per session and key for an optional minimum lag.
 * `extraBits` is the part of the upper bound that does not depend on `S`.
 * `usesBits` gives an upper bound with coefficient `2 * K` on `(S - 1) * Nat.log 2 d`.
   The count concerns codes for the reached states.
@@ -30,7 +30,7 @@ namespace IsolationMonitoring.SI.Front
 
 open Staleness Optimal
 
-/-- The code has one window cell per key and lag, one minimum lag per role and key,
+/-- The code has one window cell per key and lag, one optional minimum lag per role and key,
 and one more case for a violation. -/
 theorem card_code (d K V S : ℕ) :
     Fintype.card (Code d K V S) =

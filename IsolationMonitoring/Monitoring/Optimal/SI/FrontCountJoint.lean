@@ -66,6 +66,8 @@ private theorem window_estimate {d : ℕ} (hd : 2 ≤ d) :
     _ = 9 * (t * Nat.log 2 (t + 1)) := by ring
     _ ≤ _ := Nat.mul_le_mul_left 9 hp
 
+/-- For `2 ≤ d`, `V = d` and `1 ≤ K ≤ S`, the full code bound is at most
+61 times the joint bound. -/
 theorem full_estimate {d K S : ℕ} (hd : 2 ≤ d) (hk : 1 ≤ K) (hs : K ≤ S) :
     fullBits d K d S ≤ 61 * jointBits d K S := by
   have hu : (S - 1) * sessionRate d K ≤ jointBits d K S := le_max_left _ _
@@ -114,6 +116,7 @@ theorem full_estimate {d K S : ℕ} (hd : 2 ≤ d) (hk : 1 ≤ K) (hs : K ≤ S)
   unfold fullBits
   omega
 
+/-- With a key limit of zero, each input in the bounded class leaves the state empty. -/
 theorem no_keys {d S V : ℕ} (l : List (Arrival ℕ ℕ)) (hl : SI.Within d 0 V S l) :
     (checker ℕ ℕ d).run l = some Core.empty := by
   have hf : Fresh 1 l := by

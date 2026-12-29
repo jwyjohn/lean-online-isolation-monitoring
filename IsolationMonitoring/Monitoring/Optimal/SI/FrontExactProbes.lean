@@ -18,16 +18,11 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontExactWindow
 namespace IsolationMonitoring.SI.Front
 
 open History Staleness Admissible Relation
+open Incremental (newId)
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν]
   {d i j s : ℕ} {k u : κ} {v b z : ν} {a : Arrival κ ν} {l : List (Arrival κ ν)}
   {σ : Core κ ν} {r : Role κ} {x : TxnId}
-
-omit [DecidableEq ν] in
-theorem get_version (hv : ((versions l k).take d)[i]? = some v) :
-    i < d ∧ (versions l k)[i]? = some v := by
-  have hi := (List.getElem?_eq_some_iff.mp hv).1.trans_le (List.length_take_le _ _)
-  exact ⟨hi, (List.getElem?_take_of_lt hi).symm.trans hv⟩
 
 private theorem single_read (he : a.txn.extReads = [(k, v)])
     (hv : (versions l k)[i]? = some v) :
@@ -107,7 +102,7 @@ private theorem two_reads (ha : updateStale d (l ++ [a])) (hl : Latest l a)
   have h' := h.update ha.1 ha.2 sat
   obtain ⟨p, hp⟩ := writer_of_get (get_version hv).2
   obtain ⟨w, hw⟩ := hp.newer (Nat.le_succ i)
-  have hm : w ≠ node l a := ne_nextId_of_mem hw.mem
+  have hm : w ≠ newId l a := ne_nextId_of_mem hw.mem
   rw [show l ++ [a, readProbe a.sid k v] = (l ++ [a]) ++ [readProbe a.sid k v] by simp]
   obtain ⟨adm, test⟩ := h'.read_parent ha hv' a.sid
   refine ⟨adm, test.trans (not_congr ?_)⟩

@@ -139,6 +139,7 @@ import all IsolationMonitoring.Monitoring.Optimal.SER.Tight
 import all IsolationMonitoring.Monitoring.Optimal.SER.Updates
 import all IsolationMonitoring.Monitoring.Optimal.SER.Window
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowBits
+import all IsolationMonitoring.Monitoring.Optimal.SER.WindowClass
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowCode
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowCorrect
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowExact
@@ -162,6 +163,7 @@ import all IsolationMonitoring.Monitoring.Optimal.SI.ChainStep
 import all IsolationMonitoring.Monitoring.Optimal.SI.ChainUnique
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontBits
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontChecker
+import all IsolationMonitoring.Monitoring.Optimal.SI.FrontClass
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontCode
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontCorrect
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontCount

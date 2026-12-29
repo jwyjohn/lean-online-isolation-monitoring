@@ -125,7 +125,7 @@ private theorem project_step (o : Option (Core κ ν)) (hn : a.txn.writeKeys = [
 private theorem project_run
     (h : ((checker κ ν d).run l : Option (Core κ ν)).map project =
       ((checker κ ν d).run r : Option (Core κ ν)).map project)
-    (hw : ∀ a ∈ w, a.txn.writeKeys = [] ∧ a.txn.IntConsistent) :
+    (hw : ∀ a ∈ w, a.txn.writeKeys = []) :
     ((checker κ ν d).run (l ++ w) : Option (Core κ ν)).map project =
       ((checker κ ν d).run (r ++ w) : Option (Core κ ν)).map project := by
   induction w generalizing l r with
@@ -136,8 +136,8 @@ private theorem project_run
     conv_rhs => rw [List.append_cons]
     refine ih ?_ hw.2
     rw [run_concat, run_concat]
-    refine (project_step (d := d) ((checker κ ν d).run l) hw.1.1).trans ?_
-    refine Eq.trans ?_ (project_step (d := d) ((checker κ ν d).run r) hw.1.1).symm
+    refine (project_step (d := d) ((checker κ ν d).run l) hw.1).trans ?_
+    refine Eq.trans ?_ (project_step (d := d) ((checker κ ν d).run r) hw.1).symm
     exact congrArg (fun o => ((checker κ ν d).step o a : Option (Core κ ν)).map project) h
 
 end
@@ -169,7 +169,7 @@ theorem finite_pair :
   have he : (C.run l : Option (Core (Fin 2) (Fin 2))).map project =
       (C.run r : Option (Core (Fin 2) (Fin 2))).map project := by decide +kernel
   rintro ⟨w, hw, hw', hne⟩
-  have eq := project_run he ((full_windows hl allL w).mp hw)
+  have eq := project_run he (w := w) fun a ha => ((full_windows hl allL w).mp hw a ha).1
   have hv : C.verdictAfter (l ++ w) = C.verdictAfter (r ++ w) := by
     have keep (o : Option (Core (Fin 2) (Fin 2))) : (o.map project).isSome = o.isSome :=
       Option.isSome_map

@@ -5,12 +5,14 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontChecker
 /-!
 # The tests of the front checker for Snapshot Isolation
 
-`Inv` relates the windows and the minimum lags to the SI graph. With no blind overwrite
-and arrival staleness at most `d`, each target is a child in the window. The test for a fork
-uses the written keys. The test for a cycle uses paths from these children.
+`Inv` relates the windows and the minimum lags to the SI graph.
+Assume `Inv d l σ` and an extension without a blind overwrite that satisfies `Fresh d`.
+Each target is a child in the window. The test for a fork uses the written keys.
+The test for a cycle uses paths from these children.
 
 * `Inv.accept` proves the two tests.
-* `Inv.incoming` and `Inv.inherited` give the paths to the new node and to old groups.
+* With `Latest l a`, `Inv.incoming` and `Inv.inherited` test paths to the new node
+  and to old groups.
 -/
 
 @[expose] public section
@@ -18,6 +20,7 @@ uses the written keys. The test for a cycle uses paths from these children.
 namespace IsolationMonitoring.SI.Front
 
 open History Staleness Relation
+open Incremental (newId)
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν]
   {l : List (Arrival κ ν)} {a : Arrival κ ν} {σ : Core κ ν}
@@ -37,15 +40,17 @@ structure Inv (d : ℕ) (l : List (Arrival κ ν)) (σ : Core κ ν) : Prop wher
     r.valid d = true →
     (σ.covers r k i = true ↔ Reach (graph l) w (Group l r))
 
+/-- With `Fresh d` on the extension, the writer of each external read has lag below `d`. -/
 theorem Reads.lag (h : Reads l a k w) (hf : Fresh d (l ++ [a])) :
     ∃ i, i < d ∧ Writer l k i w := by
   obtain ⟨v, he, hw⟩ := h
   have hm : v ∈ (versions l k).take d := (fresh_concat.mp hf).2 (k, v) he
   obtain ⟨i, hi⟩ := List.getElem?_of_mem hm
-  have hd := Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp hi).1 (List.length_take_le _ _)
-  rw [List.getElem?_take_of_lt hd] at hi
-  exact ⟨i, hd, v, hi, hw⟩
+  obtain ⟨hd, hv⟩ := get_version hi
+  exact ⟨i, hd, v, hv, hw⟩
 
+/-- The child list contains lag `i` exactly when the read list contains lag `i + 1`
+on the same key. -/
 theorem mem_children : (k, i) ∈ σ.children d a ↔ (k, i + 1) ∈ σ.reads d a := by
   rw [Core.children, List.mem_filterMap]
   constructor
@@ -60,6 +65,7 @@ namespace Inv
 variable (h : Inv d l σ)
 include h
 
+/-- Under `Inv`, the read list gives exactly the reads from writers at lags below `d`. -/
 theorem mem_reads : (k, i) ∈ σ.reads d a ↔ i < d ∧ ∃ w, Writer l k i w ∧ Reads l a k w := by
   simp only [Core.reads, List.mem_map, List.mem_filter, decide_eq_true_eq, Prod.mk.injEq]
   constructor
@@ -77,6 +83,8 @@ theorem mem_reads : (k, i) ∈ σ.reads d a ↔ i < d ∧ ∃ w, Writer l k i w 
     change (σ.window k)[i]? = some v
     rwa [h.window, List.getElem?_take_of_lt hi]
 
+/-- Under `Inv d l σ`, each entry in `children` gives a target writer
+whose parent is in the window. -/
 theorem child (hc : (k, i) ∈ σ.children d a) :
     i + 1 < ((versions l k).take d).length ∧ ∃ t, Writer l k i t ∧ Target l a t := by
   obtain ⟨hi, w, hw, hr⟩ := h.mem_reads.mp (mem_children.mp hc)
@@ -89,6 +97,8 @@ theorem child (hc : (k, i) ∈ σ.children d a) :
 variable (hf : Fresh d (l ++ [a]))
 include hf
 
+/-- Assume `Inv d l σ` and `Fresh d (l ++ [a])`. Let the test agree with `Q` on writers
+with a parent in the window. The search succeeds exactly when some target satisfies `Q`. -/
 theorem child_any {f : κ → ℕ → Bool} {Q : TxnId → Prop}
     (he : ∀ {u j t}, Writer l u j t → j + 1 < ((versions l u).take d).length →
       (f u j = true ↔ Q t)) :
@@ -104,6 +114,8 @@ theorem child_any {f : κ → ℕ → Bool} {Q : TxnId → Prop}
     have hm := mem_children.mpr (h.mem_reads.mpr ⟨hi, w, hw, hr⟩)
     exact ⟨(u, j), hm, (he ht (h.child hm).1).mpr hq⟩
 
+/-- Under `Inv`, with no blind overwrite and freshness on the extension, the fork test
+returns false exactly when the arrival satisfies `Latest`. -/
 theorem fork (ha : Admissible.noBlindOverwrite (l ++ [a])) :
     ¬ σ.fork d a = true ↔ Latest l a := by
   rw [Core.fork, List.any_eq_true]
@@ -124,6 +136,8 @@ theorem fork (ha : Admissible.noBlindOverwrite (l ++ [a])) :
     obtain ⟨i, he, _⟩ := (h.chains ((hl (of_decide_eq_true hu)).mp hr)).mp hc'
     omega
 
+/-- Assume `Inv` and freshness on the extension. For a writer with a parent in the
+window, the direct test detects a path to a predecessor of the arrival. -/
 theorem direct (hw : Writer l k i w) (hi : i + 1 < ((versions l k).take d).length) :
     σ.direct d a k i = true ↔ Reach (graph l) w (Pred l a) := by
   unfold Pred
@@ -140,7 +154,8 @@ theorem direct (hw : Writer l k i w) (hi : i + 1 < ((versions l k).take d).lengt
     exact ⟨(u, j), h.mem_reads.mpr ⟨hd, t, ht, hr⟩,
       (h.covers hw hi (r := .version u j) (decide_eq_true hd)).mpr ⟨t, p, ht⟩⟩
 
-/-- The checker accepts exactly when the new history satisfies SI. -/
+/-- Assume `Inv` and an extension with no blind overwrite and staleness at most `d`.
+The checker accepts exactly when the new history satisfies SI. -/
 theorem accept (ha : Admissible.noBlindOverwrite (l ++ [a])) :
     ¬ (σ.fork d a || σ.cycle d a) = true ↔ ofTrace (l ++ [a]) ⊨ .si := by
   have hc : σ.cycle d a = true ↔ ∃ t, Target l a t ∧ Reach (graph l) t (Pred l a) :=
@@ -150,11 +165,12 @@ theorem accept (ha : Admissible.noBlindOverwrite (l ++ [a])) :
 variable (ha : Admissible.noBlindOverwrite (l ++ [a])) (hl : Latest l a)
 include ha hl
 
-/-- For a writer with a parent in the window, the incoming test detects exactly the
-paths to the arrival. -/
+/-- Assume `Inv d l σ` and `Latest l a`. The extension has no blind overwrite and
+satisfies `Fresh d`. Let the writer have its parent in the window.
+The incoming test returns true exactly when this writer reaches the arrival. -/
 theorem incoming (hw : Writer l k i w) (hi : i + 1 < ((versions l k).take d).length) :
-    σ.incoming d a k i = true ↔ ReflTransGen (graph (l ++ [a])) w (node l a) := by
-  have hn : w ≠ node l a := ne_nextId_of_mem hw.mem
+    σ.incoming d a k i = true ↔ ReflTransGen (graph (l ++ [a])) w (newId l a) := by
+  have hn : w ≠ newId l a := ne_nextId_of_mem hw.mem
   rw [Core.incoming, Bool.or_eq_true, List.any_eq_true, h.direct hf hw hi,
     graph_concat ha hl, (new_node l a).reach_new, or_iff_right hn]
   apply or_congr_right
@@ -165,8 +181,9 @@ theorem incoming (hw : Writer l k i w) (hi : i + 1 < ((versions l k).take d).len
   · rintro ⟨x, p, u, hu, hx⟩
     exact ⟨u, hu, (h.covers hw hi (r := .readers u) rfl).mpr ⟨x, p, hx⟩⟩
 
-/-- For a writer with a parent in the window and a valid role, the inherited test
-detects paths in the extended graph to the old group. -/
+/-- Assume `Inv d l σ` and `Latest l a`. The extension has no blind overwrite and
+satisfies `Fresh d`. Let the writer have its parent in the window.
+For a valid role, the inherited test detects paths to the old group in the extended graph. -/
 theorem inherited (hw : Writer l k i w) (hi : i + 1 < ((versions l k).take d).length)
     (hr : r.valid d = true) :
     σ.inherited d a k i r = true ↔ Reach (graph (l ++ [a])) w (Group l r) := by

@@ -9,6 +9,8 @@ meta import IsolationMonitoring
 Use as many values as window cells on each key. The window then contains every
 version of that key. Enumerate external read sets and final writes from these windows.
 Compare states by equality of the two finite maps. Count the rejection state once.
+With one key and two sessions, four inputs admit the same continuations.
+Their four states give a lower bound of two bits on the whole bounded class for SI and SER.
 For four keys and three rounds, test the probe for each of the eight choices between
 the two groups of keys.
 -/
@@ -58,6 +60,70 @@ def count (d K S fuel : ℕ) : Option ℕ := Id.run do
 
 #guard sessionBits 256 16 = 32
 #guard sessionRate 256 16 = 16
+
+/-! ### Four states in one class of admissible continuations -/
+
+open History Staleness Admissible OnlineChecker
+
+/-- An admissible input with the same version lists permits the same extension. -/
+theorem append_of_versions {d : ℕ} {l r : List (Arrival ℕ ℕ)} (hr : updateStale d r)
+    (he : ∀ k, versions l k = versions r k) (w : List (Arrival ℕ ℕ))
+    (h : updateStale d (l ++ w)) : updateStale d (r ++ w) := by
+  induction w generalizing l r with
+  | nil => simpa using hr
+  | cons a w ih =>
+    rw [List.append_cons] at h ⊢
+    have ha := h.of_prefix (List.prefix_append (l ++ [a]) w)
+    refine ih ?_ (fun k => by rw [versions_concat, versions_concat, he]) h
+    have old (b : Arrival ℕ ℕ) (hb : b ∈ r) (k v : ℕ) (hw : b.txn.lastWrite k = some v) :
+        ∃ c ∈ l, c.txn.lastWrite k = some v := by
+      rw [← mem_versions, he]
+      exact mem_versions.mpr ⟨b, hb, hw⟩
+    have hf : Fresh d (r ++ [a]) := by
+      refine fresh_concat.mpr ⟨hr.2, fun p hp => ?_⟩
+      rw [← he]
+      exact (fresh_concat.mp ha.2).2 p hp
+    refine ⟨noBlindOverwrite_concat_iff.mpr ⟨hr.1, hf.writerFirst ?_ ?_, ?_⟩, hf⟩
+    · refine differentiated_ofTrace_concat_iff.mpr ⟨hr.1.1.1, fun b hb k v hw => ?_⟩
+      obtain ⟨c, hc, hw'⟩ := old b hb k v hw
+      exact (differentiated_ofTrace_concat_iff.mp ha.1.1.1).2 c hc k v hw'
+    · exact intConsistent_ofTrace_concat_iff.mpr
+        ⟨hr.1.1.2.1, (intConsistent_ofTrace_concat_iff.mp ha.1.1.2.1).2⟩
+    · intro k hk
+      refine (ha.1.2 l a (List.prefix_refl _) k hk).imp_right fun hn b hb hw => ?_
+      obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (Txn.lastWrite_isSome.mpr hw)
+      obtain ⟨c, hc, hw'⟩ := old b hb k v hv
+      exact hn c hc (Txn.writes_of_lastWrite hw')
+
+/-- Session 0, session 1 or both sessions see the new version.
+In the fourth input the writer reads the old version and the checker rejects. -/
+def four (i : Fin 4) : List (Arrival ℕ ℕ) :=
+  let s := if i = 1 then 1 else 0
+  [⟨0, ⟨[.write 0 0]⟩⟩, updateProbe s 0 0 1,
+    readProbe (if i = 2 then 1 else s) 0 (if i = 3 then 0 else 1)]
+
+example : NeedsBits .si (updateStale 2) (SI.Within 2 1 2 2) 2 ∧
+    NeedsBits .ser (updateStale 2) (SI.Within 2 1 2 2) 2 := by
+  have hw : ∀ i, SI.Within 2 1 2 2 (four i) := by decide +kernel
+  have hQ : ∀ l ∈ Set.range four, SI.Within 2 1 2 2 l := by
+    rintro _ ⟨i, rfl⟩
+    exact hw i
+  have hs : ∀ l ∈ Set.range four, SameFutures (updateStale 2) (four 0) l := by
+    rintro _ ⟨i, rfl⟩ w
+    have he : ∀ k, versions (four 0) k = versions (four i) k := fun _ => rfl
+    exact ⟨append_of_versions (hw i).1 he w, append_of_versions (hw 0).1 (fun k => (he k).symm) w⟩
+  have hc (C : OnlineChecker ℕ ℕ) (hi : ∀ i j, C.run (four i) = C.run (four j) → i = j) :
+      (C.run '' Set.range four).ncard = 4 := by
+    rw [← Set.range_comp', Set.ncard_range_of_injective (fun i j => hi i j),
+      Nat.card_eq_fintype_card, Fintype.card_fin]
+  have hsi := needsBits_sameFutures hQ hs
+  have hser := Optimal.SER.Window.needsBits_sameFutures hQ hs
+  have he : Nat.clog 2 4 = 2 := by decide
+  rw [hc (checker ℕ ℕ 2) (by decide +kernel), he] at hsi
+  rw [hc (Optimal.SER.Window.checker 2) (by decide +kernel), he] at hser
+  exact ⟨hsi, hser⟩
+
+/-! ### Choices between two groups of keys -/
 
 /-- In the first update round choose the diagonal. In the second choose the other pairs. -/
 def alternating : Choices 3 2 :=

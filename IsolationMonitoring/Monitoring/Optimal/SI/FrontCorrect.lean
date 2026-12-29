@@ -41,6 +41,7 @@ namespace Inv
 variable (h : Inv d l σ)
 include h
 
+/-- Under `Inv`, the next window contains the newest `d` versions after the arrival. -/
 theorem nextWindow (a : Arrival κ ν) (k : κ) :
     σ.nextWindow d a k = (versions (l ++ [a]) k).take d := by
   rw [Core.nextWindow, h.window, versions_concat]
@@ -83,6 +84,7 @@ theorem update (ha : Admissible.noBlindOverwrite (l ++ [a])) (hf : Fresh d (l ++
 
 end Inv
 
+/-- The initial state satisfies the invariant on the empty input for each window size. -/
 theorem inv_nil (d : ℕ) : Inv d ([] : List (Arrival κ ν)) Core.empty := by
   refine ⟨fun _ _ _ _ hw => absurd hw.mem (notMem_empty _), ?_, ?_,
     fun hw => absurd hw.mem (notMem_empty _)⟩
