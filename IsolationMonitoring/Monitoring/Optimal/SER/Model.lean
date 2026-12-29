@@ -19,11 +19,11 @@ namespace IsolationMonitoring.Optimal.SER
 
 open History Admissible Relation
 
-/-- A read of a version with a writer. -/
+/-- An external read of a version with a writer. -/
 def Reader (H : History ℕ ℕ) (x : Version) (u : TxnId) : Prop :=
   (H.writer? x.1 x.2).isSome ∧ x ∈ (H.txn u).extReads
 
-/-- The child that reads `x` and writes the same key. -/
+/-- A child has an external read of `x` with a writer and writes the same key. -/
 def Target (H : History ℕ ℕ) (x : Version) (u : TxnId) : Prop :=
   Reader H x u ∧ (H.txn u).Writes x.1
 
@@ -107,7 +107,7 @@ theorem writer_new (h : noLateWriter (l ++ [a])) :
     (ofTrace (l ++ [a])).writer? x.1 x.2 = some (fresh l a) ↔ a.txn.lastWrite x.1 = some x.2 := by
   rw [writer?_eq_some_iff h.1, txn_new, and_iff_right (nextId_mem_ofTrace_split l [] a)]
 
-/-- A read in the extended input has the same writer before and after the arrival.
+/-- An external read in the extended input has the same writer before and after the arrival.
 This also holds when the read has no writer. -/
 theorem writer_read (h : noLateWriter (l ++ [a]))
     (hr : x ∈ ((ofTrace (l ++ [a])).txn u).extReads) :
@@ -196,7 +196,8 @@ theorem extension (h : noLateWriter (l ++ [a])) :
     · exact no_rel_new h hr
     exact hn rfl
 
-/-- The outgoing edges go to old children of the versions that the arrival reads. -/
+/-- With no late writer, the outgoing edges go exactly to the old children of versions
+that the external reads of the arrival return. -/
 theorem outgoing (h : noLateWriter (l ++ [a])) :
     (ofTrace (l ++ [a])).toAbs.serGraph (fresh l a) u ↔
     ∃ x ∈ a.txn.extReads, Target (ofTrace l) x u := by
@@ -214,7 +215,7 @@ namespace Model
 variable (m : Model (ofTrace l) c) (h : noLateWriter (l ++ [a]))
 include m h
 
-/-- A fork creates a cycle of two anti-dependencies. -/
+/-- With no late writer, an acyclic graph after the arrival excludes a fork. -/
 theorem not_fork (ha : Acyclic (ofTrace (l ++ [a])).toAbs.serGraph) :
     ¬ c.fork a = true := by
   intro hf
@@ -228,8 +229,8 @@ theorem not_fork (ha : Acyclic (ofTrace (l ++ [a])).toAbs.serGraph) :
   obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp ht.1.1
   exact hn (AbsHistory.noFork_of_acyclic_serGraph ha x.1 w _ _ (hu'.child hw) (ht.child hw))
 
-/-- In the absence of a fork, the incoming edges come from the session, the writers of the
-reads and the groups of versions that the arrival updates. -/
+/-- With no late writer and no fork, the incoming edges come from the session, the writers
+of externally read versions and the groups of versions that the arrival updates. -/
 theorem incoming (hf : ¬ c.fork a = true) :
     (ofTrace (l ++ [a])).toAbs.serGraph u (fresh l a) ↔
       Source (ofTrace l) (.sess a.sid) u ∨ ∃ x ∈ a.txn.extReads,
@@ -267,7 +268,7 @@ theorem target :
 
 theorem closed_add :
     (c.add a).closed x = true ↔ ∃ t, Target (ofTrace (l ++ [a])) x t := by
-  simp only [Core.add, Bool.or_eq_true, m.closed, m.target h, exists_or, exists_eq_left]
+  simp only [Core.closed_add, Bool.or_eq_true, m.closed, m.target h, exists_or, exists_eq_left]
 
 theorem source :
     Source (ofTrace (l ++ [a])) q u ↔ c.keep a q = true ∧
@@ -282,7 +283,7 @@ theorem source :
     | ver x => simp only [Source, writer_new h, Core.keep, Core.joins, decide_eq_true_eq, true_and]
     | rg x =>
       rw [Source, ← m.closed_add h, writer_new h, reader_new h]
-      simp [Core.add, Core.keep, Core.joins, m.known]
+      simp [Core.closed_add, Core.keep, Core.joins, m.known]
   rw [or_iff_left (fun he => hn he.1)]
   cases q with
   | sess s =>
@@ -291,7 +292,7 @@ theorem source :
   | ver x => simp only [Source, writer_old h hn, Core.keep, true_and]
   | rg x =>
     rw [Source, ← m.closed_add h, writer_old h hn, reader_old h hn, Source, ← m.closed]
-    simp [Core.add, Core.keep]
+    simp [Core.closed_add, Core.keep]
     tauto
 
 end Model

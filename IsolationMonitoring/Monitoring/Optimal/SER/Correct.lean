@@ -57,7 +57,8 @@ theorem fromNew (q : Src) :
       ((ofTrace (l ++ [a])).toAbs.serGraph (fresh l a)) (Source (ofTrace l) q) := by
   simp only [Core.fromNew, List.any_eq_true, m.reach, link_outgoing h]
 
-/-- The two tests detect exactly the cycles after the arrival. -/
+/-- Let the old graph be acyclic and the extended input have no late writer.
+Both tests return false exactly when the extended graph is acyclic. -/
 theorem accepted_iff (ha : Acyclic (ofTrace l).toAbs.serGraph) :
     (¬ (c.fork a || c.cycle a) = true) ↔ Acyclic (ofTrace (l ++ [a])).toAbs.serGraph := by
   rw [Bool.or_eq_true, not_or]
@@ -68,16 +69,18 @@ theorem accepted_iff (ha : Acyclic (ofTrace l).toAbs.serGraph) :
   exact ⟨fun ⟨hf, hc⟩ => (key hf).mp hc, fun hs =>
     ⟨m.not_fork h hs, (key (m.not_fork h hs)).mpr hs⟩⟩
 
-/-- Each entry after a step without a fork describes the paths of the extended graph. -/
+/-- If the extended input has no late writer and the step gives no fork, the new state
+records the versions, children and paths of the extended history. -/
 theorem add (hf : ¬ c.fork a = true) : Model (ofTrace (l ++ [a])) (c.add a) where
   known x := by
-    simp only [Core.add, Bool.or_eq_true, decide_eq_true_eq, m.known,
+    simp only [Core.known_add, Bool.or_eq_true, decide_eq_true_eq, m.known,
       writer?_ofTrace_concat_isSome_iff]
   closed _ := m.closed_add h
   reach t q := by
     rw [(extension h).link_iff (fun _ => m.target h) (fun _ => m.source h)
       (fun ht => nextId_notMem _ _ ht.mem) (fun hs => nextId_notMem _ _ hs.mem)]
-    simp only [Core.add, Bool.and_eq_true, Bool.or_eq_true, m.reach, m.intoNew h hf, m.fromNew h]
+    simp only [Core.reach_add, Bool.and_eq_true, Bool.or_eq_true, m.reach, m.intoNew h hf,
+      m.fromNew h]
 
 end Model
 

@@ -28,7 +28,8 @@ theorem writeSkew_sat :
   ⟨by decide +kernel, (sat_ofTrace_arrivals Examples.writeSkew_ok.1).mpr Examples.writeSkew_si,
     fun h => Examples.writeSkew_not_ser ((sat_ofTrace_arrivals Examples.writeSkew_ok.1).mp h)⟩
 
-/-- On the write skew input in `noBlindOverwrite`, the third arrival closes a cycle. -/
+/-- The write skew input satisfies SI and violates SER. The port checker rejects this input
+and accepts its first two arrivals. -/
 theorem writeSkew_level :
     ofTrace writeSkew ⊨ .si ∧ ¬ ofTrace writeSkew ⊨ .ser ∧
       serChecker.verdictAfter writeSkew = false ∧

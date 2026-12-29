@@ -148,7 +148,7 @@ theorem read_unused (h : Accepted l c) (hs : ∀ b ∈ l, b.sid ≠ s) (x : Vers
 
 theorem read_session (h : Accepted l c) (hs : ∀ b ∈ l, b.sid ≠ s) (x t : Version) :
     (c.add (read s x)).reach t (.sess s) = c.reach t (.ver x) := by
-  simp [Core.add, Core.child, Core.keep, Core.joins, Core.intoNew, read, Txn.extReads,
+  simp [Core.reach_add, Core.child, Core.keep, Core.joins, Core.intoNew, read, Txn.extReads,
     Txn.extReadsAux, Txn.Writes, Txn.writeKeys, Op.writeKey?, h.unused_session hs]
 
 end Accepted
@@ -163,7 +163,7 @@ theorem concat (h : Agree l r c d) {a : Arrival ℕ ℕ} {c' d' : Core}
     Agree (l ++ [a]) (r ++ [a]) c' d' :=
   ⟨hl, hr, fun hd => h.same (distinguishable_of_append hd)⟩
 
-/-- A read rejects exactly when the target reaches the session. -/
+/-- Agreement on one more read gives equal session entries. -/
 theorem session (h : Agree l r c d) (t : Version) (s : ℕ) :
     c.reach t (.sess s) = d.reach t (.sess s) := by
   have hl := h.left.adm_read s t
@@ -176,7 +176,7 @@ theorem session (h : Agree l r c d) (t : Version) (s : ℕ) :
   rw [h.left.run_read, h.right.run_read] at he
   cases hc : c.reach t (.sess s) <;> cases hd : d.reach t (.sess s) <;> simp_all
 
-/-- One read in an unused session transfers a writer column to the session column. -/
+/-- Agreement on two reads in an unused session gives equal writer entries. -/
 theorem writer (h : Agree l r c d) (t x : Version) :
     c.reach t (.ver x) = d.reach t (.ver x) := by
   obtain ⟨s, hs⟩ := exists_unused_session (l ++ r)
@@ -186,7 +186,7 @@ theorem writer (h : Agree l r c d) (t x : Version) :
   rw [← h.left.read_session hl x t, ← h.right.read_session hr x t]
   exact h'.session t s
 
-/-- A version has a child exactly when its row reaches a writer. -/
+/-- Equal writer columns give equal child flags. -/
 theorem closed (h : Agree l r c d) (x : Version) : c.closed x = d.closed x := by
   rw [Bool.eq_iff_iff, h.left.closed_iff, h.right.closed_iff]
   exact exists_congr fun y => by rw [h.writer x y]

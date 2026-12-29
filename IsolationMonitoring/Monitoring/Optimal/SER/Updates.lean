@@ -5,10 +5,10 @@ public import IsolationMonitoring.Monitoring.Optimal.SER.Probes
 /-!
 # Update probes for Serializability
 
-The probe reads two candidate values and writes a new value. On `resolvedUpdate`, the
-two inputs can resolve different reads. `Agree.known` uses this probe to compare the sets
-of versions. `Agree.group` uses an update of a current version to compare the paths to its
-writer and readers.
+The probe reads two candidate values and writes a value that satisfies `Unused` in the
+admissibility proof. On `resolvedUpdate`, the two inputs can resolve different reads.
+`Agree.known` uses this probe to compare the sets of versions. `Agree.group` uses an update
+of a current version to compare the paths to its writer and readers.
 -/
 
 @[expose] public section
@@ -17,11 +17,13 @@ namespace IsolationMonitoring.Optimal.SER
 
 open History Admissible
 
-/-- Read the candidate values `v` and `w` of key `k`, then write the new value `z`. -/
+/-- Read the candidate values `v` and `w` of key `k`, then write `z`.
+The probe lemmas state when `z` must satisfy `Unused`. -/
 def update (s k v w z : ℕ) : Arrival ℕ ℕ :=
   ⟨s, ⟨[.read k v, .read k w, .write k z]⟩⟩
 
-/-- The write of the probe differs from both reads and uses a new value for the key. -/
+/-- The value `z` differs from both candidates.
+No external read or last write in `l` uses `(k, z)`. -/
 def Unused (l : List (Arrival ℕ ℕ)) (k v w z : ℕ) : Prop :=
   z ≠ v ∧ z ≠ w ∧ ∀ b ∈ l, (k, z) ∉ b.txn.extReads ∧ b.txn.lastWrite k ≠ some z
 
@@ -65,8 +67,7 @@ theorem adm_update (h : Accepted l c) (s : ℕ) (hz : Unused l k v w z)
     · exact .inl ⟨w, List.mem_cons_of_mem _ List.mem_cons_self, (h.model.known _).mp hw⟩
     exact .inr hn
 
-/-- A probe that reads only current versions and values without writers has no outgoing
-edge to an old vertex. -/
+/-- The checker accepts an admissible update probe when neither candidate has a child. -/
 theorem accept_update (h : Accepted l c) (s : ℕ) (hz : Unused l k v w z)
     (hc : c.known (k, v) = true ∨ c.known (k, w) = true ∨ ∀ b ∈ l, ¬ b.txn.Writes k)
     (hv : c.closed (k, v) = false) (hw : c.closed (k, w) = false) :
@@ -90,13 +91,13 @@ theorem writer_group (h : Accepted l c) (hv : c.closed (k, v) = false)
   refine (h.model.reach _ _).mpr ⟨a, b, ht, ⟨fun he => ?_, .inl hb⟩, hp⟩
   exact Bool.noConfusion (hv.symm.trans ((h.model.closed _).mpr he))
 
-/-- An update in an unused session transfers the reader group to that session.
-The new row of the update is the only exception. -/
+/-- Let the version have no child. After its update in an unused session, each other row
+has the old group entry of this version in the new session column. -/
 theorem update_session (h : Accepted l c) (hs : ∀ b ∈ l, b.sid ≠ s)
     (hv : c.closed (k, v) = false) (ht : t ≠ (k, v)) (z : ℕ) :
     (c.add (update s k v v z)).reach t (.sess s) = c.reach t (.rg (k, v)) := by
   have ha : (update s k v v z).sid = s := rfl
-  simp only [Core.add, Core.keep, Core.child, Core.joins, Core.intoNew, ha, Txn.Writes,
+  simp only [Core.reach_add, Core.keep, Core.child, Core.joins, Core.intoNew, ha, Txn.Writes,
     reads_update, writes_update, h.unused_session hs]
   simp [ht]
   exact h.writer_group hv
@@ -105,25 +106,27 @@ end Accepted
 
 namespace Agree
 
-/-- If a version has no writer on the other side, this key has no closed version on
-either side. Any other version on the first side would give a writer entry or a child. -/
-theorem open_key (h : Agree l r c d) (hv : c.known (k, v) = true)
+/-- Let two accepted states have equal writer columns. If only the first state knows
+a version, no version of that key has a child in the first state. -/
+theorem open_key (hl : Accepted l c) (hr : Accepted r d)
+    (he : ∀ t x, c.reach t (.ver x) = d.reach t (.ver x)) (hv : c.known (k, v) = true)
     (hn : d.known (k, v) = false) (w : ℕ) : c.closed (k, w) = false := by
   have ho : c.closed (k, v) = false := by
-    rw [h.closed]
-    exact Bool.eq_false_iff.mpr fun hc =>
-      Bool.noConfusion (hn.symm.trans (h.right.model.closed_known hc))
-  by_cases he : v = w
-  · exact he ▸ ho
-  refine Bool.eq_false_iff.mpr fun hw => ?_
-  rcases h.left.comparable hv (h.left.model.closed_known hw) he with hr | hr
-  · exact Bool.noConfusion (ho.symm.trans (h.left.reach_closed hr))
-  rw [h.writer] at hr
-  exact Bool.noConfusion (hn.symm.trans (h.right.writer_known hr))
+    refine Bool.eq_false_iff.mpr fun hc => ?_
+    obtain ⟨x, hx⟩ := hl.closed_iff.mp hc
+    rw [he] at hx
+    exact Bool.noConfusion (hn.symm.trans (hr.model.closed_known (hr.reach_closed hx)))
+  by_cases hw : v = w
+  · exact hw ▸ ho
+  refine Bool.eq_false_iff.mpr fun hc => ?_
+  rcases hl.comparable hv (hl.model.closed_known hc) hw with hx | hx
+  · exact Bool.noConfusion (ho.symm.trans (hl.reach_closed hx))
+  rw [he] at hx
+  exact Bool.noConfusion (hn.symm.trans (hr.writer_known hx))
 
 theorem known_imp (h : Agree l r c d) (hv : c.known (k, v) = true) : d.known (k, v) = true := by
   by_contra hn
-  have ho := h.open_key hv (Bool.eq_false_iff.mpr hn)
+  have ho := open_key h.left h.right h.writer hv (Bool.eq_false_iff.mpr hn)
   obtain ⟨w, hw⟩ : ∃ w, d.known (k, w) = true ∨ ∀ b ∈ r, ¬ b.txn.Writes k := by
     by_cases he : ∃ b ∈ r, b.txn.Writes k
     · obtain ⟨b, hb, hh⟩ := he
@@ -135,10 +138,10 @@ theorem known_imp (h : Agree l r c d) (hv : c.known (k, v) = true) : d.known (k,
   have h' := h.concat (h.left.accept_update 0 hl (.inl hv) (ho v) (ho w))
     (h.right.accept_update 0 hr (.inr hw) (ho' v) (ho' w))
   have hc := h'.closed (k, v)
-  simp only [Core.add, child_update, ho v, ho' v, Bool.false_or] at hc
+  simp only [Core.closed_add, child_update, ho v, ho' v, Bool.false_or] at hc
   exact hn (hc.symm.trans hv)
 
-/-- After an update of both candidate values, the child flag tests version membership. -/
+/-- Agreement on common continuations gives equal version membership. -/
 theorem known (h : Agree l r c d) (x : Version) : c.known x = d.known x :=
   Bool.eq_iff_iff.mpr ⟨h.known_imp, h.symm.known_imp⟩
 
@@ -159,7 +162,7 @@ theorem group_imp (h : Agree l r c d) (hr : c.reach t (.rg (k, v)) = true) :
     h.right.update_session (fun b hb => hs b (List.mem_append_right _ hb)) hv' ht] at he
   exact he.symm.trans hr
 
-/-- An update of a current version and one more read test the group of that version. -/
+/-- Agreement on common continuations gives equal group entries. -/
 theorem group (h : Agree l r c d) (t x : Version) : c.reach t (.rg x) = d.reach t (.rg x) :=
   Bool.eq_iff_iff.mpr ⟨h.group_imp, h.symm.group_imp⟩
 

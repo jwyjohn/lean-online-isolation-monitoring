@@ -5,7 +5,7 @@ public import IsolationMonitoring.Monitoring.Optimal.NoBlindOverwrite
 /-!
 # Serializability as a condition on a graph
 
-With blind overwrites, the check for Serializability needs a search for a commit order.
+With blind overwrites, an acyclic `serGraph` can occur in a history that violates SER.
 On `resolvedUpdate` and `noBlindOverwrite`, the writers of each key form a chain if the
 graph is acyclic. Then each strict total order that contains the graph is a commit order.
 
@@ -24,7 +24,7 @@ open Relation
 variable {τ κ' : Type*} {H : AbsHistory τ κ'} {co : τ → τ → Prop}
 
 /-- A commit order for Serializability contains the dependency graph. If a child precedes
-another reader of its parent, the axiom puts the child before its parent. -/
+another reader of the same version, the axiom puts the child before its parent. -/
 theorem IsCommitOrder.serGraph_le (hco : IsCommitOrder .ser H co) : H.serGraph ≤ co := by
   have := hco.strictTotal
   rintro t₃ t₂ (h | ⟨k, t₁, hr, hc, hne⟩)
@@ -51,8 +51,8 @@ open History
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {l : List (Arrival κ ν)}
 
-/-- On `resolvedUpdate`, an acyclic graph suffices for Serializability. If a writer follows
-the writer of a read, the reader cannot follow that writer in the commit order. -/
+/-- On `resolvedUpdate`, an acyclic graph suffices for Serializability. In the commit order,
+no other writer of the same key can occur between the writer of a read and its reader. -/
 theorem resolvedUpdate.sat_ser_of_acyclic (h : resolvedUpdate l)
     (hac : Acyclic (ofTrace l).toAbs.serGraph) : ofTrace l ⊨ .ser := by
   have hf := AbsHistory.noFork_of_acyclic_serGraph hac

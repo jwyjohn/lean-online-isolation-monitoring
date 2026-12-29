@@ -59,8 +59,9 @@ theorem noBlindOverwrite_concat_read_iff (hl : noBlindOverwrite l) (k : κ) (v :
   rw [noBlindOverwrite_concat_iff, writerFirst_concat_read_iff hl.1]
   simp [hl, Txn.writeKeys, Op.writeKey?]
 
-/-- Two inputs in `noBlindOverwrite` with the same futures have the same versions.
-Each common continuation in `resolvedUpdate` then loses the same reads on both sides. -/
+/-- Let two inputs in `noBlindOverwrite` have the same admissible continuations.
+If `resolvedUpdate` permits a continuation that distinguishes them, so does
+`noBlindOverwrite`. -/
 theorem Distinguishable.noBlindOverwrite_of_resolvedUpdate
     (h₁ : noBlindOverwrite l₁) (h₂ : noBlindOverwrite l₂)
     (hs : SameFutures noBlindOverwrite l₁ l₂) (hd : Distinguishable I resolvedUpdate l₁ l₂) :
@@ -92,8 +93,7 @@ theorem Distinguishable.noBlindOverwrite_of_resolvedUpdate
     sat_ofTrace_eraseReads (fun k v h => (hk₂ k v).trans h)]
   exact hne
 
-/-- G3 compares with checkers correct on the larger set `resolvedUpdate`.
-On `noBlindOverwrite`, it gives G3 for inputs with the same admissible continuations. -/
+/-- At each level, `Exact` on `resolvedUpdate` implies `ExactRel` on `noBlindOverwrite`. -/
 theorem Exact.exactRel_noBlindOverwrite (h : C.Exact I resolvedUpdate resolvedUpdate) :
     C.ExactRel I noBlindOverwrite noBlindOverwrite :=
   fun l₁ l₂ h₁ h₂ hs hne =>

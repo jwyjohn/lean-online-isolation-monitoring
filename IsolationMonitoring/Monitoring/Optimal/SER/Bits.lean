@@ -11,10 +11,14 @@ public import Mathlib.Data.List.ProdSigma
 /-!
 # A quadratic bit bound for the SER checker
 
-`SmallNL` and `Small` restrict the names and the number of versions. The length of the
-input has no limit. `Core.encode` uses two matrices for the names and three for paths.
-The first matrix determines a numbering of at most `n` versions. `usesBits` and
-`usesBits_noBlindOverwrite` give the bounds for both promises.
+`SmallNL` and `Small` restrict the names and the number of versions. For positive `n`,
+the length of the input has no limit. `state_size` bounds the number of entries in each
+of the three finite sets of an accepted state.
+
+`Core.encode` uses two matrices for the names and three for paths. The first matrix
+determines a numbering of at most `n` versions. `usesBits` and `usesBits_noBlindOverwrite`
+give an injective code of `5 * n ^ 2 + 1` bits for the states that the checker reaches
+on each class. Thus the checker reaches at most `2 ^ (5 * n ^ 2 + 1)` states on each class.
 -/
 
 @[expose] public section
@@ -109,6 +113,43 @@ theorem Model.reach_known (m : Model (ofTrace l) c) (hb : Bounded n l) {q : Src}
   | rg y =>
     exact (m.known y).mpr (hs.2.elim (fun hw => Option.isSome_iff_exists.mpr ⟨v, hw⟩)
       fun hr => hr.1)
+
+/-- On an accepted input in `noLateWriter` within `Bounded n`, the state contains at most
+`n` versions, `n` parents and `3 * n ^ 2` pairs of ports. -/
+theorem state_size (hl : noLateWriter l) (hb : Bounded n l) (hr : serChecker.run l = some c) :
+    c.versions.card ≤ n ∧ c.parents.card ≤ n ∧ c.paths.card ≤ 3 * n ^ 2 := by
+  have m := ((run_spec hl).2 _ hr).2
+  have hv : c.versions.card ≤ n := by
+    refine le_trans (Finset.card_le_card ?_)
+      ((List.toFinset_card_le _).trans (m.names_length hb))
+    intro x hx
+    have hk : c.known x = true := decide_eq_true hx
+    obtain ⟨h₁, h₂⟩ := m.known_lt hb hk
+    exact List.mem_toFinset.mpr (List.mem_dedup.mpr (List.mem_filter.mpr
+      ⟨List.mem_product.mpr ⟨List.mem_range.mpr h₁, List.mem_range.mpr h₂⟩, hk⟩))
+  have hp : c.parents ⊆ c.versions := fun _ hx =>
+    of_decide_eq_true (m.closed_known (decide_eq_true hx))
+  refine ⟨hv, (Finset.card_le_card hp).trans hv, ?_⟩
+  let qs := (Finset.range n).image Src.sess ∪ c.versions.image Src.ver ∪ c.versions.image Src.rg
+  have hq : qs.card ≤ 3 * n := by
+    have h₁ : ((Finset.range n).image Src.sess).card ≤ n :=
+      Finset.card_image_le.trans_eq (Finset.card_range n)
+    have h₂ (f : Version → Src) : (c.versions.image f).card ≤ n :=
+      Finset.card_image_le.trans hv
+    have h₃ := (Finset.card_union_le _ _).trans (Nat.add_le_add h₁ (h₂ Src.ver))
+    exact ((Finset.card_union_le _ _).trans (Nat.add_le_add h₃ (h₂ Src.rg))).trans (by omega)
+  have hs : c.paths ⊆ c.versions ×ˢ qs := by
+    rintro ⟨x, q⟩ hx
+    obtain ⟨hk, hs⟩ := m.reach_known hb (x := x) (q := q) (decide_eq_true hx)
+    refine Finset.mk_mem_product (of_decide_eq_true hk) ?_
+    simp only [qs, Finset.mem_union]
+    cases q with
+    | sess s => exact .inl (.inl (Finset.mem_image_of_mem _ (Finset.mem_range.mpr hs)))
+    | ver y => exact .inl (.inr (Finset.mem_image_of_mem _ (of_decide_eq_true hs)))
+    | rg y => exact .inr (Finset.mem_image_of_mem _ (of_decide_eq_true hs))
+  refine (Finset.card_le_card hs).trans ?_
+  rw [Finset.card_product, sq, Nat.mul_left_comm 3]
+  exact Nat.mul_le_mul hv hq
 
 theorem Model.encode_le (m : Model (ofTrace l) c) (hb : Bounded n l)
     (he : c.encode n = d.encode n) (hk : c.known = d.known) {q : Src} (hr : c.reach x q = true) :

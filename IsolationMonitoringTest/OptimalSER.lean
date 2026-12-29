@@ -8,7 +8,8 @@ meta import IsolationMonitoring
 
 `agrees` compares the port checker with the search checker on every prefix.
 The examples include write skew, a fork, a read without a writer and a cycle with three keys.
-Two pairs of inputs test the probes for versions and groups of readers.
+Two pairs of inputs test the probes for versions and groups of writers and readers.
+`repeatedReads` tests state equality after repeated reads. `chain` tests 60 updates.
 -/
 
 namespace IsolationMonitoring.OptimalSER
@@ -67,5 +68,22 @@ def groupProbe (ops : List (Op ℕ ℕ)) : List (Arrival ℕ ℕ) :=
 #guard agrees (groupProbe [])
 #guard !serChecker.verdictAfter (groupProbe [.read 1 0])
 #guard serChecker.verdictAfter (groupProbe [])
+
+/-- Session 0 writes two versions. Session 1 reads the second version `n` times. -/
+def repeatedReads (n : ℕ) : List (Arrival ℕ ℕ) :=
+  [⟨0, ⟨[.write 0 0]⟩⟩, ⟨0, ⟨[.read 0 0, .write 0 1]⟩⟩] ++
+    List.replicate n (read 1 (0, 1))
+
+#guard serChecker.verdictAfter (repeatedReads 200)
+#guard decide (serChecker.run (repeatedReads 1) ≠ serChecker.run (repeatedReads 0))
+#guard decide (serChecker.run (repeatedReads 200) = serChecker.run (repeatedReads 1))
+#guard decide (serChecker.run (List.replicate 200 (read 0 (0, 0))) = serChecker.run [])
+
+/-- Each update reads the last version of key 0 and writes the next value. -/
+def chain : List (Arrival ℕ ℕ) :=
+  ⟨0, ⟨[.write 0 0]⟩⟩ ::
+    (List.range 60).map fun v => ⟨0, ⟨[.read 0 v, .write 0 (v + 1)]⟩⟩
+
+#guard serChecker.verdictAfter chain
 
 end IsolationMonitoring.OptimalSER
