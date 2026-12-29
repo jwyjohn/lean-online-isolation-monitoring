@@ -97,6 +97,7 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.Exact
 public import IsolationMonitoring.Monitoring.Optimal.CC.Model
 public import IsolationMonitoring.Monitoring.Optimal.EmptyInput
 public import IsolationMonitoring.Monitoring.Optimal.EraseReads
+public import IsolationMonitoring.Monitoring.Optimal.LowerBound
 public import IsolationMonitoring.Monitoring.Optimal.NoBlindOverwrite
 public import IsolationMonitoring.Monitoring.Optimal.NoLateWriter
 public import IsolationMonitoring.Monitoring.Optimal.SI.Chain
