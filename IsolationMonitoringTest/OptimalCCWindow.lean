@@ -14,6 +14,8 @@ through a version outside the window, a path across keys, and a cycle from two r
 state equality and the sizes of both finite sets after 300 reads.
 `subsetProbes` checks all eight fields when each reader also writes another key pair.
 `oneMark` identifies the extra mark after a read of the oldest version.
+`checkCompact` reconstructs the marks when each key has at most two versions.
+`checkTag` tests a link after its target and signal have left the window.
 -/
 
 namespace IsolationMonitoring.Optimal.CC.Window
@@ -146,5 +148,48 @@ def oneMark : Bool :=
   | _, _ => false
 
 #guard oneMark
+
+/-- Check every source, row and tag on two keys, four sessions and two values. -/
+def checkCompact (l : List (Arrival ℕ ℕ)) : Bool := Id.run do
+  let some σ := ((windowChecker 2).run l : Option State) | return false
+  let o : Option State := retainingChecker.run l
+  unless decide (o = some σ) do return false
+  let (v, f, o) := compactEncode 2 2 2 4 σ
+  let slots := (List.finRange 2) ×ˢ (List.finRange 2)
+  let rows := (List.finRange 4).map Sum.inl ++ slots.map Sum.inr
+  for p in slots do
+    unless v p == value 2 σ p do return false
+    let some a := version 2 σ p | continue
+    for r in rows do
+      let some i := index 2 σ r | continue
+      for t in [none, some 0, some 1] do
+        let mark := slots.any fun q =>
+          f (r, q) && o (q, p) && match version 2 σ q with
+            | none => false
+            | some y => t == some y.1 || (t.isNone && y.1 == a.1 && y != a)
+        unless mark == decide ((i, a, t) ∈ σ.paths) do return false
+  return true
+
+#guard checkCompact oldRead
+#guard checkCompact (Subsets.input (fun _ : Subsets.Field 1 2 4 => true))
+#guard checkCompact (Subsets.input (fun r : Subsets.Field 1 2 4 => r.2 == r.1.2))
+
+/-- Select or skip the first signal. Check the stored tag and the probe verdict
+after three more writes to each of the target and signal keys. -/
+def checkTag (hit : Bool) : Bool := Id.run do
+  let t : Tags.Link 2 2 := ((0, 0), 0)
+  let R := fun p : Tags.Link 2 2 × Fin 1 => hit && p.1 == t
+  let l := Tags.input R
+  let q := l ++ Tags.probe t (0 : Fin 1)
+  let some σ := ((windowChecker 3).run l : Option State) | return false
+  let tag : Index × Mark := (.inl 12, Tags.source t.1, some (Tags.target t).1)
+  let live := σ.cells.image Prod.fst
+  return decide (NamesBelow 13 6 4 l) && Staleness.isStale 3 q &&
+    decide (Tags.target t ∉ live ∧ Tags.signal t ∉ live) &&
+    decide (tag ∈ σ.paths) == hit && (windowChecker 3).verdictAfter q != hit &&
+    Reference.saturation .cc (ofTrace q) != hit
+
+#guard checkTag false
+#guard checkTag true
 
 end IsolationMonitoring.Optimal.CC.Window

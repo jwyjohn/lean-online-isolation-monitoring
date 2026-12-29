@@ -9,8 +9,8 @@ public import IsolationMonitoring.Monitoring.Optimal.EmptyInput
 
 After two writes by session 0, a read of the older version by session 1 adds a mark.
 Every row with another source that reaches key 0 already records a conflict for the
-older version. Until the next write of key 0, this property lets us ignore the key
-tags of that source. The write removes the source from the window.
+older version. With this property, the proof ignores the key tags of that source
+until the next write of key 0. The write removes the source from the window.
 
 `not_exactRel_two` excludes relative exactness of the CC window checker at size two.
 -/
