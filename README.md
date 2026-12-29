@@ -34,7 +34,7 @@ The library is in `IsolationMonitoring/`. The root `IsolationMonitoring.lean` im
 
 | Directory | Contents |
 |---|---|
-| `Foundations/` | Relations, orders, restricted transitive closure and counting |
+| `Foundations/` | Relations, orders, restricted transitive closure, graph changes and counting |
 | `Model/` | Operations, transactions, histories, abstract histories and streams |
 | `Isolation/` | Axioms, levels, hierarchy, saturation, restriction and finite commit orders |
 | `Database/` | Stores, serial execution and database systems |
@@ -43,7 +43,7 @@ The library is in `IsolationMonitoring/`. The root `IsolationMonitoring.lean` im
 | `Complexity/` | Size parameters and bounds |
 | `Examples/` | Anomaly histories and strictness of the hierarchy |
 | `Targets.lean` | Project claims and the names of their proofs |
-| `Monitoring/` | Input conditions, traces, bits, prefixes, arrival order and new edges |
+| `Monitoring/` | Input conditions, traces, bits, prefixes, arrival order, new edges and probes |
 | `Monitoring/TwoKeys/` | Space bounds with two keys |
 | `Monitoring/NotFinal.lean` | Final verdicts and violating extensions |
 | `Monitoring/SingleSession/` | One session, level equivalence and the store checker |
@@ -53,6 +53,10 @@ The library is in `IsolationMonitoring/`. The root `IsolationMonitoring.lean` im
 | `Monitoring/Pending/` | Completion of histories, three verdicts and late writers |
 | `Monitoring/Staleness/` | A checker for bounded arrival staleness and its state size |
 | `Monitoring/VectorTime/` | Explicit vector times and changes to old entries |
+| `Monitoring/Optimal/` | Admissible inputs, exactness, bit bounds and space lower bounds |
+| `Monitoring/Optimal/CC/` | CC checkers for one key, many keys and a window of versions |
+| `Monitoring/Optimal/SI/` | One key for SI and SER, many keys and a window of versions for SI |
+| `Monitoring/Optimal/SER/` | SER checkers for many keys and a window of versions |
 
 `IsolationMonitoringTest.lean` imports the executable checks and the axiom audit from
 `IsolationMonitoringTest/`. Module docstrings describe the main results.
@@ -61,6 +65,13 @@ The library is in `IsolationMonitoring/`. The root `IsolationMonitoring.lean` im
 
 Project names are relative to `IsolationMonitoring`. The name `Cslib.Algorithms.Lean.TimeM` is
 absolute.
+
+Both `writerFirst` and `noLateWriter` require a differentiated, internally consistent history.
+In the input conditions, a read is an external read. An arrival overwrites a key when it writes
+the key and an earlier arrival wrote it.
+
+For the space bounds, `I` is the level and `A` is the set of admissible inputs.
+The bounds count states on a class `P` or on each class `P n` of a family.
 
 | Concept | Lean name |
 |---|---|
@@ -81,8 +92,13 @@ absolute.
 | Self-contained stream | `Stream.SelfContained` |
 | Clean input with natural keys and values | `Targets.Clean` |
 | Writers present at each prefix | `Admissible.prefixResolved` |
-| Writers arrive before their readers | `Admissible.writerFirst` |
-| Bound on the age of versions at arrival | `Admissible.stale` |
+| Each read has an earlier writer | `Admissible.writerFirst` |
+| Each read has an earlier writer or no writer in the input | `Admissible.noLateWriter` |
+| `writerFirst` and each overwrite reads the key | `Admissible.noBlindOverwrite` |
+| `noLateWriter`, each overwrite reads an earlier version of its key | `Admissible.resolvedUpdate` |
+| Each read uses one of the last `d` earlier versions of its key | `Staleness.Fresh d` |
+| `writerFirst` and `Staleness.Fresh d` | `Admissible.stale d` |
+| `noBlindOverwrite` and `Staleness.Fresh d` | `Admissible.updateStale d` |
 | No satisfying extension, or both kinds of extension | `Pending.Doomed`, `Pending.Open` |
 | Value that no satisfying continuation can read externally | `Forget.Dead` |
 | Axiom schema of Biswas and Enea | `AxiomHolds`, `Premise` |
@@ -102,7 +118,16 @@ absolute.
 | Number of reachability tests plus the number of edge insertions | `Incremental.totalQueries` |
 | Number of changes to old vector time entries | `VectorTime.totalChanges` |
 | Distinguishable inputs | `OnlineChecker.Distinguishable` |
+| Different states on `P` imply distinguishable inputs for `I` on `A` | `OnlineChecker.Exact` |
+| The two inputs admit exactly the same continuations under `A` | `OnlineChecker.SameFutures` |
+| `Exact` for pairs in `P` with the same admissible continuations | `OnlineChecker.ExactRel` |
 | Bit bound for a code of the states reached on a specified set | `OnlineChecker.UsesBits` |
+| Each checker correct for `I` on `A` needs at least `b` bits on `P` | `OnlineChecker.NeedsBits` |
+| Lower bound `L n` and code of `c * L n + c'` bits on each `P n` | `OnlineChecker.TightBits` |
+| Sum of the numbers of distinct keys that each arrival writes | `Optimal.numVersions` |
+| Session indices below `S`, keys below `K` and values below `V` | `Optimal.NamesBelow S K V` |
+| `NamesBelow n n n` and at most `n` versions | `Optimal.Bounded n` |
+| `updateStale d` and `NamesBelow S K V` | `SI.Within d K V S` |
 | Counts of operations, transactions, session slots and distinct keys | `Params`, `History.params` |
 | One constant `c` gives `f p ≤ c * (g p + 1)` for every `p` | `BoundedBy f g` |
 
@@ -596,6 +621,111 @@ changes on all satisfying writer-first inputs with at most three sessions and tw
 </tr>
 </tbody>
 </table>
+
+## Online checkers that reach space lower bounds
+
+For CC, SI and SER, the library gives executable online checkers for one key, many keys and
+arrival staleness at most `d`. Each checker has a proof of correctness on a set of admissible
+inputs. The space results compare its states or bits with those of each checker correct on
+the same set.
+
+- With `Exact`, two inputs in `P` reach different states only if some continuation distinguishes
+  them. Both extended inputs must belong to `A`, and exactly one history must satisfy `I`.
+  On any subset of `P`, compare the correct checkers that reach finitely many states there.
+  A correct exact checker in this group reaches the fewest states
+  (`OnlineChecker.Exact.isLeast_ncard`).
+- `ExactRel` requires this implication only for pairs with the same admissible continuations
+  (`SameFutures`). The state comparison then applies within each such class.
+- With `TightBits`, the checker has a code of `c * L n + c'` bits for its states on each `P n`.
+  Each checker correct for `I` on `A` needs at least `L n` bits there. The factor `c` and the
+  additive term `c'` are constant across the family.
+
+The rows for many keys permit any number of keys. A window limits arrival staleness to `d`.
+Theorem names belong to the namespace of the checker. Input sets belong to `Admissible`.
+Look for the modules under `Monitoring/Optimal/` in the directory for the level.
+For SER with one key, use the `SI/` directory.
+The suffix `*` selects all modules with the given prefix. For `Checker`, see also `Model`,
+`Correct` and `Exact`. For SER with many keys, `Bits` and `Tight` give the bit bounds.
+
+| Level, inputs | Checker | Modules | Set for `monitors` | Exactness | Bit bounds |
+|---|---|---|---|---|---|
+|CC, one key|`Optimal.CC.OneKey.checker`|`Checker`|`noLateWriter`|`exact_noLateWriter`|`usesBits`|
+|CC, many|`Optimal.CC.ManyKeys.checker`|`Many*`|`noLateWriter`|`exact_noLateWriter`|`tightBits`|
+|CC, window|`Optimal.CC.Window.windowChecker`|`Window*`|`stale d`|`not_exact`|`tightBits_window`|
+|SI, one key|`Optimal.SI.OneKey.checker`|`Chain*`|`noLateWriter`|`exact_si`|`usesBits`|
+|SI, many|`Optimal.SI.Many.siChecker`|`Many*`|`resolvedUpdate`|`exact_resolvedUpdate`|`tightBits`|
+|SI, window|`SI.Front.checker`|`Front*`|`updateStale d`|`exactRel`|`tightBits`|
+|SER, one key|`Optimal.SI.OneKey.checker`|`Chain*`|`noLateWriter`|`exact_ser`|`usesBits`|
+|SER, many|`Optimal.SER.serChecker`|`Checker`|`resolvedUpdate`|`exact_resolvedUpdate`|`tightBits`|
+|SER, window|`Optimal.SER.Window.checker`|`Window*`|`updateStale d`|`exactRel`|`tightBits`|
+
+SI and SER agree on every one-key history (`History.sat_si_iff_ser_oneKey`).
+The same checker has proofs `monitors_si` and `monitors_ser`. For the SI window,
+`monitors_updateStale` states `monitors` with the name `Admissible.updateStale`.
+
+### Limits of these results
+
+- For natural number keys and values, no checker correct on all writer-first inputs is exact
+  there (`OnlineChecker.not_exact_writerFirst`).
+- For one key, the exactness results and `usesBits` assume infinitely many values.
+  On each subset of `noLateWriter`, the checker meets every bit bound that a checker
+  correct on `noLateWriter` meets there.
+- The one-key checkers and the CC checker for many keys are exact on `noLateWriter`.
+  On `writerFirst` they give `monitors_writerFirst` and `exactRel_writerFirst`.
+- The SI and SER proofs for many keys require a read from an earlier writer for each
+  overwrite. On `noBlindOverwrite` they give `monitors_noBlindOverwrite`,
+  `exactRel_noBlindOverwrite` and `tightBits_noBlindOverwrite`.
+- `Optimal.SI.Many.writerFirst_counterexample` gives a writer-first input with a blind
+  overwrite that violates SI and that the checker accepts.
+- For many keys, `tightBits` counts states on admissible inputs in `Optimal.Bounded n`.
+  The lower bound is `(n / 2) ^ 2` bits.
+- `ExactRel` gives no comparison between inputs with different admissible continuations.
+  For the SI and SER windows, each input in `Q` must belong to `updateStale d` and admit
+  the same continuations as one fixed input. If a correct checker reaches finitely many
+  states on `Q`, the window checker reaches the fewest (`ncard_le_sameFutures` for SI,
+  `ncard_le` and `isLeast_ncard` for SER). These results give no general minimum on all
+  of `SI.Within d K V S`.
+- The `exactRel` theorems for the SI and SER windows use natural number keys and values.
+  In `Optimal.SER.Window.exactRel`, a separating continuation can use a value larger than
+  every value in the two inputs. The library gives no relative exactness result for the
+  SER window with a bounded set of values.
+- For SI, `exactRel_of_infinite` permits any key type and any infinite value type.
+  Both types must have decidable equality.
+- With two keys, two values and `d = 2`, the SI window checker fails `ExactRel`
+  (`not_exactRel_fin_two`).
+- For natural number keys and values, a correct exact SI checker on all of `updateStale d`
+  exists exactly when `d ≤ 1` (`SI.Front.exists_exact_iff`).
+- A code of `b` bits permits at most `2 ^ b` states on the given inputs.
+  The bounds do not specify the memory layout of an implementation.
+
+### Window sizes and name limits
+
+The CC bounds count states on inputs in `stale d` with `Optimal.NamesBelow S K V`.
+The SI and SER bounds count states on `SI.Within d K V S`. The limits on sessions `S`,
+keys `K` and values `V` apply only to the inputs used to count states.
+Each lower bound requires correctness on the full admissible set.
+
+- For CC, `not_exact` excludes exactness for every correct checker when `2 ≤ d`, `1 ≤ K`,
+  `2 ≤ V` and `1 ≤ S`. At `d = 2`, the CC window checker also fails `ExactRel` on all of
+  `stale 2` (`not_exactRel_two`).
+- For CC, `needsBits_subsets` gives a lower bound of `d * (K / 2) * (S - d)` bits when
+  `2 ≤ d`, `d ≤ V` and `(K / 2) * d ≤ S`.
+- For `2 ≤ K`, `2 ≤ d`, `V = d`, `2 * d ≤ S` and `(K / 2) * d ≤ S`, `tightBits_window` gives
+  tight CC bounds in `S` and `d` together. The factor depends only on `K` and the additive
+  term is one bit. `tightBits_window_fixed` fixes `d` on the same range.
+- For all three windows, `tightBits` varies `S` and fixes `d`, `K` and `V` with `1 ≤ K` and
+  `d ≤ V`. The lower bound `(S - 1) * Nat.log 2 d` is zero for `S ≤ 1` or `d ≤ 1`.
+  For SI and SER, the factor is `2 * K` and the additive term is `extraBits d K V`.
+
+The next three results for SI and SER vary `S` and `K`. They fix `d`, `V` and an upper
+limit `M` on `K`. Each checker uses its own additive term `extraBits d M V`.
+
+- `tightBits_keys` permits unbounded `S` when `K ≤ S`, `d ≤ 3` and `d ≤ V`.
+  The factor is two and the lower bound is `K * ((S - 1) * Nat.log 2 d)` bits.
+- `tightBits_rounds` gives the same bounds when `d ≤ V` and
+  `(K - 1) * (S - 1) ≤ K * (d / 2)`. This condition bounds `S` for `2 ≤ K`.
+- `tightBits_subsets` permits unbounded `S` when `K ≤ S`, `2 ≤ d` and `2 ≤ V`.
+  The factor is `Nat.clog 2 d` and the lower bound is `K * (S - 1)` bits.
 
 ## How to add a proof
 

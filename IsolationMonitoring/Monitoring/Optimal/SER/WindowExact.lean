@@ -5,6 +5,8 @@ public import IsolationMonitoring.Monitoring.Optimal.SER.WindowExactState
 /-!
 # Relative exactness of the SER window checker
 
+Keys and values are natural numbers. Continuations can use values outside the limits
+on measured prefixes.
 The input class `Admissible.updateStale d` requires no blind overwrite and arrival
 staleness at most `d`. All comparisons use checkers correct on this entire class.
 

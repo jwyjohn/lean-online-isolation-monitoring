@@ -6,13 +6,14 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontTight
 /-!
 # Bit bounds for the SER window checker with limits on keys and sessions
 
-The bounds count states that checkers reach on `SI.Within d K V S`.
+Fix `d`, `M` and `V`. The bounds count bits for codes of states on `SI.Within d K V S`.
 Each lower bound applies to every SER checker correct on `Admissible.updateStale d`.
 The session limit `S` and the key limit `K` vary together. A fixed limit `M` bounds `K`.
 The additive term is `extraBits d M V` in all three comparisons.
 
 * `tightBits_keys` gives factor two when `d ≤ 3`, `d ≤ V` and `K ≤ S`.
 * `tightBits_rounds` gives factor two when `d ≤ V` and `(K - 1) * (S - 1) ≤ K * (d / 2)`.
+  For `K ≥ 2`, this also gives `S ≤ 1 + (K * (d / 2)) / (K - 1)`.
 * `tightBits_subsets` gives factor `Nat.clog 2 d` when `2 ≤ d`, `2 ≤ V` and `K ≤ S`.
 -/
 

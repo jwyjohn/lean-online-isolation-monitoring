@@ -67,7 +67,7 @@ time and space complexity. The monitoring modules state and prove results about 
 ## Layout
 
 - `Foundations/`: relations, acyclicity, linear extension, finite relations, restricted closure,
-  chains, list orders and counting.
+  paths after graph changes, chains, list orders and counting.
 - `Model/`: operations, transactions, histories, abstract histories, streams.
 - `Isolation/`: axioms, levels, hierarchy, saturation, restriction and finite commit orders.
 - `Database/`: stores, serial execution, database systems.
@@ -76,7 +76,8 @@ time and space complexity. The monitoring modules state and prove results about 
 - `Complexity/`: size parameters and bounds.
 - `Examples/`: anomaly histories, strictness of the hierarchy.
 - `Targets.lean`: claims of the project and the names of the proofs for proved claims.
-- `Monitoring/`: shared lemmas for traces, input conditions, prefixes, arrivals and state size.
+- `Monitoring/`: shared lemmas for traces, input conditions, prefixes, arrivals, read and update
+  probes and state size.
 - `Monitoring/TwoKeys/`: space lower bounds with two keys.
 - `Monitoring/NotFinal.lean`: extensions and final verdicts.
 - `Monitoring/SingleSession/`: level equivalence, the store checker and space bounds.
@@ -86,3 +87,4 @@ time and space complexity. The monitoring modules state and prove results about 
 - `Monitoring/Pending/`: reads with late writers and three possible verdicts.
 - `Monitoring/Staleness/`: a checker for bounded arrival staleness and its state size.
 - `Monitoring/VectorTime/`: explicit vector times and counts of entry changes.
+- `Monitoring/Optimal/`: online checkers for CC, SI and SER that reach space lower bounds.

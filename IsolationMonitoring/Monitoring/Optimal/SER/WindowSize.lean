@@ -7,8 +7,9 @@ public import Mathlib.Data.Fintype.Sum
 /-!
 # Size of the SER windows and path table
 
-The class `SI.Within d K V S` imposes no bound on the number of arrivals.
-It requires no blind overwrite, arrival staleness at most `d` and bounded names.
+The class `SI.Within d K V S` requires no blind overwrite, arrival staleness at most `d`
+and bounded names. For positive `S`, `SI.Within d K V S` permits any number of arrivals.
+For `S = 0`, only the empty input qualifies.
 
 * `State.cell` gives the value at one key and lag within the value limit.
 * `Index` names the sessions, the retained versions and one reader group per key.
@@ -123,7 +124,7 @@ private theorem card_of_indices {α β : Type} [DecidableEq α] [Fintype β] {s 
   exact (Finset.card_le_card hs).trans (Finset.card_image_le.trans_eq Finset.card_univ)
 
 /-- On accepted inputs in `SI.Within d K V S`, there are at most `K * d` window entries.
-The path table has at most `K * (d - 1)` rows and `S + (K * d + K)` columns. -/
+The path table has at most `K * (d - 1) * (S + (K * d + K))` entries. -/
 theorem state_size (hl : SI.Within d K V S l) (hr : (checker d).run l = some σ) :
     σ.slots.card ≤ K * d ∧ σ.paths.card ≤ K * (d - 1) * (S + (K * d + K)) := by
   obtain ⟨c, h⟩ := inv_run hl.1 hr

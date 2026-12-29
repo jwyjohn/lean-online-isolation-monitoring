@@ -73,8 +73,8 @@ private theorem clog_le_twice_log (d : ℕ) : Nat.clog 2 d ≤ 2 * Nat.log 2 d :
   have := Nat.clog_le_of_le_pow (Nat.lt_pow_succ_log_self Nat.one_lt_two d).le
   omega
 
-/-- The bit count is at most `2 * K` times the session lower bound plus the count for
-one session. -/
+/-- The bit count is at most `2 * K * ((S - 1) * Nat.log 2 d)` plus the count for
+one session. The lower bound in `tightBits` assumes `1 ≤ K` and `d ≤ V`. -/
 theorem bits_le (d K V S : ℕ) :
     bits d K V S ≤ 2 * K * ((S - 1) * Nat.log 2 d) + extraBits d K V := by
   have h : S * K * Nat.clog 2 d ≤
