@@ -140,6 +140,12 @@ public import IsolationMonitoring.Monitoring.Optimal.SER.WindowBits
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowClass
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowCode
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowCorrect
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowCount
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowCountCode
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowCountGraph
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowCountLower
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowCountSession
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowCountTrace
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowExact
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowExactProbes
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowExactState

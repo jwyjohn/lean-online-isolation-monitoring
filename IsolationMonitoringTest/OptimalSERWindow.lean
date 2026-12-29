@@ -16,6 +16,12 @@ Two other inputs have the same retained versions in opposite orders.
 `repeated` extends the input with a read in each transaction. `within` uses the staleness
 test to check for earlier writers. `withinSize` tests the two table sizes after each arrival.
 The repeated reads give the same state as one read.
+
+`expandedAgrees` compares SER with SI after the extra reads. In `linked`, one
+anti-dependency gives two sources the same rank on key 1 after expansion.
+The probes of three rounds test all eight choices between two groups of keys.
+For small windows with `V = d`, `countStates` counts distinct states by applying
+the SER step until the set of states stops growing.
 -/
 
 namespace IsolationMonitoring.OptimalSERWindow
@@ -169,5 +175,82 @@ def withinSize (d K S : ℕ) (l : List (Arrival ℕ ℕ)) : Bool := Id.run do
 #guard (checker 2).verdictAfter (repeated 300)
 #guard decide ((checker 2).run (repeated 0) ≠ (checker 2).run (repeated 1))
 #guard decide ((checker 2).run (repeated 1) = (checker 2).run (repeated 200))
+
+/-! ### The expansion and the paths between writers -/
+
+/-- For each prefix, check the promise on the expansion and compare the verdicts. -/
+def expandedAgrees (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
+  l.inits.all fun p => decide (updateStale d (expand p)) &&
+    (SI.Front.checker ℕ ℕ d).verdictAfter (expand p) == (checker d).verdictAfter p
+
+#guard decide (SI.Within 2 2 2 3 (expand writeSkew))
+#guard !(SI.Front.checker ℕ ℕ 2).verdictAfter (expand writeSkew)
+#guard [writeSkew, cycle, expired, Examples.lostUpdate.arrivals].all (expandedAgrees 2)
+#guard expandedAgrees 0 [⟨0, ⟨[.write 0 0]⟩⟩, ⟨1, ⟨[]⟩⟩]
+#guard expandedAgrees 1 [⟨0, ⟨[.write 0 0]⟩⟩, change 1 0 0, read 2 (0, 1)]
+
+open SI.Front (Choices roundProbe rounds fullBits jointBits sourceRank)
+
+/-- The update of key 0 reads the parent of the update of key 1. -/
+def linked : List (Arrival ℕ ℕ) :=
+  [⟨0, ⟨[.write 0 0, .write 1 0]⟩⟩,
+   ⟨1, ⟨[.read 0 0, .read 1 0, .write 0 1]⟩⟩, change 2 1 0]
+
+#guard expandedAgrees 2 linked
+#guard sourceRank (d := 2) (K := 2) linked 1 (1, 0) <
+  sourceRank (d := 2) (K := 2) linked 1 (0, 0)
+#guard sourceRank (d := 2) (K := 2) (expand linked) 1 (1, 0) =
+  sourceRank (d := 2) (K := 2) (expand linked) 1 (0, 0)
+#guard match (checker 2).run linked with
+  | none => false
+  | some σ => decide (((0, 0), Optimal.SER.Src.sess 2) ∈ σ.paths)
+
+/-- In the first update round each writer in the second group reads the key with
+the same index in the first group. In the next round each reads the other key. -/
+def choices : Choices 3 2 := fun t i j => decide ((t.val = 0) ↔ i = j)
+
+/-- The two reads test one choice of the round. Their session is outside the prefix. -/
+def probeChoice (t i j : Fin 2) : Bool :=
+  let l := rounds choices 3 ++ roundProbe (d := 3) t i j
+  decide (updateStale 3 l) && ((checker 3).verdictAfter l != choices t i j)
+
+#guard decide (SI.Within 3 4 3 4 (rounds choices 3))
+#guard (checker 3).verdictAfter (rounds choices 3)
+#guard (List.finRange 2).all fun t => (List.finRange 2).all fun i =>
+  (List.finRange 2).all fun j => probeChoice t i j
+#guard fullBits 3 3 3 4 = 114
+#guard jointBits 3 3 4 = 9
+
+/-! ### Direct counts with all versions in the windows -/
+
+/-- Read any subset of the versions of a key. A write uses a fresh value. If the
+key has a version, a write requires a read. -/
+def actions (σ : State) (d k : ℕ) : List (List (Op ℕ ℕ)) :=
+  let names := List.range d
+  let w := names.filter fun v => (k, v) ∈ σ.live
+  w.sublists.flatMap fun r =>
+    let ops := r.map (Op.read k)
+    if !w.isEmpty && r.isEmpty then [ops]
+    else ops :: (names.filter fun v => v ∉ w).map fun v => ops ++ [.write k v]
+
+/-- Use all combinations of external read sets, final writes and sessions.
+Count the rejection state once if reached. Return `none` if the fuel runs out. -/
+def countStates (d K S fuel : ℕ) : Option ℕ := Id.run do
+  let c := checker d
+  let mut states := #[c.init]
+  for i in [:fuel] do
+    if states.size == i then return some i
+    let some σ := states[i]?.join | continue
+    let ts := (List.range K).foldl (fun ts k =>
+      ts.flatMap fun t => (actions σ d k).map (t ++ ·)) [[]]
+    for s in [:S] do
+      for ops in ts do
+        let y := c.step (some σ) ⟨s, ⟨ops⟩⟩
+        if !states.contains y then states := states.push y
+  return none
+
+#guard countStates 2 1 4 35 = some 34
+#guard countStates 3 1 2 54 = some 53
+#guard countStates 2 2 2 311 = some 310
 
 end IsolationMonitoring.OptimalSERWindow
