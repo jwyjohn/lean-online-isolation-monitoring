@@ -3,40 +3,40 @@ module
 public import IsolationMonitoring.Monitoring.Optimal.SI.Chain
 
 /-!
-# States of the chain checker
+# States of the one-key checker
 
-This file gives the properties of a state of the chain checker that do not depend on a history.
+These properties of the one-key checker do not depend on a history.
 
 ## Main definitions
 
-* `Chain.Core.WF σ`: the state `σ` is well-formed. The entries of the versions are different. The
+* `Core.WF σ`: the state `σ` is well-formed. The entries of the versions are different. The
   indices of each chain are the numbers below its length, and the first version of a chain is
   its name. The relation `before` is a strict partial order on the first versions. The entry of
   each session is the entry of a version.
-* `Chain.LabLe b x y`: the label `x` precedes or equals `y`. A label is a chain and a
+* `LabLe b x y`: the label `x` precedes or equals `y`. A label is a chain and a
   position. The relation `b` gives the order of the chains. `none` is the least element.
-* `Chain.Core.bound σ s`: the reader position for the current version of session `s`, or `none`.
+* `Core.bound σ s` gives the reader position for the current version of session `s`, or `none`.
 
 ## Main statements
 
-* `Chain.Core.lt_iff`, `Chain.Core.link_iff`, `Chain.Core.join_iff`: the three orders as
+* `Core.lt_iff`, `Core.link_iff` and `Core.join_iff` give the three orders as
   propositions.
-* `Chain.Core.WF.mem_ends` and `Chain.Core.WF.pairs_subset`: only first versions have a
+* `Core.WF.mem_ends` and `Core.WF.pairs_subset`: only first versions have a
   last index in the map or occur in the pairs of the order.
-* `Chain.Core.WF.len_le`: each chain length is at most the number of stored versions.
-* `Chain.Core.WF.join_irrefl`, `Chain.Core.WF.join_trans`: the order `join` is a strict partial
+* `Core.WF.len_le`: each chain length is at most the number of stored versions.
+* `Core.WF.join_irrefl`, `Core.WF.join_trans`: the order `join` is a strict partial
   order if the chain of `r` is not before the chain of the session.
-* `Chain.Core.wf_empty`, `Chain.Core.WF.move`, `Chain.Core.WF.newRoot`,
-  `Chain.Core.WF.newChild`: the first state is well-formed. A successful move to an existing
+* `Core.wf_empty`, `Core.WF.move`, `Core.WF.newRoot`,
+  `Core.WF.newChild`: the first state is well-formed. A successful move to an existing
   entry preserves this property. New versions must be fresh. A child must extend the last
   version of its chain.
-* `Chain.Core.step_nil_none`, `Chain.Core.step_nil_some`, `Chain.Core.step_cons`: the step for
+* `Core.step_nil_none`, `Core.step_nil_some` and `Core.step_cons` describe the step for
   the cases of the resolved reads and the write.
 -/
 
 @[expose] public section
 
-namespace IsolationMonitoring.Chain
+namespace IsolationMonitoring.Optimal.SI.OneKey
 
 variable {ν : Type}
 
@@ -509,4 +509,4 @@ theorem step_cons {ys : List (ν × ℕ)} (hr : σ.readEntries a = y :: ys) :
 
 end Core
 
-end IsolationMonitoring.Chain
+end IsolationMonitoring.Optimal.SI.OneKey

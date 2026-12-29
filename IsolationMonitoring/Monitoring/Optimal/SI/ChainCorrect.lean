@@ -4,20 +4,20 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.ChainExtend
 public import IsolationMonitoring.Monitoring.Staleness.Basic
 
 /-!
-# Correctness of the chain checker for one key
+# Correctness of the one-key checker
 
-* `Chain.Inv.change` and `Chain.Inv.accept` connect a step to the invariant.
-* `Chain.run_spec` gives the invariant at each accepted input without a late writer.
+* `Inv.change` and `Inv.accept` connect a step to the invariant.
+* `run_spec` gives the invariant at each accepted input without a late writer.
   Each rejected input in this set violates Serializability.
-* `Chain.state_size` bounds the data in each accepted state by the versions and sessions
+* `state_size` bounds the data in each accepted state by the versions and sessions
   of the input without a late writer.
-* `Chain.monitors_si` and `Chain.monitors_ser` give correctness on all inputs without a late
+* `monitors_si` and `monitors_ser` give correctness on all inputs without a late
   writer. Snapshot Isolation and Serializability are the same level with one key.
 -/
 
 @[expose] public section
 
-namespace IsolationMonitoring.Chain
+namespace IsolationMonitoring.Optimal.SI.OneKey
 
 open History
 
@@ -195,8 +195,8 @@ theorem inv_nil : Inv (ofTrace ([] : List (Arrival Unit ν))) Core.empty (fun _ 
 /-- On inputs without a late writer, each rejection implies a violation of SER.
 At each successful step the labels and the state describe the history. -/
 theorem run_spec (hl : Admissible.noLateWriter l) :
-    ((chainChecker ν).run l = none → ¬ ofTrace l ⊨ .ser) ∧
-      ∀ σ, (chainChecker ν).run l = some σ → ∃ lab, Inv (ofTrace l) σ lab := by
+    ((checker ν).run l = none → ¬ ofTrace l ⊨ .ser) ∧
+      ∀ σ, (checker ν).run l = some σ → ∃ lab, Inv (ofTrace l) σ lab := by
   induction l using List.reverseRecOn with
   | nil =>
     refine ⟨fun h => absurd h (Option.some_ne_none Core.empty), fun σ he => ?_⟩
@@ -205,7 +205,7 @@ theorem run_spec (hl : Admissible.noLateWriter l) :
   | append_singleton l a ih =>
     obtain ⟨hn, hy⟩ := ih (hl.of_prefix (List.prefix_append l [a]))
     rw [OnlineChecker.run_concat]
-    cases he : (chainChecker ν).run l with
+    cases he : (checker ν).run l with
     | none =>
       refine ⟨fun _ hs => hn he (hs.of_le (ofTrace_le_of_prefix (List.prefix_append l [a]))
         hl.1), fun σ hs => ?_⟩
@@ -220,7 +220,7 @@ theorem run_spec (hl : Admissible.noLateWriter l) :
         exact ⟨_, h.extend hl m⟩
 
 /-- Each state after a successful run on an input without a late writer is well-formed. -/
-theorem wf_run (hl : Admissible.noLateWriter l) (hr : (chainChecker ν).run l = some σ) :
+theorem wf_run (hl : Admissible.noLateWriter l) (hr : (checker ν).run l = some σ) :
     σ.WF := by
   obtain ⟨_, h⟩ := (run_spec hl).2 _ hr
   exact h.wf
@@ -228,7 +228,7 @@ theorem wf_run (hl : Admissible.noLateWriter l) (hr : (chainChecker ν).run l = 
 /-- On an accepted input without a late writer, the checker stores exactly its versions.
 The number of versions bounds the number of chains and each chain length. The square of the
 number of chains bounds the number of pairs. Only sessions of the input have entries. -/
-theorem state_size (hl : Admissible.noLateWriter l) (hr : (chainChecker ν).run l = some σ) :
+theorem state_size (hl : Admissible.noLateWriter l) (hr : (checker ν).run l = some σ) :
     σ.versions.keys = (Staleness.versions l ()).toFinset ∧
     σ.ends.keys.card ≤ σ.versions.keys.card ∧ σ.pairs.card ≤ σ.ends.keys.card ^ 2 ∧
     σ.sessions.keys ⊆ (l.map Arrival.sid).toFinset ∧ ∀ r, σ.len r ≤ σ.versions.keys.card := by
@@ -248,11 +248,11 @@ theorem state_size (hl : Admissible.noLateWriter l) (hr : (chainChecker ν).run 
     exact List.mem_toFinset.mpr (List.mem_map.mpr ⟨a, ha, hsid.trans he⟩)
 
 theorem verdictAfter_eq_true_iff :
-    (chainChecker ν).verdictAfter l = true ↔ ∃ σ, (chainChecker ν).run l = some σ :=
+    (checker ν).verdictAfter l = true ↔ ∃ σ, (checker ν).run l = some σ :=
   Option.isSome_iff_exists
 
-/-- The chain checker monitors Serializability with one key on inputs without a late writer. -/
-theorem monitors_ser : (chainChecker ν).Monitors .ser Admissible.noLateWriter := by
+/-- The one-key checker monitors Serializability on inputs without a late writer. -/
+theorem monitors_ser : (checker ν).Monitors .ser Admissible.noLateWriter := by
   intro l hl
   obtain ⟨hn, hy⟩ := run_spec hl
   rw [verdictAfter_eq_true_iff]
@@ -261,13 +261,13 @@ theorem monitors_ser : (chainChecker ν).Monitors .ser Admissible.noLateWriter :
     obtain ⟨_, h⟩ := hy _ hr
     exact h.sat hl.1
   · intro hs
-    cases he : (chainChecker ν).run l with
+    cases he : (checker ν).run l with
     | none => exact absurd hs (hn he)
     | some σ => exact ⟨σ, rfl⟩
 
-/-- The chain checker monitors Snapshot Isolation with one key on inputs without a late
+/-- The one-key checker monitors Snapshot Isolation on inputs without a late
 writer. With one key, Snapshot Isolation and Serializability are the same level. -/
-theorem monitors_si : (chainChecker ν).Monitors .si Admissible.noLateWriter :=
+theorem monitors_si : (checker ν).Monitors .si Admissible.noLateWriter :=
   fun l hl => (monitors_ser l hl).trans (siIffSerOneKey l).symm
 
-end IsolationMonitoring.Chain
+end IsolationMonitoring.Optimal.SI.OneKey

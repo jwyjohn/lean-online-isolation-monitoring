@@ -39,6 +39,7 @@ Sets and lists:
 Natural numbers:
 
 * `two_pow_le_factorial_succ`: `2 ^ N ≤ (N + 1)!`.
+* `pow_half_le_factorial`: `d ^ (d / 2) ≤ d!`.
 * `half_mul_log_le_of_factorial_le`: `N ! ≤ 2 ^ b` gives `(N / 2) * Nat.log 2 (N / 2) ≤ b`.
 * `exists_pow_lt_two_pow`: for some `N`, the number `2 ^ N` is larger than a polynomial in `N`.
 * `exists_hash`: let a finite set of pairs have two different values in each pair. For each `q > 0`,
@@ -173,6 +174,30 @@ theorem exists_lastBelow {p : ℕ → Bool} {n i : ℕ} (hi : i < n) (hp : p i =
 /-- The number `2 ^ N` is at most `(N + 1)!`. -/
 theorem two_pow_le_factorial_succ (N : ℕ) : 2 ^ N ≤ (N + 1)! := by
   simpa [Nat.add_comm] using @Nat.factorial_mul_pow_le_factorial 1 N
+
+/-- Pair factor `m + 1` with factor `d - m`. Their product is at least `d`. -/
+private theorem pairs (d m : ℕ) (hm : 2 * m ≤ d) :
+    d ^ m * Nat.factorial (d - m) ≤ Nat.factorial m * Nat.factorial d := by
+  induction m with
+  | zero => simp
+  | succ m ih =>
+    have h : d ≤ (m + 1) * (d - m) := by
+      have := Nat.mul_le_mul_left m (show 1 ≤ d - m by omega)
+      rw [Nat.add_mul, Nat.one_mul]
+      omega
+    rw [Nat.pow_succ, Nat.factorial_succ, Nat.mul_assoc (m + 1)]
+    refine (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ h)).trans ?_
+    have he : Nat.factorial (d - m) = (d - m) * Nat.factorial (d - (m + 1)) := by
+      rw [← Nat.sub_sub, Nat.mul_factorial_pred (by omega)]
+    have h' := Nat.mul_le_mul_left (m + 1) (ih (by omega))
+    rw [he] at h'
+    exact le_trans (le_of_eq (by ring)) h'
+
+/-- The number `d ^ (d / 2)` is at most `d!`. -/
+theorem pow_half_le_factorial (d : ℕ) : d ^ (d / 2) ≤ Nat.factorial d := by
+  apply Nat.le_of_mul_le_mul_right _ (Nat.factorial_pos (d / 2))
+  rw [Nat.mul_comm (Nat.factorial d)]
+  exact le_trans (Nat.mul_le_mul_left _ (Nat.factorial_le (by omega))) (pairs d _ (by omega))
 
 /--
 The bound `N ! ≤ 2 ^ b` gives `(N / 2) * Nat.log 2 (N / 2) ≤ b`. The division and the logarithm

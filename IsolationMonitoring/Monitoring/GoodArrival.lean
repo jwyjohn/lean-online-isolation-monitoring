@@ -22,7 +22,8 @@ of `T`. This file proves these statements.
 
 ## Main statements
 
-These statements need the conditions `GoodArrival H s T`.
+`Staleness.goodArrival_of_writerFirst` gives `GoodArrival` for the last arrival of a
+writer-first input. The following statements use `GoodArrival H s T`.
 
 * `Staleness.rel_push`: `so ∪ wr` after the arrival.
 * `Staleness.transGen_rel_push`: the ancestors after the arrival.
@@ -57,6 +58,13 @@ structure GoodArrival (H : History κ ν) (s : ℕ) (T : Txn κ ν) : Prop where
   resolved : H.ReadsResolved
   /-- Each external read of `T` has a writer in `H`. -/
   reads : ∀ kv ∈ T.extReads, (H.writer? kv.1 kv.2).isSome
+
+/-- The last arrival of a writer-first input satisfies the conditions of `GoodArrival`. -/
+theorem goodArrival_of_writerFirst {l : List (Arrival κ ν)} {a : Arrival κ ν}
+    (hw : Admissible.writerFirst (l ++ [a])) : GoodArrival (ofTrace l) a.sid a.txn := by
+  obtain ⟨hw₀, hd, -, hreads⟩ := Admissible.writerFirst_concat_iff.mp hw
+  rw [ofTrace_concat] at hd
+  exact ⟨hd, hw₀.readsResolved, hreads⟩
 
 /-- The keys of the external reads of `T` with their writers in `H`. The list does not contain a
 read without a writer in `H`. -/

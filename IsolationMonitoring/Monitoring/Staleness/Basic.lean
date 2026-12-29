@@ -19,7 +19,9 @@ arrived before the reader.
 
 ## Main statements
 
+* `Staleness.versions_nodup` excludes duplicate versions of a key in a differentiated history.
 * `Staleness.fresh_concat`: the staleness bound after one more arrival.
+* `OnlineChecker.fresh_of_extReads_eq_nil` gives each bound for an input without external reads.
 * `Staleness.stale_append_read_iff` gives the exact window condition for one more read.
 * `Staleness.Fresh.of_length_versions_le`: let an input have some staleness bound and at most `d`
   versions of each key. Then it has the staleness bound `d`.
@@ -79,6 +81,22 @@ theorem versions_concat (l : List (Arrival κ ν)) (a : Arrival κ ν) (k : κ) 
 theorem mem_versions : v ∈ versions l k ↔ ∃ b ∈ l, b.txn.lastWrite k = some v := by
   simp [versions]
 
+/-- In a differentiated history, the versions of a key have no duplicate. -/
+theorem versions_nodup {l : List (Arrival ℕ ℕ)} (hd : (ofTrace l).Differentiated) (k : ℕ) :
+    (versions l k).Nodup := by
+  induction l using List.reverseRecOn with
+  | nil => simp
+  | append_singleton l a ih =>
+    obtain ⟨hl, h⟩ := differentiated_ofTrace_concat_iff.mp hd
+    rw [versions_concat]
+    cases hv : a.txn.lastWrite k with
+    | none => exact ih hl
+    | some v =>
+      refine List.nodup_cons.mpr ⟨?_, ih hl⟩
+      intro hm
+      obtain ⟨b, hb, hw⟩ := mem_versions.mp hm
+      exact h b hb k v hw hv
+
 theorem fresh_nil (d : ℕ) : Fresh d ([] : List (Arrival κ ν)) := by
   intro p a h
   simp at h
@@ -136,6 +154,14 @@ theorem Fresh.writerFirst (h : Fresh d l) (hd : (ofTrace l).Differentiated)
   ⟨hd, hc, fun _ _ hp _ hkv => h.writer?_isSome hp hkv⟩
 
 end Staleness
+
+/-- An input without external reads satisfies the condition on the staleness of the reads. -/
+theorem OnlineChecker.fresh_of_extReads_eq_nil {l : List (Arrival κ ν)} {d : ℕ}
+    (h : ∀ a ∈ l, a.txn.extReads = []) : Staleness.Fresh d l := by
+  intro p a hp kv hkv
+  have ha : a ∈ l := hp.subset (by simp)
+  rw [h a ha] at hkv
+  cases hkv
 
 namespace Admissible
 

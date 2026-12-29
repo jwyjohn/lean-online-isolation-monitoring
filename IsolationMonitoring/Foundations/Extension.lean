@@ -12,15 +12,11 @@ when the new vertex can join either set.
 
 @[expose] public section
 
-namespace IsolationMonitoring.Optimal.SER
+namespace IsolationMonitoring.Rel
 
 open Relation
 
 variable {α : Type*} {r s : α → α → Prop} {n a b : α} {p q : α → Prop}
-
-/-- A path of length zero or more between two sets of vertices. -/
-def Link (r : α → α → Prop) (p q : α → Prop) : Prop :=
-  ∃ a b, p a ∧ q b ∧ ReflTransGen r a b
 
 /-- The graph `s` adds edges at `n` to the graph `r`. -/
 structure Extension (r s : α → α → Prop) (n : α) : Prop where
@@ -145,4 +141,4 @@ theorem link_iff {p' q' : α → Prop} {P Q K : Prop}
 
 end Extension
 
-end IsolationMonitoring.Optimal.SER
+end IsolationMonitoring.Rel

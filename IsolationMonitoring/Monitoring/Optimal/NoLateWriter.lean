@@ -65,12 +65,6 @@ theorem noLateWriter.differentiated (h : noLateWriter l) : (ofTrace l).Different
 
 theorem noLateWriter.intConsistent (h : noLateWriter l) : (ofTrace l).IntConsistent := h.2.1
 
-/-- A value has no writer if and only if no arrival has it as a last write. -/
-theorem writer?_ofTrace_eq_none_iff {k : κ} {v : ν} :
-    (ofTrace l).writer? k v = none ↔ ∀ b ∈ l, b.txn.lastWrite k ≠ some v := by
-  rw [← Option.not_isSome_iff_eq_none, writer?_ofTrace_isSome_iff]
-  simp
-
 /--
 The condition in terms of the arrivals. No two arrivals have the same last write of a key. Each
 transaction is internally consistent. The value of each external read is a last write of an

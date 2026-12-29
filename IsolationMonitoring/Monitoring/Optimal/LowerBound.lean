@@ -94,38 +94,6 @@ private theorem writer_writers :
     · exact ⟨_, mem_writers.mpr ⟨k, hk, Or.inl rfl⟩, by simp [Txn.lastWrite, Txn.bufAux]⟩
     · exact ⟨_, mem_writers.mpr ⟨k, hk, Or.inr rfl⟩, by simp [Txn.lastWrite, Txn.bufAux]⟩
 
-/-- A new key permits its first write in any session. -/
-theorem append_first {sid : ℕ} (h : Admissible.noBlindOverwrite l)
-    (hn : ∀ b ∈ l, ¬ b.txn.Writes k) :
-    Admissible.noBlindOverwrite (l ++ [⟨sid, ⟨[.write k v]⟩⟩]) := by
-  rw [Admissible.noBlindOverwrite_concat_iff, Admissible.writerFirst_concat_iff,
-    differentiated_ofTrace_concat_iff]
-  refine ⟨h, ⟨h.1, ⟨h.1.1, ?_⟩, rfl, fun _ hv => absurd hv List.not_mem_nil⟩, ?_⟩
-  · intro b hb x y hw hw'
-    have he : x ∈ [k] := Txn.writes_of_lastWrite hw'
-    exact hn b hb (List.mem_singleton.mp he ▸ Txn.writes_of_lastWrite hw)
-  · intro x hx
-    obtain rfl : x = k := List.mem_singleton.mp hx
-    exact Or.inr hn
-
-/-- An update can read a known value and write a new value in any session. -/
-theorem append_update {sid u : ℕ} (h : Admissible.noBlindOverwrite l)
-    (hr : ((ofTrace l).writer? k u).isSome) (hn : ¬ ((ofTrace l).writer? k v).isSome) :
-    Admissible.noBlindOverwrite (l ++ [⟨sid, ⟨[.read k u, .write k v]⟩⟩]) := by
-  rw [Admissible.noBlindOverwrite_concat_iff, Admissible.writerFirst_concat_iff,
-    differentiated_ofTrace_concat_iff]
-  refine ⟨h, ⟨h.1, ⟨h.1.1, ?_⟩, rfl, ?_⟩, fun _ hx => Or.inl hx⟩
-  · intro b hb x y hw hw'
-    simp only [Txn.lastWrite, Txn.bufAux, Function.update_apply] at hw'
-    split at hw'
-    · subst x
-      cases hw'
-      exact hn (writer?_ofTrace_isSome_iff.mpr ⟨b, hb, hw⟩)
-    · contradiction
-  · intro kv hkv
-    obtain rfl : kv = (k, u) := List.mem_singleton.mp hkv
-    exact hr
-
 private theorem noBlindOverwrite_writers (m : ℕ) : Admissible.noBlindOverwrite (writers m) := by
   induction m with
   | zero => exact Admissible.noBlindOverwrite_nil
@@ -142,12 +110,8 @@ private theorem noBlindOverwrite_writers (m : ℕ) : Admissible.noBlindOverwrite
 
 private theorem readOnes_spec (ks : List ℕ) :
     (readOnes ks).writeKeys = [] ∧ (readOnes ks).IntConsistent ∧
-      (readOnes ks).extReads = ks.map (fun k => (k, 1)) := by
-  simp only [readOnes, Txn.writeKeys, Txn.IntConsistent, Txn.extReads]
-  induction ks with
-  | nil => exact ⟨rfl, rfl, rfl⟩
-  | cons k ks ih =>
-    simp [Txn.intConsAux, Txn.extReadsAux, Op.writeKey?, ih.2.1, ih.2.2]
+      (readOnes ks).extReads = ks.map (fun k => (k, 1)) :=
+  Txn.reads_spec ks id (fun _ => 1)
 
 private theorem mem_keys : k ∈ keys R j ↔ ∃ i : Fin m, R i j = true ∧ i.val = k := by
   simp [keys]
@@ -156,25 +120,6 @@ private theorem mem_keys : k ∈ keys R j ↔ ∃ i : Fin m, R i j = true ∧ i.
 theorem mem_readers {s : ℕ} {f : Fin m → Txn ℕ ℕ} :
     a ∈ readers s f ↔ ∃ j : Fin m, a = ⟨s + j.val, f j⟩ := by
   simp [readers, eq_comm]
-
-/-- Read-only transactions preserve the promise when each external read has an earlier writer. -/
-theorem append_readers (h : Admissible.noBlindOverwrite l)
-    (hr : ∀ a ∈ w, a.txn.writeKeys = [] ∧ a.txn.IntConsistent ∧
-      ∀ kv ∈ a.txn.extReads, ((ofTrace l).writer? kv.1 kv.2).isSome) :
-    Admissible.noBlindOverwrite (l ++ w) := by
-  induction w using List.reverseRecOn with
-  | nil => simpa using h
-  | append_singleton w a ih =>
-    obtain ⟨hw, hc, ha⟩ := hr a (by simp)
-    have hp := ih fun b hb => hr b (List.mem_append_left _ hb)
-    have hn : ∀ k, ¬ a.txn.Writes k := by simp [Txn.Writes, hw]
-    rw [← List.append_assoc, Admissible.noBlindOverwrite_concat_iff,
-      Admissible.writerFirst_concat_iff]
-    refine ⟨hp, ⟨hp.1, differentiated_concat_of_not_writes hp.1.1 hn, hc, ?_⟩,
-      fun k hk => absurd hk (hn k)⟩
-    intro kv hkv
-    obtain ⟨b, hb, hv⟩ := writer?_ofTrace_isSome_iff.mp (ha kv hkv)
-    exact writer?_ofTrace_isSome_iff.mpr ⟨b, List.mem_append_left _ hb, hv⟩
 
 /-- Each input is writer-first and has no blind overwrite. -/
 theorem noBlindOverwrite_input (R : Fin m → Fin m → Bool) :

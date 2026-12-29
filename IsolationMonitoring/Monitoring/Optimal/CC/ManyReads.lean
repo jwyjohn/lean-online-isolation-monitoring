@@ -80,25 +80,10 @@ theorem Front.mem (hp : Front r A P) (hr : Rep H R r) (hx : Writer H x u) (h : A
     x ∈ P :=
   (hp x).mpr ⟨x, h, rfl, hr.refl hx⟩
 
-/-- Let all edges of `E` end at `w`. A nonempty path in `R ⊔ E` gives a nonempty path in `R`
-or two paths in `R` joined by one edge of `E`. Either of those two paths can have length zero. -/
+/-- If each new edge ends at transaction `w`, a path needs at most one new edge. -/
 theorem path_into (he : ∀ a b, E a b → b = w) (h : TransGen (R ⊔ E) u v) :
-    TransGen R u v ∨ ∃ t, ReflTransGen R u t ∧ E t w ∧ ReflTransGen R w v := by
-  induction h with
-  | single h =>
-    rcases h with h | h
-    · exact Or.inl (.single h)
-    · obtain rfl := he _ _ h
-      exact Or.inr ⟨_, .refl, h, .refl⟩
-  | tail _ h ih =>
-    rcases h with h | h
-    · rcases ih with h' | ⟨t, hut, ht, h'⟩
-      · exact Or.inl (h'.tail h)
-      · exact Or.inr ⟨t, hut, ht, h'.tail h⟩
-    · obtain rfl := he _ _ h
-      rcases ih with h' | ⟨t, hut, ht, _⟩
-      · exact Or.inr ⟨_, h'.to_reflTransGen, h, .refl⟩
-      · exact Or.inr ⟨t, hut, ht, .refl⟩
+    TransGen R u v ∨ ∃ t, ReflTransGen R u t ∧ E t w ∧ ReflTransGen R w v :=
+  IsolationMonitoring.path_into he h
 
 theorem link_target (hx : Writer H x w) (u v : TxnId) (h : Link H A x u v) : v = w :=
   writer_unique h.1 hx

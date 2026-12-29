@@ -14,15 +14,15 @@ position `2 * d`. A transaction that reads this version and does not write has t
 
 ## Main definitions
 
-* `Chain.optLt blt`: the order `blt` on `Option ρ` with `none` as the least element.
-* `Chain.lexCo blt tie lab`: the order by block, then by position, then by the order `tie`.
+* `optLt blt` extends the order `blt` to `Option ρ` with `none` as the least element.
+* `lexCo blt tie lab` orders by block, then by position, then by the order `tie`.
 
 ## Main statements
 
-* `Chain.optLt_strictTotal`, `Chain.lexCo_strictTotal`: a strict total `blt` gives a strict
+* `optLt_strictTotal`, `lexCo_strictTotal`: a strict total `blt` gives a strict
   total `optLt`. For `lexCo`, also require a strict total `tie`.
-* `Chain.lexCo_of_some`: the order for two transactions with a label.
-* `Chain.isCommitOrder_ser_of_labels`: assume both strict total orders. Let `lexCo` contain
+* `lexCo_of_some` gives the order for two transactions with a label.
+* `isCommitOrder_ser_of_labels`: assume both strict total orders. Let `lexCo` contain
   `so ∪ wr`. Writers have even positions and distinct labels for each key. Each read source
   writes the key. Use its block and position `p`. Give the reader position `p + 2` if it
   writes the key and `p + 1` otherwise. Then `lexCo` is a commit order for Serializability.
@@ -30,7 +30,7 @@ position `2 * d`. A transaction that reads this version and does not write has t
 
 @[expose] public section
 
-namespace IsolationMonitoring.Chain
+namespace IsolationMonitoring.Optimal.SI.OneKey
 
 variable {τ ρ κ : Type*} {blt : ρ → ρ → Prop} {tie : τ → τ → Prop}
   {lab : τ → Option (ρ × ℕ)} {a b : τ}
@@ -154,4 +154,4 @@ theorem isCommitOrder_ser_of_labels {H : AbsHistory τ κ} [IsStrictTotalOrder �
       omega
     · omega
 
-end IsolationMonitoring.Chain
+end IsolationMonitoring.Optimal.SI.OneKey

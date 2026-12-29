@@ -23,6 +23,8 @@ states, and thus a large number of bits.
 
 * `OnlineChecker.run_append_of_run_eq`, `OnlineChecker.verdictAfter_append_of_run_eq`: the same
   state gives the same future states and the same future verdicts.
+* `OnlineChecker.Distinguishable.mono`: a larger set of admissible inputs keeps distinguishable
+  inputs distinguishable.
 * `OnlineChecker.not_distinguishable_self`, `OnlineChecker.distinguishable_symm`: no input is
   distinguishable from itself, and the relation "distinguishable" is symmetric.
 * `OnlineChecker.distinguishable_of_append`: two inputs are distinguishable if they are
@@ -31,6 +33,7 @@ states, and thus a large number of bits.
   two inputs with a violation are not distinguishable.
 * `OnlineChecker.Monitors.run_ne_of_distinguishable`: a correct checker is in different states
   after distinguishable inputs.
+* `OnlineChecker.Monitors.not_distinguishable_of_eq` gives the contrapositive.
 * `OnlineChecker.Monitors.injective_run_of_distinguishable` gives an injective state map
   for a family of inputs that are distinguishable in pairs. The index type can be infinite.
 * `OnlineChecker.Monitors.card_le_of_distinguishable`: a family of `n` inputs that are
@@ -69,6 +72,13 @@ def Distinguishable (I : Level) (A : List (Arrival κ ν) → Prop) (l₁ l₂ :
     Prop :=
   ∃ w, A (l₁ ++ w) ∧ A (l₂ ++ w) ∧ ¬ (ofTrace (l₁ ++ w) ⊨ I ↔ ofTrace (l₂ ++ w) ⊨ I)
 
+/-- A larger set of admissible inputs keeps distinguishable inputs distinguishable. -/
+theorem Distinguishable.mono {A' : List (Arrival κ ν) → Prop} {l₁ l₂ : List (Arrival κ ν)}
+    (hA : ∀ l, A l → A' l) (h : Distinguishable I A l₁ l₂) :
+    Distinguishable I A' l₁ l₂ := by
+  obtain ⟨w, h₁, h₂, hne⟩ := h
+  exact ⟨w, hA _ h₁, hA _ h₂, hne⟩
+
 /-- No input is distinguishable from itself. -/
 theorem not_distinguishable_self (l : List (Arrival κ ν)) : ¬ Distinguishable I A l l :=
   fun ⟨_, _, _, hne⟩ => hne Iff.rfl
@@ -104,6 +114,11 @@ theorem Monitors.run_ne_of_distinguishable (h : C.Monitors I A)
   intro heq
   apply hne
   rw [← h (l₁ ++ w) h₁, ← h (l₂ ++ w) h₂, verdictAfter_append_of_run_eq heq w]
+
+/-- No continuation distinguishes inputs that give a correct checker the same state. -/
+theorem Monitors.not_distinguishable_of_eq (h : C.Monitors I A) (he : C.run l₁ = C.run l₂) :
+    ¬ Distinguishable I A l₁ l₂ :=
+  fun hd => h.run_ne_of_distinguishable hd he
 
 /-- A family of `n` inputs that are distinguishable in pairs forces `n` states. -/
 theorem Monitors.card_le_of_distinguishable [Fintype C.State] (h : C.Monitors I A) {n : ℕ}

@@ -2,6 +2,7 @@ module
 
 public import IsolationMonitoring.Monitoring.Optimal.Basic
 public import IsolationMonitoring.Monitoring.Optimal.SER.Correct
+public import IsolationMonitoring.Monitoring.Probes
 
 /-!
 # Read probes for Serializability
@@ -18,6 +19,7 @@ the existence of children from those columns.
 namespace IsolationMonitoring.Optimal.SER
 
 open History Admissible Relation OnlineChecker
+open Probes (read)
 
 /-- An accepted input with the promise `resolvedUpdate` and its state. -/
 structure Accepted (l : List (Arrival ℕ ℕ)) (c : Core) : Prop where
@@ -29,9 +31,6 @@ structure Agree (l r : List (Arrival ℕ ℕ)) (c d : Core) : Prop where
   left : Accepted l c
   right : Accepted r d
   same : ¬ Distinguishable .ser resolvedUpdate l r
-
-/-- A read of one value. -/
-def read (s : ℕ) (x : Version) : Arrival ℕ ℕ := ⟨s, ⟨[.read x.1 x.2]⟩⟩
 
 variable {l r : List (Arrival ℕ ℕ)} {c d : Core} {x y t : Version} {q : Src} {s k v w : ℕ}
 
@@ -138,7 +137,7 @@ theorem run_read (h : Accepted l c) (s : ℕ) (x : Version) :
     serChecker.run (l ++ [read s x]) =
       if c.reach x (.sess s) then none else some (c.add (read s x)) := by
   rw [run_concat_of_some h.run]
-  simp [Core.step, Core.fork, Core.cycle, Core.intoNew, read, Txn.extReads, Txn.extReadsAux,
+  simp [Core.step, Core.fork, Core.cycle, Core.intoNew, Probes.read, Txn.extReads, Txn.extReadsAux,
     Txn.Writes, Txn.writeKeys, Op.writeKey?, h.self_false]
   split <;> rfl
 
@@ -148,7 +147,7 @@ theorem read_unused (h : Accepted l c) (hs : ∀ b ∈ l, b.sid ≠ s) (x : Vers
 
 theorem read_session (h : Accepted l c) (hs : ∀ b ∈ l, b.sid ≠ s) (x t : Version) :
     (c.add (read s x)).reach t (.sess s) = c.reach t (.ver x) := by
-  simp [Core.reach_add, Core.child, Core.keep, Core.joins, Core.intoNew, read, Txn.extReads,
+  simp [Core.reach_add, Core.child, Core.keep, Core.joins, Core.intoNew, Probes.read, Txn.extReads,
     Txn.extReadsAux, Txn.Writes, Txn.writeKeys, Op.writeKey?, h.unused_session hs]
 
 end Accepted

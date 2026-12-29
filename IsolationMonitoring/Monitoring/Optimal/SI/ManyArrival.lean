@@ -16,21 +16,18 @@ the new rows and columns. `Model.fork_iff` gives the fork test.
 namespace IsolationMonitoring.Optimal.SI.Many
 
 open History Admissible Staleness Incremental
+open Rel (Change)
 
 variable {l : List (Arrival ℕ ℕ)} {a : Arrival ℕ ℕ} {c : Core} {x : Version}
   {u v : TxnId} {q : Port}
-
-theorem good (h : writerFirst (l ++ [a])) : GoodArrival (ofTrace l) a.sid a.txn := by
-  obtain ⟨hd, hr⟩ := push_of_prefixResolved h.prefixResolved
-  exact ⟨hd, hr, (writerFirst_concat_iff.mp h).2.2.2⟩
 
 theorem writer (h : writerFirst (l ++ [a])) :
     (ofTrace (l ++ [a])).writer? x.1 x.2 = some u ↔
       (ofTrace l).writer? x.1 x.2 = some u ∨ u = newId l a ∧ x ∈ (c.event a).writes := by
   rw [writer?_eq_some_iff h.1, writer?_eq_some_iff
     (h.of_prefix (List.prefix_append l [a])).1, ofTrace_concat, History.add]
-  change _ ↔ _ ∨ u = newId l a ∧ x ∈ lastWrites a.txn
-  rw [mem_lastWrites, mem_push, newId]
+  change _ ↔ _ ∨ u = newId l a ∧ x ∈ a.txn.writes
+  rw [Txn.mem_writes, mem_push, newId]
   by_cases he : u = (ofTrace l).nextId a.sid
   · subst u
     simp [nextId_notMem, txn_push_nextId]
@@ -61,7 +58,7 @@ include m h
 
 theorem reads : x ∈ (c.event a).reads ↔ x ∈ a.txn.extReads := by
   simp only [Core.event, Finset.mem_inter, List.mem_toFinset, m.known]
-  exact and_iff_left_of_imp ((good h).reads x)
+  exact and_iff_left_of_imp ((goodArrival_of_writerFirst h).reads x)
 
 theorem updates : x ∈ (c.event a).updates ↔ x ∈ a.txn.extReads ∧ a.txn.Writes x.1 :=
   Finset.mem_filter.trans (and_congr_left' (m.reads h))
@@ -93,7 +90,7 @@ theorem fork_iff (hf : (ofTrace l).toAbs.NoFork) :
   · intro hn t u v hu hv
     rcases (m.child h).mp hu with hu | ⟨rfl, ht⟩ <;>
       rcases (m.child h).mp hv with hv | ⟨rfl, ht'⟩
-    · exact (noFork_iff (good h).resolved).mp hf t u v hu hv
+    · exact (noFork_iff (goodArrival_of_writerFirst h).resolved).mp hf t u v hu hv
     · exact absurd ⟨t, ht', m.closed.mpr ⟨u, hu⟩⟩ hn
     · exact absurd ⟨t, ht, m.closed.mpr ⟨v, hv⟩⟩ hn
     · rfl
@@ -116,7 +113,7 @@ theorem parent :
 theorem rel :
     (ofTrace (l ++ [a])).toAbs.rel u v ↔ (ofTrace l).toAbs.rel u v ∨
       Sources (ofTrace l) (c.event a).parents u ∧ v = newId l a := by
-  rw [ofTrace_concat, History.add, rel_push (good h), m.parent h, newId]
+  rw [ofTrace_concat, History.add, rel_push (goodArrival_of_writerFirst h), m.parent h, newId]
 
 /-- Each parent of the arrival becomes a predecessor of a reader for each external read. -/
 theorem beforeRead :
@@ -189,7 +186,8 @@ theorem change (hf : ¬ c.fork (c.event a) = true) :
       (Sources (ofTrace l) (c.event a).incoming) (newId l a) := by
   refine ⟨?_, fun _ => parent_incoming, ?_, ?_, ?_⟩
   · intro u v
-    rw [graph_iff h.readsResolved, graph_iff (good h).resolved, m.rel h, m.incoming hf]
+    rw [graph_iff h.readsResolved, graph_iff (goodArrival_of_writerFirst h).resolved, m.rel h,
+      m.incoming hf]
     constructor
     · rintro ((he | ⟨hp, rfl⟩) | ⟨t, hr, hc⟩)
       · exact .inl (.inl he)
@@ -210,7 +208,7 @@ theorem change (hf : ¬ c.fork (c.event a) = true) :
     · exact not_rel_nextId h y he
     · exact not_rel_nextId h z he
   · intro u he
-    rcases (graph_iff (good h).resolved).mp he with he | ⟨_, _, hc⟩
+    rcases (graph_iff (goodArrival_of_writerFirst h).resolved).mp he with he | ⟨_, _, hc⟩
     · exact nextId_notMem _ _ (mem_of_rel he).2
     · exact nextId_notMem _ _ hc.mem
   · rintro ⟨_, _, hc⟩

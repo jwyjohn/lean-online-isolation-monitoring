@@ -8,31 +8,31 @@ meta import IsolationMonitoringTest.Staleness
 /-!
 # Executable checks for Snapshot Isolation and Serializability
 
-The checks run the chain checker for one key, the front checker, the search checker, and the
+The checks run the one-key checker, the front checker, the search checker, and the
 decision procedures of the input conditions. A wrong result makes `lake test` fail.
 
 ## Main definitions
 
 * `OptimalSI.verdicts l`: the verdicts of the search checker for the six levels, from RC to SER.
-* `OptimalSI.chain l`: the verdict of the chain checker after the input `l`.
+* `OptimalSI.chain l` gives the verdict of the one-key checker after the input `l`.
 * `OptimalSI.rd1`, `OptimalSI.wr1`, `OptimalSI.upd`, `OptimalSI.rd2`: arrivals with one key.
 * `OptimalSI.alphabet S N`: selected arrivals of `S` sessions with values from `1` to `N`.
 * `OptimalSI.inputs al n`: the inputs without a late writer of length at most `n` from the
   arrivals `al`.
-* `OptimalSI.agrees ls`: on each input of `ls`, the chain checker gives the verdict of the search
+* `OptimalSI.agrees ls`: on each input of `ls`, the one-key checker gives the verdict of the search
   checker for Snapshot Isolation and for Serializability.
 * `OptimalSI.chainAnswers` and `OptimalSI.canonical` test equality of the chain states
   for the values and sessions of `alphabet 2 2`.
-* `OptimalSI.updates` and `OptimalSI.repeatedReads` give long inputs for the chain checker.
+* `OptimalSI.updates` and `OptimalSI.repeatedReads` give long inputs for the one-key checker.
 * `OptimalSI.frontAgrees d l` checks the promise and the front checker at each prefix.
 
 ## Kinds of checks
 
-* The chain checker and the search checker agree on each input of a small family.
+* The one-key checker and the search checker agree on each input of a small family.
 * Equal query answers give equal states. Repeated reads give the same state as one read.
 * Probes test for a version and for membership of two versions in one chain.
 * Lost update with one key: Causal Consistency and Prefix Consistency hold. Snapshot Isolation
-  and Serializability do not hold, and the chain checker reports a violation.
+  and Serializability do not hold, and the one-key checker reports a violation.
 * Write skew with two keys: Snapshot Isolation holds, and Serializability does not hold.
 * The front checker detects lost update, a long fork and a read of an older version in a session.
 * Two reads in one transaction distinguish two write orders at Read Committed.
@@ -42,13 +42,14 @@ decision procedures of the input conditions. A wrong result makes `lake test` fa
 namespace IsolationMonitoring.OptimalSI
 
 open History Examples
+open Optimal.SI.OneKey (checker Core)
 
 /-- The verdicts of the search checker for the six levels, from RC to SER. -/
 def verdicts {κ : Type} [DecidableEq κ] (l : List (Arrival κ ℕ)) : List Bool :=
   Level.all.map fun I => Reference.search I (ofTrace l)
 
-/-- The verdict of the chain checker after the input `l`. -/
-def chain (l : List (Arrival Unit ℕ)) : Bool := (Chain.chainChecker ℕ).verdictAfter l
+/-- The verdict of the one-key checker after the input `l`. -/
+def chain (l : List (Arrival Unit ℕ)) : Bool := (checker ℕ).verdictAfter l
 
 /-- Session `s` reads the value `v`. -/
 def rd1 (s v : ℕ) : Arrival Unit ℕ := ⟨s, ⟨[.read () v]⟩⟩
@@ -81,13 +82,13 @@ def inputs (al : List (Arrival Unit ℕ)) : ℕ → List (List (Arrival Unit ℕ
       al.filterMap fun a =>
         if decide (Admissible.noLateWriter (l ++ [a])) then some (l ++ [a]) else none
 
-/-- On each input of `ls`, the chain checker gives the verdict of the search checker for Snapshot
+/-- On each input of `ls`, the one-key checker gives the verdict of the search checker for Snapshot
 Isolation and for Serializability. -/
 def agrees (ls : List (List (Arrival Unit ℕ))) : Bool :=
   ls.all fun l =>
     chain l == Reference.search .si (ofTrace l) && chain l == Reference.search .ser (ofTrace l)
 
-/-! ### The chain checker and the search checker -/
+/-! ### The one-key checker and the search checker -/
 
 #guard (inputs (alphabet 2 2) 3).length = 1825
 #guard agrees (inputs (alphabet 2 2) 3)
@@ -95,14 +96,14 @@ def agrees (ls : List (List (Arrival Unit ℕ))) : Bool :=
 /-! ### Equality of states and long inputs -/
 
 /-- All four queries on values 1 and 2 and sessions 0 and 1. -/
-def chainAnswers (σ : Chain.Core ℕ) :
+def chainAnswers (σ : Core ℕ) :
     List (Option (ℕ × ℕ)) × List ℕ × List Bool × List (Option (ℕ × ℕ)) :=
   let vs := [1, 2]
   (vs.map σ.ver, vs.map σ.len, vs.flatMap fun p => vs.map (σ.before p), [0, 1].map σ.cur)
 
 /-- Compare each state with the first state that gives the same answers. -/
 def canonical (ls : List (List (Arrival Unit ℕ))) : Bool :=
-  let states : List (Option (Chain.Core ℕ)) := ls.map (Chain.chainChecker ℕ).run
+  let states : List (Option (Core ℕ)) := ls.map (checker ℕ).run
   let rows := states.map fun o => (o.map chainAnswers, o)
   rows.all fun (a, σ) =>
     match rows.find? (fun row => row.1 == a) with
@@ -110,8 +111,8 @@ def canonical (ls : List (List (Arrival Unit ℕ))) : Bool :=
     | none => false
 
 #guard canonical (inputs (alphabet 2 2) 3)
-#guard decide ((Chain.chainChecker ℕ).run [wr1 0 1, wr1 1 2] =
-  (Chain.chainChecker ℕ).run [wr1 1 2, wr1 0 1])
+#guard decide ((checker ℕ).run [wr1 0 1, wr1 1 2] =
+  (checker ℕ).run [wr1 1 2, wr1 0 1])
 
 /-- Session 0 writes version 0 and then extends its chain by `n` updates. -/
 def updates (n : ℕ) : List (Arrival Unit ℕ) :=
@@ -124,10 +125,10 @@ def repeatedReads (n : ℕ) : List (Arrival Unit ℕ) :=
 #guard chain (updates 60)
 #guard !chain (updates 60 ++ [rd1 0 59])
 #guard chain (repeatedReads 200)
-#guard decide ((Chain.chainChecker ℕ).run (repeatedReads 1) ≠
-  (Chain.chainChecker ℕ).run (repeatedReads 0))
-#guard decide ((Chain.chainChecker ℕ).run (repeatedReads 200) =
-  (Chain.chainChecker ℕ).run (repeatedReads 1))
+#guard decide ((checker ℕ).run (repeatedReads 1) ≠
+  (checker ℕ).run (repeatedReads 0))
+#guard decide ((checker ℕ).run (repeatedReads 200) =
+  (checker ℕ).run (repeatedReads 1))
 
 /-! ### Two chains -/
 
@@ -148,7 +149,7 @@ def crossedChains : List (Arrival Unit ℕ) :=
 #guard chain [wr1 0 1, rd1 1 7, rd2 1 7 1]
 #guard verdicts [wr1 0 1, rd1 1 7, rd2 1 7 1] = [true, true, true, true, true, true]
 
-/-! ### Probes of the chain checker -/
+/-! ### Probes of the one-key checker -/
 
 #guard chain [wr1 0 2, rd2 0 2 1]
 #guard !chain [wr1 0 1, wr1 0 2, rd2 0 2 1]

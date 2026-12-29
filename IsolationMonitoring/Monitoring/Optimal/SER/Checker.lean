@@ -109,10 +109,6 @@ def joins (c : Core) (a : Arrival ℕ ℕ) : Src → Bool
   | .rg x => decide (a.txn.lastWrite x.1 = some x.2) ||
       (c.known x && decide (x ∈ a.txn.extReads))
 
-/-- The last write of each key in the transaction. -/
-def lastWrites (t : Txn ℕ ℕ) : Finset Version :=
-  (t.writeKeys.dedup.filterMap fun k => (t.lastWrite k).map (k, ·)).toFinset
-
 /-- Versions for which the arrival is a child. -/
 def updates (c : Core) (a : Arrival ℕ ℕ) : Finset Version :=
   a.txn.extReads.toFinset.filter fun x => c.known x ∧ a.txn.Writes x.1
@@ -131,7 +127,7 @@ def columns (c : Core) (a : Arrival ℕ ℕ) : Finset Src :=
 
 /-- Sources that contain the arrival if they stay active. -/
 def sources (c : Core) (a : Arrival ℕ ℕ) : Finset Src :=
-  let writes := lastWrites a.txn
+  let writes := a.txn.writes
   let reads := a.txn.extReads.toFinset ∩ c.versions
   insert (.sess a.sid) (writes.image Src.ver ∪ (writes ∪ reads).image Src.rg)
 
@@ -146,24 +142,13 @@ def addPaths (c : Core) (xs : Finset Version) (qs : Finset Src) : Finset (Versio
 def add (c : Core) (a : Arrival ℕ ℕ) : Core :=
   let us := c.updates a
   let paths := c.addPaths (us ∪ c.rows a) (c.sources a ∪ c.columns a)
-  ⟨lastWrites a.txn ∪ c.versions, us ∪ c.parents, paths.filter fun p => c.keep a p.2⟩
+  ⟨a.txn.writes ∪ c.versions, us ∪ c.parents, paths.filter fun p => c.keep a p.2⟩
 
 /-- Reject a fork or a cycle. Otherwise add the arrival. -/
 def step (c : Core) (a : Arrival ℕ ℕ) : Option Core :=
   if c.fork a || c.cycle a then none else some (c.add a)
 
 variable {c : Core} {a : Arrival ℕ ℕ} {x : Version} {q : Src}
-
-theorem mem_lastWrites {t : Txn ℕ ℕ} :
-    x ∈ lastWrites t ↔ t.lastWrite x.1 = some x.2 := by
-  constructor
-  · intro hx
-    obtain ⟨k, -, h⟩ := List.mem_filterMap.mp (List.mem_toFinset.mp hx)
-    obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp h
-    exact hw
-  · intro hw
-    exact List.mem_toFinset.mpr (List.mem_filterMap.mpr
-      ⟨x.1, List.mem_dedup.mpr (Txn.writes_of_lastWrite hw), by simp [hw]⟩)
 
 theorem mem_updates : x ∈ c.updates a ↔ c.child a x = true := by
   simp [updates, child, and_assoc, and_left_comm]
@@ -188,7 +173,7 @@ theorem mem_columns : q ∈ c.columns a ↔ c.fromNew a q = true := by
   simp [columns, Finset.mem_image, Prod.exists, fromNew, reach, and_comm]
 
 theorem mem_sources : q ∈ c.sources a ↔ c.joins a q = true := by
-  cases q <;> simp [sources, Finset.mem_image, mem_lastWrites, joins, known, and_comm]
+  cases q <;> simp [sources, Finset.mem_image, Txn.mem_writes, joins, known, and_comm]
   exact eq_comm
 
 theorem mem_addPaths {xs : Finset Version} {qs : Finset Src} :
@@ -202,7 +187,7 @@ of its key in the arrival gives this version. -/
 theorem known_add : (c.add a).known x =
     (c.known x || decide (a.txn.lastWrite x.1 = some x.2)) := by
   rw [Bool.eq_iff_iff]
-  simp only [add, known, decide_eq_true_eq, Finset.mem_union, mem_lastWrites, Bool.or_eq_true]
+  simp only [add, known, decide_eq_true_eq, Finset.mem_union, Txn.mem_writes, Bool.or_eq_true]
   exact or_comm
 
 /-- A version has a child after the step exactly when it had one or the arrival is its child. -/

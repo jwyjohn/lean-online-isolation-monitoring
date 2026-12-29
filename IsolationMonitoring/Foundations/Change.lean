@@ -3,7 +3,7 @@ module
 public import IsolationMonitoring.Foundations.Rel
 
 /-!
-# Paths after one arrival in the SI graph
+# Paths after the addition of a set of edges and a sink
 
 `Change` adds every edge from `P` to `Q` and an edge from each vertex in `I` to
 the new sink. The set `I` contains `P`. Thus each path to the sink can use just
@@ -13,15 +13,11 @@ the update of the paths between sets of vertices.
 
 @[expose] public section
 
-namespace IsolationMonitoring.Optimal.SI.Many
+namespace IsolationMonitoring.Rel
 
 open Relation
 
 variable {α : Type*} {r s : α → α → Prop} {P Q I X Y : α → Prop} {n a b : α}
-
-/-- A path of length zero or more between the two sets. -/
-def Link (r : α → α → Prop) (X Y : α → Prop) : Prop :=
-  ∃ a b, X a ∧ Y b ∧ ReflTransGen r a b
 
 /-- Add all edges from `P` to `Q` and from `I` to the new sink `n`.
 Some edges from `P` to `Q` can already belong to `r`. -/
@@ -155,4 +151,4 @@ theorem link_iff {X' Y' : α → Prop} {T G J K : Prop}
 
 end Change
 
-end IsolationMonitoring.Optimal.SI.Many
+end IsolationMonitoring.Rel

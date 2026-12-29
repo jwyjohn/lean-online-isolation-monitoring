@@ -1,8 +1,8 @@
 module
 
+public import IsolationMonitoring.Foundations.Change
 public import IsolationMonitoring.Monitoring.Optimal.SI.GraphForm
 public import IsolationMonitoring.Monitoring.Optimal.SI.Many
-public import IsolationMonitoring.Monitoring.Optimal.SI.ManyPaths
 
 /-!
 # Versions and paths of the SI checker
@@ -19,6 +19,7 @@ entry of the state.
 namespace IsolationMonitoring.Optimal.SI.Many
 
 open History Relation
+open Rel (Link)
 
 /-- The transaction reads the version and writes its key. -/
 def Child (H : History ℕ ℕ) (x : Version) (u : TxnId) : Prop :=
@@ -48,17 +49,6 @@ structure Model (H : History ℕ ℕ) (c : Core) : Prop where
   paths : ∀ x q, (x, q) ∈ c.paths ↔ Link H.toAbs.siGraph (Child H x) (Source H q)
 
 variable {H : History ℕ ℕ} {x : Version} {u v : TxnId} {q : Port} {c : Core}
-
-theorem mem_lastWrites {t : Txn ℕ ℕ} :
-    x ∈ lastWrites t ↔ t.lastWrite x.1 = some x.2 := by
-  constructor
-  · intro hx
-    obtain ⟨k, -, h⟩ := List.mem_filterMap.mp (List.mem_toFinset.mp hx)
-    obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp h
-    exact hw
-  · intro hw
-    exact List.mem_toFinset.mpr (List.mem_filterMap.mpr
-      ⟨x.1, List.mem_dedup.mpr (Txn.writes_of_lastWrite hw), by simp [hw]⟩)
 
 theorem Child.mem (h : Child H x u) : u ∈ H := mem_of_toAbs_writes h.2
 

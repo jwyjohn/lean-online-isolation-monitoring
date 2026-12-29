@@ -5,7 +5,7 @@ public import IsolationMonitoring.Monitoring.Optimal.SER.Probes
 /-!
 # Update probes for Serializability
 
-The probe reads two candidate values and writes a value that satisfies `Unused` in the
+The probe reads two candidate values and writes a value that satisfies `Probes.Unused` in the
 admissibility proof. On `resolvedUpdate`, the two inputs can resolve different reads.
 `Agree.known` uses this probe to compare the sets of versions. `Agree.group` uses an update
 of a current version to compare the paths to its writer and readers.
@@ -16,33 +16,9 @@ of a current version to compare the paths to its writer and readers.
 namespace IsolationMonitoring.Optimal.SER
 
 open History Admissible
-
-/-- Read the candidate values `v` and `w` of key `k`, then write `z`.
-The probe lemmas state when `z` must satisfy `Unused`. -/
-def update (s k v w z : ℕ) : Arrival ℕ ℕ :=
-  ⟨s, ⟨[.read k v, .read k w, .write k z]⟩⟩
-
-/-- The value `z` differs from both candidates.
-No external read or last write in `l` uses `(k, z)`. -/
-def Unused (l : List (Arrival ℕ ℕ)) (k v w z : ℕ) : Prop :=
-  z ≠ v ∧ z ≠ w ∧ ∀ b ∈ l, (k, z) ∉ b.txn.extReads ∧ b.txn.lastWrite k ≠ some z
+open Probes (update Unused unused_both reads_update writes_update)
 
 variable {l r : List (Arrival ℕ ℕ)} {c d : Core} {s k v w z : ℕ} {t : Version}
-
-theorem unused_both (l r : List (Arrival ℕ ℕ)) (k v w : ℕ) :
-    ∃ z, Unused l k v w z ∧ Unused r k v w z := by
-  obtain ⟨z, hz, h⟩ := exists_unused_value (read 0 (k, w) :: (l ++ r)) v
-  have hw : z ≠ w := by
-    rintro rfl
-    exact (h _ List.mem_cons_self k).1 List.mem_cons_self
-  exact ⟨z, ⟨hz, hw, fun b hb => h b (List.mem_cons_of_mem _ (List.mem_append_left _ hb)) k⟩,
-    ⟨hz, hw, fun b hb => h b (List.mem_cons_of_mem _ (List.mem_append_right _ hb)) k⟩⟩
-
-theorem reads_update (s k v w z : ℕ) :
-    (update s k v w z).txn.extReads = [(k, v), (k, w)] := rfl
-
-theorem writes_update (s k v w z : ℕ) :
-    (update s k v w z).txn.writeKeys = [k] := rfl
 
 theorem child_update (c : Core) (s k v w z : ℕ) :
     c.child (update s k v w z) (k, v) = c.known (k, v) := by
@@ -57,7 +33,7 @@ theorem adm_update (h : Accepted l c) (s : ℕ) (hz : Unused l k v w z)
   · intro i u hu
     have hi : i = k := List.mem_singleton.mp (Txn.writes_of_lastWrite hu)
     subst i
-    have he : z = u := by simpa [update, Txn.lastWrite, Txn.bufAux] using hu
+    have he : z = u := by simpa [Probes.update, Txn.lastWrite, Txn.bufAux] using hu
     subst u
     exact ⟨by simp [reads_update, hz.1, hz.2.1], hz.2.2⟩
   · intro i hi

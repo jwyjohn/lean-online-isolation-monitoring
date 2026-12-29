@@ -1,8 +1,8 @@
 module
 
+public import IsolationMonitoring.Foundations.Extension
 public import IsolationMonitoring.Monitoring.Optimal.SER.Checker
 public import IsolationMonitoring.Monitoring.Optimal.SER.GraphForm
-public import IsolationMonitoring.Monitoring.Optimal.SER.Paths
 
 /-!
 # The ports of the dependency graph
@@ -18,6 +18,7 @@ On inputs without a late writer, `extension` shows that each new edge touches th
 namespace IsolationMonitoring.Optimal.SER
 
 open History Admissible Relation
+open Rel (Extension Link)
 
 /-- An external read of a version with a writer. -/
 def Reader (H : History ℕ ℕ) (x : Version) (u : TxnId) : Prop :=

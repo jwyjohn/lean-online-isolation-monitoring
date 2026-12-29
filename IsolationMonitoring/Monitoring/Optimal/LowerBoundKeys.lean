@@ -1,12 +1,12 @@
 module
 
+public import IsolationMonitoring.Foundations.Counting
 public import IsolationMonitoring.Monitoring.Optimal.LowerBound
 public import IsolationMonitoring.Monitoring.OneKey.Bound
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.List.OfFn
-public import Mathlib.Tactic.Ring
 
 /-!
 # One writer session and several keys
@@ -154,21 +154,6 @@ private theorem names (π : Fin K → Equiv.Perm (Fin d)) (hk : 1 ≤ K) (hs : 1
     rw [he] at this hv
     simp [write, hi, this, value_lt π hi (Nat.lt_of_succ_lt hv)]
 
-private theorem nodup {l : List (Arrival ℕ ℕ)} (hd : (ofTrace l).Differentiated) (k : ℕ) :
-    (versions l k).Nodup := by
-  induction l using List.reverseRecOn with
-  | nil => simp
-  | append_singleton l a ih =>
-    obtain ⟨hl, h⟩ := differentiated_ofTrace_concat_iff.mp hd
-    rw [versions_concat]
-    cases hv : a.txn.lastWrite k with
-    | none => exact ih hl
-    | some v =>
-      refine List.nodup_cons.mpr ⟨?_, ih hl⟩
-      intro hm
-      obtain ⟨b, hb, hw⟩ := mem_versions.mp hm
-      exact h b hb k v hw hv
-
 /-- With at most `d` different values, the window contains all versions of each key. -/
 private theorem within {l : List (Arrival ℕ ℕ)} (h : Admissible.noBlindOverwrite l)
     (hn : NamesBelow S K d l) (hv : d ≤ V) : SI.Within d K V S l := by
@@ -176,7 +161,7 @@ private theorem within {l : List (Arrival ℕ ℕ)} (h : Admissible.noBlindOverw
   intro p a hp kv hkv
   have hpl := (List.prefix_append p [a]).trans hp
   have hlen : (versions p kv.1).length ≤ d := by
-    rw [← List.toFinset_card_of_nodup (nodup (h.of_prefix hpl).1.1 _)]
+    rw [← List.toFinset_card_of_nodup (versions_nodup (h.of_prefix hpl).1.1 _)]
     refine (Finset.card_le_card (t := Finset.range d) ?_).trans (Finset.card_range d).le
     intro v hv'
     obtain ⟨b, hb, hw⟩ := mem_versions.mp (List.mem_toFinset.mp hv')
@@ -207,19 +192,10 @@ and `k < p`. -/
 def read (π : Fin K → Equiv.Perm (Fin d)) (ks : List ℕ) (p : ℕ) : Txn ℕ ℕ :=
   ⟨ks.map fun k => .read k (value π k (latest K p k))⟩
 
-private theorem reads_spec {α : Type} (ks : List α) (key val : α → ℕ) :
-    let T : Txn ℕ ℕ := ⟨ks.map fun k => .read (key k) (val k)⟩
-    T.writeKeys = [] ∧ T.IntConsistent ∧ T.extReads = ks.map fun k => (key k, val k) := by
-  simp only [Txn.writeKeys, Txn.IntConsistent, Txn.extReads]
-  induction ks with
-  | nil => exact ⟨rfl, rfl, rfl⟩
-  | cons k ks ih =>
-    simp [Txn.intConsAux, Txn.extReadsAux, Op.writeKey?, ih.2.1, ih.2.2]
-
 private theorem read_spec (π : Fin K → Equiv.Perm (Fin d)) (ks : List ℕ) (p : ℕ) :
     (read π ks p).writeKeys = [] ∧ (read π ks p).IntConsistent ∧
       (read π ks p).extReads = ks.map fun k => (k, value π k (latest K p k)) :=
-  reads_spec ks id (fun k => value π k (latest K p k))
+  Txn.reads_spec ks id (fun k => value π k (latest K p k))
 
 variable {ks : Fin m → List ℕ} {P : Fin m → ℕ} {j : Fin m} {q : ℕ}
 
@@ -711,7 +687,7 @@ private theorem row_spec (π : Fin K → Equiv.Perm (Fin d)) (r : Fin K → Fin 
     (rowTxn π r).writeKeys = [] ∧ (rowTxn π r).IntConsistent ∧
       (rowTxn π r).extReads =
         (List.finRange K).map fun i => (i.val, value π i.val (r i).val) :=
-  reads_spec _ Fin.val (fun i => value π i.val (r i).val)
+  Txn.reads_spec _ Fin.val (fun i => value π i.val (r i).val)
 
 /-- All round choices meet the input limits, including those that violate CC. -/
 theorem within_matrix (hk : 1 ≤ K) (hv : d ≤ V) (π : Fin K → Equiv.Perm (Fin d))
@@ -1037,29 +1013,6 @@ theorem needsBits_windows (hi : Level.cc ≤ I) (hk : 1 ≤ K) (hs : 1 ≤ S) (h
 
 /-! ### A range with the full power of the staleness limit -/
 
-/-- Pair factor `m + 1` with factor `d - m`. Their product is at least `d`. -/
-private theorem pairs (d m : ℕ) (hm : 2 * m ≤ d) :
-    d ^ m * Nat.factorial (d - m) ≤ Nat.factorial m * Nat.factorial d := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    have h : d ≤ (m + 1) * (d - m) := by
-      have := Nat.mul_le_mul_left m (show 1 ≤ d - m by omega)
-      rw [Nat.add_mul, Nat.one_mul]
-      omega
-    rw [Nat.pow_succ, Nat.factorial_succ, Nat.mul_assoc (m + 1)]
-    refine (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ h)).trans ?_
-    have he : Nat.factorial (d - m) = (d - m) * Nat.factorial (d - (m + 1)) := by
-      rw [← Nat.sub_sub, Nat.mul_factorial_pred (by omega)]
-    have h' := Nat.mul_le_mul_left (m + 1) (ih (by omega))
-    rw [he] at h'
-    exact le_trans (le_of_eq (by ring)) h'
-
-private theorem pow_half (d : ℕ) : d ^ (d / 2) ≤ Nat.factorial d := by
-  apply Nat.le_of_mul_le_mul_right _ (Nat.factorial_pos (d / 2))
-  rw [Nat.mul_comm (Nat.factorial d)]
-  exact le_trans (Nat.mul_le_mul_left _ (Nat.factorial_le (by omega))) (pairs d _ (by omega))
-
 /--
 For CC through SER, let the checker be correct on `Admissible.updateStale d`.
 For `d ≤ V` and `(K - 1) * (S - 1) ≤ K * (d / 2)`, its states on `SI.Within d K V S`
@@ -1085,7 +1038,7 @@ theorem pow_le_two_pow_keys (hi : Level.cc ≤ I) {C : OnlineChecker ℕ ℕ} {b
   rw [he, Nat.pow_add]
   refine Nat.mul_le_mul ((Nat.pow_le_pow_right hd h).trans ?_) (Nat.pow_le_pow_left hc' _)
   rw [Nat.mul_comm K, Nat.pow_mul]
-  exact Nat.pow_le_pow_left (pow_half d) _
+  exact Nat.pow_le_pow_left (pow_half_le_factorial d) _
 
 /--
 For CC through SER, let the checker be correct on `Admissible.updateStale d`.

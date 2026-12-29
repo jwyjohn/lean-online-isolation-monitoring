@@ -5,7 +5,7 @@ public import Mathlib.Data.Finmap
 public import Mathlib.Data.Finset.Prod
 
 /-!
-# The chain checker for one key
+# The one-key checker for Snapshot Isolation and Serializability
 
 This file defines an online checker for Snapshot Isolation and Serializability with one key.
 `ChainLevel` proves that the two levels give the same verdict. `ChainCorrect` proves correctness
@@ -18,31 +18,28 @@ The root of a chain is its first version.
 The checker keeps the chains, a strict partial order on them and a current entry for each
 session that read or wrote a version. Three finite maps store the version entries, the last
 index of each chain and the session entries. A finite set stores the pairs of the order.
-`Chain.Core.ext` shows that the four queries determine all the data. The query equations for
+`Core.ext` shows that the four queries determine all the data. The query equations for
 `moved`, `newRoot` and `newChild` describe the changes to the four tables.
 
 ## Main definitions
 
-* `Chain.Core ν`: the data of a state without a violation.
+* `Core ν` contains the data of a state without a violation.
   * `ver v`: the entry of the version `v`. The entry `(r, d)` means that `v` is the version with
     index `d` of the chain whose first version is `r`.
   * `len r`: the number of versions of the chain with the first version `r`.
   * `before r r'`: the chain of `r` precedes the chain of `r'` in the stored order.
   * `cur s`: the entry of the last version that a transaction of session `s` read or wrote.
-* `Chain.Core.lt σ x y`: the version with entry `x` precedes the version with entry `y`
-  by chain index or the stored order.
-* `Chain.Core.linkPairs σ m t`: the order `before` with the new pair `(m, t)` and the pairs that
-  follow from it. `Chain.Core.link` tests membership.
-* `Chain.Core.blocked σ s y`: the version with entry `y` is before the version of the session
-  `s`.
-* `Chain.Core.joinPairs σ s r`: if session `s` has a different root, put that root before `r`.
-  Otherwise keep `before`. `Chain.Core.join` tests membership.
-* `Chain.Core.move σ s y`: the session `s` moves to the entry `y`. The result is `none` if the
+* `Core.lt σ x y` compares entries `x` and `y` by chain index or the stored order.
+* `Core.linkPairs σ m t` extends `before` with the new pair `(m, t)` and the pairs that
+  follow from it. `Core.link` tests membership.
+* `Core.blocked σ s y` tests if the version with entry `y` precedes the version of session `s`.
+* `Core.joinPairs σ s r` puts the root of session `s` before `r` if they differ.
+  Otherwise it keeps `before`. `Core.join` tests membership.
+* `Core.move σ s y` moves session `s` to the entry `y`. The result is `none` if the
   version of `y` is before the version of the session.
-* `Chain.Core.newRoot`, `Chain.Core.newChild`: the state with a new first version of a chain,
-  and with a new last version of a chain.
-* `Chain.Core.step σ a`: the state after the arrival `a`. The result is `none` for a violation.
-* `Chain.chainChecker ν`: the online checker. Its state is `Option (Chain.Core ν)`.
+* `Core.newRoot` starts a chain. `Core.newChild` adds a version to the end of a chain.
+* `Core.step σ a` gives the state after arrival `a`. The result is `none` for a violation.
+* `Optimal.SI.OneKey.checker ν` is the online checker. Its state is `Option (Core ν)`.
 
 The step ignores an external read of a value that is not a version. On inputs without a late
 writer, such a read has no writer in the input.
@@ -50,11 +47,11 @@ writer, such a read has no writer in the input.
 
 @[expose] public section
 
-namespace IsolationMonitoring.Chain
+namespace IsolationMonitoring.Optimal.SI.OneKey
 
 variable {ν : Type}
 
-/-- The data of a state of the chain checker without a violation. -/
+/-- The data of a state of the one-key checker without a violation. -/
 structure Core (ν : Type) where
   /-- Each version maps to the first version of its chain and its index in the chain. -/
   versions : Finmap (fun _ : ν => ν × ℕ)
@@ -251,14 +248,16 @@ def step (σ : Core ν) (a : Arrival Unit ν) : Option (Core ν) :=
 
 end Core
 
-/-- The chain checker for one key. The state `none` means that the checker found a violation. -/
-def chainChecker (ν : Type) [DecidableEq ν] : OnlineChecker Unit ν where
+/-- The one-key checker for SI and SER. The state `none` records a violation. -/
+def checker (ν : Type) [DecidableEq ν] : OnlineChecker Unit ν where
   State := Option (Core ν)
   init := some Core.empty
   step o a := o.bind fun σ => σ.step a
   verdict o := o.isSome
 
-instance (ν : Type) [DecidableEq ν] : DecidableEq (chainChecker ν).State :=
+/-- Compare the finite data of two states, including the violation state. -/
+instance instDecidableEqStateUnitChainChecker (ν : Type) [DecidableEq ν] :
+    DecidableEq (checker ν).State :=
   inferInstanceAs (DecidableEq (Option (Core ν)))
 
-end IsolationMonitoring.Chain
+end IsolationMonitoring.Optimal.SI.OneKey

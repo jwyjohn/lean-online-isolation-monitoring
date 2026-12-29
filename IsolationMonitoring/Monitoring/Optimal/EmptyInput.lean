@@ -1,5 +1,6 @@
 module
 
+public import IsolationMonitoring.Foundations.ListOrder
 public import IsolationMonitoring.Monitoring.Optimal.Basic
 public import IsolationMonitoring.Monitoring.Pending.Embedding
 public import IsolationMonitoring.Monitoring.Forget.StateMap
@@ -24,8 +25,6 @@ are distinguishable, no correct checker is exact on this class.
 ## Main statements
 
 * `AbsHistory.Sat.sum`: if two abstract histories satisfy a level, their sum satisfies the level.
-* `History.session_ofTrace_append`: a session of the history of `l ++ w` is the session of `l`
-  and then the session of `w`.
 * `History.sat_append_iff`: let the history of `l ++ w` be differentiated. Let each external read
   of `l` have a writer in `l`, and let each external read of `w` have a writer in `w`. Then the
   history of `l ++ w` satisfies a level if and only if the histories of `l` and of `w` satisfy
@@ -322,18 +321,9 @@ end AbsHistory
 
 /-! ### The history of two lists of arrivals -/
 
-/-- Two equal lists are sublists of each other. -/
-theorem List.Sublist.of_eq' {α : Type*} {l₁ l₂ : List α} (h : l₁ = l₂) : l₁.Sublist l₂ :=
-  h ▸ List.Sublist.refl l₁
-
 namespace History
 
 variable {κ ν : Type} {H : History κ ν} {l w : List (Arrival κ ν)} {t a b : TxnId}
-
-/-- A session of the history of `l ++ w` is the session of `l` and then the session of `w`. -/
-theorem session_ofTrace_append (l w : List (Arrival κ ν)) (s : ℕ) :
-    (ofTrace (l ++ w)).session s = (ofTrace l).session s ++ (ofTrace w).session s := by
-  simp only [session_ofTrace, List.filter_append, List.map_append]
 
 /-- The identifier `t` moved behind the transactions of `H` in its session. -/
 def shift (H : History κ ν) (t : TxnId) : TxnId := ⟨t.sid, (H.session t.sid).length + t.idx⟩
@@ -565,14 +555,6 @@ theorem not_exact_writerFirst (I : Level) {C : OnlineChecker ℕ ℕ}
     (Sat.mono (Level.le_ser I) (by decide +kernel)) (distinguishable_twoWrites I)
 
 /-! ### Inputs with arrival staleness `d` -/
-
-omit [DecidableEq ν] in
-/-- An input without external reads satisfies the condition on the staleness of the reads. -/
-theorem fresh_of_extReads_eq_nil {d : ℕ} (h : ∀ a ∈ l, a.txn.extReads = []) : Fresh d l := by
-  intro p a hp kv hkv
-  have ha : a ∈ l := hp.subset (by simp)
-  rw [h a ha] at hkv
-  cases hkv
 
 theorem stale_twoWrites_zero_one (d : ℕ) : Admissible.stale d (twoWrites 0 1) :=
   Admissible.stale_iff.mpr ⟨by decide +kernel, by decide +kernel,

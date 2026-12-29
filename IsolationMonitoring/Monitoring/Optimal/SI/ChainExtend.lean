@@ -3,15 +3,15 @@ module
 public import IsolationMonitoring.Monitoring.Optimal.SI.ChainStep
 
 /-!
-# Extension of the labels of the chain checker
+# Extension of the labels of the one-key checker
 
-`Chain.Change` describes the effect of an arrival on the state and gives a label for it.
-`Chain.Inv.extend` shows that the new state and the labels describe the longer history.
+`Change` describes the effect of an arrival on the state and gives a label for it.
+`Inv.extend` shows that the new state and the labels describe the longer history.
 -/
 
 @[expose] public section
 
-namespace IsolationMonitoring.Chain
+namespace IsolationMonitoring.Optimal.SI.OneKey
 
 open History
 
@@ -180,4 +180,4 @@ theorem extend : Inv (ofTrace (l ++ [a])) τ
 
 end Inv
 
-end IsolationMonitoring.Chain
+end IsolationMonitoring.Optimal.SI.OneKey

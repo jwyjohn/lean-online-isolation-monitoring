@@ -61,10 +61,10 @@ theorem Limits.column (h : Limits n k c) {xs : Finset Version} (hq : q ∈ c.col
 
 /-- An arrival adds at most one version for each key it writes. -/
 theorem Limits.add (h : Limits n k c) (ha : a.sid < n)
-    (hw : ∀ x ∈ lastWrites a.txn, x.1 < n ∧ x.2 < n) :
+    (hw : ∀ x ∈ a.txn.writes, x.1 < n ∧ x.2 < n) :
     Limits n (k + a.txn.writeKeys.dedup.length) (c.add (c.event a)) where
   count := by
-    have hb : (lastWrites a.txn).card ≤ a.txn.writeKeys.dedup.length :=
+    have hb : a.txn.writes.card ≤ a.txn.writeKeys.dedup.length :=
       (List.toFinset_card_le _).trans (List.length_filterMap_le _ _)
     exact (Finset.card_union_le _ _).trans (Nat.add_le_add h.count hb)
   names t ht := (Finset.mem_union.mp ht).elim (h.names t) (hw t)
@@ -104,7 +104,7 @@ theorem limits_run (hn : NamesBelow n n n l) (hr : siChecker.run l = some c) :
       obtain rfl := Option.some.inj hr
       rw [numVersions_concat]
       obtain ⟨hl, ha, -⟩ := namesBelow_concat.mp hn
-      exact (ih hl hp).add ha fun x hx => hn.of_lastWrite (by simp) (mem_lastWrites.mp hx)
+      exact (ih hl hp).add ha fun x hx => hn.of_lastWrite (by simp) (Txn.mem_writes.mp hx)
 
 theorem limits_bounded (hb : Bounded n l) (hr : siChecker.run l = some c) : Limits n n c :=
   let h := limits_run hb.1 hr

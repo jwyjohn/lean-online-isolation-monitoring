@@ -21,6 +21,7 @@ The probes assume no blind overwrite and arrival staleness at most `d`.
 namespace IsolationMonitoring.Optimal.SER.Window
 
 open History Admissible Staleness OnlineChecker
+open Probes (read update Unused reads_update)
 
 /-- The continuation `w` is admissible after `l`. The result satisfies SER exactly when
 the entry `e` is false. -/

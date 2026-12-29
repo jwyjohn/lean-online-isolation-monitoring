@@ -95,15 +95,15 @@ theorem reads (x : Version) (hx : x ∈ a.txn.extReads) : x ∈ σ.live := by
   exact State.mem_live.mpr ⟨i, (h.slots x i).mpr ⟨hid, hi⟩⟩
 
 /-- Of the retained versions and new writes, only retained versions can have old writers. -/
-theorem old_live (hx : x ∈ σ.live ∪ Core.lastWrites a.txn) (hk : c.known x = true) :
+theorem old_live (hx : x ∈ σ.live ∪ a.txn.writes) (hk : c.known x = true) :
     x ∈ σ.live := by
   refine (Finset.mem_union.mp hx).resolve_right fun hw => ?_
   obtain ⟨b, hb, he⟩ := writer?_ofTrace_isSome_iff.mp ((h.model.known x).mp hk)
   exact (differentiated_ofTrace_concat_iff.mp ha.1.writerFirst.1).2 b hb _ _ he
-    (Core.mem_lastWrites.mp hw)
+    (Txn.mem_writes.mp hw)
 
 /-- Old endpoints in the next window are still available. New writes have no old paths. -/
-theorem agreement : Agreement (σ.live ∪ Core.lastWrites a.txn) σ.ports c where
+theorem agreement : Agreement (σ.live ∪ a.txn.writes) σ.ports c where
   known x hx := by
     rw [Bool.eq_iff_iff, Core.known, decide_eq_true_eq]
     exact ⟨h.known, h.old_live ha hx⟩
@@ -138,7 +138,7 @@ theorem step : σ.step d a = (c.step a).map (State.trim (σ.next d a)) := by
   intro x hx
   obtain ⟨⟨y, i⟩, hy, rfl⟩ := Finset.mem_image.mp hx
   rcases (State.mem_next.mp hy).2 with ⟨hw, _⟩ | ⟨j, hj, _⟩
-  · exact Finset.mem_union_right _ (Core.mem_lastWrites.mpr hw)
+  · exact Finset.mem_union_right _ (Txn.mem_writes.mpr hw)
   · exact Finset.mem_union_left _ (State.mem_live.mpr ⟨j, hj⟩)
 
 end Inv

@@ -1,6 +1,6 @@
 module
 
-public import IsolationMonitoring.Monitoring.Optimal.SER.Bridge
+public import IsolationMonitoring.Monitoring.Optimal.Bridge
 public import IsolationMonitoring.Monitoring.Optimal.SER.Updates
 
 /-!

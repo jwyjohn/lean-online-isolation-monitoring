@@ -3,9 +3,9 @@ module
 public import IsolationMonitoring.Monitoring.Optimal.SI.ChainProbe
 
 /-!
-# Uniqueness of the state of the chain checker
+# Uniqueness of the state of the one-key checker
 
-Assume infinitely many values and inputs without a late writer. `Chain.Agree.eq` shows that
+Assume infinitely many values and inputs without a late writer. `Agree.eq` shows that
 two successful runs with the same verdicts on all common admissible continuations give equal
 states. The order of the chains determines which versions belong to the same chain.
 The strict order of the versions then determines each index and thus each chain length.
@@ -14,7 +14,7 @@ The tests in `Agree.current` and `Agree.blocked` determine each session entry.
 
 @[expose] public section
 
-namespace IsolationMonitoring.Chain
+namespace IsolationMonitoring.Optimal.SI.OneKey
 
 variable {ν : Type} {σ τ : Core ν}
 
@@ -140,4 +140,4 @@ theorem eq : σ = τ :=
 
 end Agree
 
-end IsolationMonitoring.Chain
+end IsolationMonitoring.Optimal.SI.OneKey

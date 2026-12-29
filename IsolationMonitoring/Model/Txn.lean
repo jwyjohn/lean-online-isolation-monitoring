@@ -1,6 +1,7 @@
 module
 
 public import IsolationMonitoring.Model.Op
+public import Mathlib.Data.Finset.Dedup
 public import Mathlib.Logic.Function.Basic
 
 /-!
@@ -16,6 +17,7 @@ framework contains committed transactions only.
 * `Txn.size t`: the number of operations.
 * `Txn.lastWrite t k`: the last value that `t` writes to key `k`, if there is one. The search for
   the writer of a read uses this value.
+* `Txn.writes t` collects these key and value pairs for natural number keys and values.
 * `Txn.extReads t`: the external reads, in program order. A read is external if `t` has no earlier
   write of the key.
 * `Txn.IntConsistent t`: internal consistency. A read of a key after a write of that key in the
@@ -26,6 +28,8 @@ framework contains committed transactions only.
 * `Txn.mem_ops_of_mem_extReads`, `Txn.mem_ops_of_lastWrite`: an external read and a last write are
   operations of the transaction.
 * `Txn.length_extReads_le_size`: a transaction has at most as many external reads as operations.
+* `Txn.mem_writes` characterizes the pairs in `Txn.writes` by `Txn.lastWrite`.
+* `Txn.reads_spec` gives the writes, internal consistency and external reads of a list of reads.
 
 ## Implementation
 
@@ -201,6 +205,31 @@ theorem length_extReads_le_size (T : Txn κ ν) : T.extReads.length ≤ T.size :
         · exact Nat.succ_le_succ (ih w)
       | write k v => exact Nat.le_trans (ih _) (Nat.le_succ _)
   exact h _ _
+
+/-- Each key that the transaction writes gives one version. -/
+def writes (T : Txn ℕ ℕ) : Finset (ℕ × ℕ) :=
+  (T.writeKeys.dedup.filterMap fun k => (T.lastWrite k).map fun v => (k, v)).toFinset
+
+/-- A key and value form a version exactly when the last write of the key has that value. -/
+theorem mem_writes {T : Txn ℕ ℕ} {x : ℕ × ℕ} :
+    x ∈ writes T ↔ T.lastWrite x.1 = some x.2 := by
+  obtain ⟨k, v⟩ := x
+  simp only [writes, List.mem_toFinset, List.mem_filterMap, List.mem_dedup,
+    Option.map_eq_some_iff, Prod.mk.injEq]
+  constructor
+  · rintro ⟨_, _, _, h, rfl, rfl⟩
+    exact h
+  · exact fun h => ⟨k, Txn.writes_of_lastWrite h, v, h, rfl, rfl⟩
+
+/-- A list of reads gives a consistent transaction without writes. Each read is external. -/
+theorem reads_spec {α : Type} (ks : List α) (key val : α → ℕ) :
+    let T : Txn ℕ ℕ := ⟨ks.map fun k => .read (key k) (val k)⟩
+    T.writeKeys = [] ∧ T.IntConsistent ∧ T.extReads = ks.map fun k => (key k, val k) := by
+  simp only [Txn.writeKeys, Txn.IntConsistent, Txn.extReads]
+  induction ks with
+  | nil => exact ⟨rfl, rfl, rfl⟩
+  | cons k ks ih =>
+    simp [Txn.intConsAux, Txn.extReadsAux, Op.writeKey?, ih.2.1, ih.2.2]
 
 end Txn
 

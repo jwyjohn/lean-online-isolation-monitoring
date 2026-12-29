@@ -120,15 +120,11 @@ def Graph.empty : Graph := ⟨∅, ⟨∅⟩, ∅, ∅⟩
 def writes (T : Txn ℕ ℕ) : Finset Version :=
   (T.writeKeys.dedup.filterMap fun k => (T.lastWrite k).map fun v => (k, v)).toFinset
 
+/-- The versions of the checker are the last writes of the transaction. -/
+theorem writes_eq_txn_writes (T : Txn ℕ ℕ) : writes T = T.writes := rfl
+
 @[simp] theorem mem_writes {T : Txn ℕ ℕ} {x : Version} :
-    x ∈ writes T ↔ T.lastWrite x.1 = some x.2 := by
-  obtain ⟨k, v⟩ := x
-  simp only [writes, List.mem_toFinset, List.mem_filterMap, List.mem_dedup,
-    Option.map_eq_some_iff, Prod.mk.injEq]
-  constructor
-  · rintro ⟨_, _, _, h, rfl, rfl⟩
-    exact h
-  · exact fun h => ⟨k, Txn.writes_of_lastWrite h, v, h, rfl, rfl⟩
+    x ∈ writes T ↔ T.lastWrite x.1 = some x.2 := Txn.mem_writes (T := T)
 
 /-- The union of the frontiers before the transaction writes. -/
 def Graph.parents (g : Graph) (s : ℕ) (rs : List Version) : Finset Version :=

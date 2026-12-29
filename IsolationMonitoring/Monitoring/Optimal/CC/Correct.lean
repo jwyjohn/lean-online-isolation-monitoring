@@ -87,12 +87,6 @@ theorem parent_iff {p : TxnId} :
     Parent (ofTrace l) a.sid (newReads (ofTrace l) a.txn) p ↔ Par l a p :=
   or_congr Iff.rfl mem_newReads_iff
 
-theorem goodArrival (hw : Admissible.writerFirst (l ++ [a])) :
-    GoodArrival (ofTrace l) a.sid a.txn := by
-  obtain ⟨hw₀, hd, -, hreads⟩ := Admissible.writerFirst_concat_iff.mp hw
-  rw [ofTrace_concat] at hd
-  exact ⟨hd, hw₀.readsResolved, hreads⟩
-
 /-- The saturated relation after one more arrival of a writer-first input: the old relation, the
 inferred edges `Extra`, and the edges from the parents into the new transaction. -/
 theorem saturation_concat (hw : Admissible.writerFirst (l ++ [a])) :
@@ -103,7 +97,7 @@ theorem saturation_concat (hw : Admissible.writerFirst (l ++ [a])) :
     (hw.of_prefix (List.prefix_append l [a])).differentiated
   rw [ofTrace_concat]
   change ((ofTrace l).push a.sid a.txn).toAbs.saturation .cc = _
-  rw [saturation_push (le_refl _) (goodArrival hw)]
+  rw [saturation_push (le_refl _) (goodArrival_of_writerFirst hw)]
   funext x y
   refine propext ?_
   constructor
@@ -199,7 +193,7 @@ theorem inv_concat_of_model (hw : Admissible.writerFirst (l ++ [a])) {σ₁ : Gr
     (hmem' : ∀ s' x, s' ≠ a.sid → (mem₁ s' x ↔ x ∈ ofTrace l ∧ x.sid = s')) :
     Inv (l ++ [a]) (σ₁.writeOpt a.sid (a.txn.lastWrite ())) := by
   obtain ⟨hw₀, hd, -, -⟩ := Admissible.writerFirst_concat_iff.mp hw
-  have hgood := goodArrival hw
+  have hgood := goodArrival_of_writerFirst hw
   have hpush : ofTrace (l ++ [a]) = (ofTrace l).push a.sid a.txn := ofTrace_concat l a
   have hPar : (fun x y => Par l a x ∧ y = (ofTrace l).nextId a.sid) =
       fun x y => mem₁ a.sid x ∧ y = (ofTrace l).nextId a.sid := by

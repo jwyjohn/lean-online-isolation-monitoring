@@ -15,6 +15,7 @@ Two pairs of inputs test the probes for versions and groups of writers and reade
 namespace IsolationMonitoring.OptimalSER
 
 open History Admissible Optimal.SER
+open Probes (read update)
 
 /-- Each prefix satisfies the promise and gives the same verdict for both checkers. -/
 def agrees (l : List (Arrival ℕ ℕ)) : Bool :=

@@ -3,9 +3,9 @@ module
 public import IsolationMonitoring.Monitoring.Optimal.SI.ChainInv
 
 /-!
-# Necessary conditions for a step of the chain checker
+# Necessary conditions for a step of the one-key checker
 
-`Chain.wrK_concat` describes the reads after one more arrival without a late writer.
+`wrK_concat` describes the reads after one more arrival without a late writer.
 Each commit order for SER on the new history gives three conditions. The arrival reads at
 most one version, the session can move to that version, and an update reads the last version of its
 chain. The theorems `Inv.unique_read`, `Inv.unblocked` and `Inv.last` give these conditions.
@@ -14,7 +14,7 @@ The order also satisfies each constraint that `Core.join` adds to the order of t
 
 @[expose] public section
 
-namespace IsolationMonitoring.Chain
+namespace IsolationMonitoring.Optimal.SI.OneKey
 
 open History
 
@@ -195,4 +195,4 @@ theorem join_before (ht : a.txn.lastWrite () = some c ∨ ∃ i, (c, i) ∈ σ.r
 
 end Inv
 
-end IsolationMonitoring.Chain
+end IsolationMonitoring.Optimal.SI.OneKey

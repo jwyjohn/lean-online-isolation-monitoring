@@ -58,14 +58,10 @@ structure Event where
   /-- New versions. -/
   writes : Finset Version
 
-/-- Each written key contributes its last value. -/
-def lastWrites (t : Txn ℕ ℕ) : Finset Version :=
-  (t.writeKeys.dedup.filterMap fun k => (t.lastWrite k).map (k, ·)).toFinset
-
 /-- Ignore external reads without a writer. -/
 def Core.event (c : Core) (a : Arrival ℕ ℕ) : Event :=
   let r := a.txn.extReads.toFinset ∩ c.known
-  ⟨a.sid, r, r.filter (fun x => a.txn.Writes x.1), lastWrites a.txn⟩
+  ⟨a.sid, r, r.filter (fun x => a.txn.Writes x.1), a.txn.writes⟩
 
 /-- The session and writers with a direct edge to the arrival. -/
 def Event.parents (e : Event) : Finset Port :=

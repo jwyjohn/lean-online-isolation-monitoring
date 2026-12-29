@@ -31,6 +31,7 @@ history.
   transaction in the history that has this value as its last write.
 * `History.exists_writer_of_writes`: in a differentiated history, each transaction that writes a
   key is the writer of a value of the key.
+* `History.toAbs_writes_of_wrK`: the writer of a read writes the key.
 * `History.toAbs_mono`: if `H₁ ≤ H₂` and `H₂` is differentiated, then `H₁.toAbs ≤ H₂.toAbs`.
 * `History.Differentiated.of_le`, `History.IntConsistent.of_le`: a prefix keeps each of these two
   properties of the longer history.
@@ -63,6 +64,19 @@ theorem List.filterMap_sublist_of_imp {α β : Type*} {f g : α → Option β}
       exact ih.cons_cons _
 
 namespace History
+
+/-- A filter preserves the result of `filterMap` if it removes only elements that give `none`. -/
+theorem filterMap_filter_of_eq_none {α β : Type} (f : α → Option β) (p : α → Bool)
+    (L : List α) (h : ∀ x ∈ L, p x = false → f x = none) :
+    (L.filter p).filterMap f = L.filterMap f := by
+  induction L with
+  | nil => rfl
+  | cons x xs ih =>
+    have ih' := ih fun y hy => h y (List.mem_cons_of_mem _ hy)
+    by_cases hp : p x = true
+    · simp [hp, List.filterMap_cons, ih']
+    · have hx := h x List.mem_cons_self (by simpa using hp)
+      simp [hp, hx, ih']
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {H H₁ H₂ : History κ ν}
   {t a b : TxnId} {k : κ} {v : ν}
@@ -159,6 +173,12 @@ theorem mem_toAbs_reads {w : TxnId} :
     exact ⟨v, hmem, hw⟩
   · rintro ⟨v, hmem, hw⟩
     exact ⟨k, v, hmem, w, hw, rfl, rfl⟩
+
+/-- The writer of a read writes the key. -/
+theorem toAbs_writes_of_wrK {t₁ t₃ : TxnId} (h : H.toAbs.wrK k t₁ t₃) :
+    H.toAbs.Writes t₁ k := by
+  obtain ⟨v, -, hw⟩ := mem_toAbs_reads.mp h
+  exact toAbs_writes_iff.mpr (Txn.writes_of_lastWrite (lastWrite_of_writer? hw))
 
 /-- The writer of a read in the abstract history is in the history. -/
 theorem writer_mem_of_mem_reads {w : TxnId} (h : (k, w) ∈ H.toAbs.reads t) : w ∈ H := by

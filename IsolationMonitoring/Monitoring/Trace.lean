@@ -47,6 +47,7 @@ The writer of a value:
 * `History.exists_unused_value` also excludes external reads of the value on all keys.
 * `History.writer?_ofTrace_isSome_iff`: a value has a writer if and only if an arrival has it as a
   last write.
+* `Admissible.writer?_ofTrace_eq_none_iff` gives the condition for a value without a writer.
 * `History.writer?_ofTrace_concat_isSome_iff`: the same condition after one more arrival.
 * `History.writer?_ofTrace_split`: in a differentiated history, the writer of a value is the
   arrival whose last write has this value.
@@ -678,6 +679,12 @@ open History
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {l l₁ l₂ : List (Arrival κ ν)}
   {a : Arrival κ ν}
+
+/-- A value has no writer if and only if no arrival has it as a last write. -/
+theorem writer?_ofTrace_eq_none_iff {k : κ} {v : ν} :
+    (ofTrace l).writer? k v = none ↔ ∀ b ∈ l, b.txn.lastWrite k ≠ some v := by
+  rw [← Option.not_isSome_iff_eq_none, writer?_ofTrace_isSome_iff]
+  simp
 
 /-! ### Inputs that satisfy `prefixResolved` -/
 

@@ -25,7 +25,7 @@ theorem Model.add (m : Model (ofTrace l) c) (h : writerFirst (l ++ [a]))
     (hf : ¬ c.fork (c.event a) = true) : Model (ofTrace (l ++ [a])) (c.add (c.event a)) where
   known x := by
     rw [writer?_ofTrace_concat_isSome_iff]
-    exact Finset.mem_union.trans (or_congr (m.known x) mem_lastWrites)
+    exact Finset.mem_union.trans (or_congr (m.known x) Txn.mem_writes)
   paths x q := by
     rw [(m.change h hf).link_iff (fun _ => m.child h) (fun _ => m.source h)
       (fun hc => nextId_notMem _ _ hc.mem) (fun hs => nextId_notMem _ _ hs.mem)]
@@ -42,15 +42,6 @@ theorem Model.accepted_iff (m : Model (ofTrace l) c) (h : writerFirst (l ++ [a])
   rw [Bool.or_eq_true, not_or, m.fork_iff h hf]
   refine and_congr_right fun hn => ?_
   rw [(m.change h hn).acyclic_iff ha, m.cycle]
-
-/-- The two graph conditions restrict to a subhistory. -/
-theorem graph_prefix {H H' : AbsHistory TxnId ℕ} (h : H ≤ H')
-    (hs : H'.NoFork ∧ Acyclic H'.siGraph) : H.NoFork ∧ Acyclic H.siGraph := by
-  refine ⟨fun k w u v hu hv => hs.1 k w u v (hu.mono h) (hv.mono h),
-    Acyclic.mono ?_ hs.2⟩
-  rintro u v (he | ⟨r, he, k, w, hr, hc, hv⟩)
-  · exact .inl (AbsHistory.rel_mono h _ _ he)
-  · exact .inr ⟨r, AbsHistory.rel_mono h _ _ he, k, w, (h.2.2 r).subset hr, hc.mono h, hv⟩
 
 theorem model_empty : Model ∅ Core.empty where
   known x := by
@@ -83,7 +74,7 @@ theorem run_spec (hl : writerFirst l) :
     cases hr : siChecker.run l with
     | none =>
       have hle := toAbs_mono (ofTrace_le_of_prefix (List.prefix_append l [a])) hl.1
-      exact ⟨fun _ hg => hn hr (graph_prefix hle hg), fun _ h => by cases h⟩
+      exact ⟨fun _ hg => hn hr (AbsHistory.graph_prefix hle hg), fun _ h => by cases h⟩
     | some c =>
       obtain ⟨⟨hf, ha⟩, m⟩ := hs c hr
       have ok := m.accepted_iff hl hf ha
@@ -116,7 +107,7 @@ theorem known_run (hr : siChecker.run l = some c) (x : Version) :
       · cases hr
       obtain rfl := Option.some.inj hr
       rw [writer?_ofTrace_concat_isSome_iff]
-      exact Finset.mem_union.trans (or_congr (ih hp) mem_lastWrites)
+      exact Finset.mem_union.trans (or_congr (ih hp) Txn.mem_writes)
 
 theorem event_eraseReads {keep : ℕ → ℕ → Bool}
     (hk : ∀ x ∈ c.known, keep x.1 x.2 = true) (a : Arrival ℕ ℕ) :
@@ -126,7 +117,7 @@ theorem event_eraseReads {keep : ℕ → ℕ → Bool}
     refine Finset.ext fun x => ?_
     simp only [Finset.mem_inter, List.mem_toFinset, Txn.extReads_eraseReads, List.mem_filter]
     exact ⟨fun h => ⟨h.1.1, h.2⟩, fun h => ⟨⟨h.1, hk x h.2⟩, h.2⟩⟩
-  simp only [Core.event, er, lastWrites, Txn.Writes, Txn.writeKeys_eraseReads,
+  simp only [Core.event, er, Txn.writes, Txn.Writes, Txn.writeKeys_eraseReads,
     Txn.lastWrite_eraseReads]
 
 /-- Erasure preserves the state if each version with a writer passes the filter. -/

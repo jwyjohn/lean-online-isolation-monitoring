@@ -203,15 +203,6 @@ theorem eraseReads_eq_self (h : ∀ a ∈ l, ∀ kv ∈ a.txn.extReads, keep kv.
   rw [Txn.eraseReads_eq_self (h a ha)]
   rfl
 
-theorem pushAt_map {α β : Type} (g : α → β) (L : List (List α)) (s : ℕ) (a : α) :
-    pushAt (L.map (List.map g)) s (g a) = (pushAt L s a).map (List.map g) := by
-  induction s generalizing L with
-  | zero => cases L <;> simp [pushAt]
-  | succ s ih =>
-    cases L with
-    | nil => simpa [pushAt] using ih []
-    | cons x xs => simp [pushAt, ih]
-
 /-- The sessions of the new history. -/
 theorem sessions_ofTrace_eraseReads (keep : κ → ν → Bool) (l : List (Arrival κ ν)) :
     (ofTrace (eraseReads keep l)).sessions =
@@ -251,18 +242,6 @@ variable [DecidableEq ν]
 theorem writer?_ofTrace_eraseReads (k : κ) (v : ν) :
     (ofTrace (eraseReads keep l)).writer? k v = (ofTrace l).writer? k v := by
   simp only [writer?, ids_ofTrace_eraseReads, txn_ofTrace_eraseReads, Txn.lastWrite_eraseReads]
-
-theorem filterMap_filter_of_eq_none {α β : Type} (f : α → Option β) (p : α → Bool)
-    (L : List α) (h : ∀ x ∈ L, p x = false → f x = none) :
-    (L.filter p).filterMap f = L.filterMap f := by
-  induction L with
-  | nil => rfl
-  | cons x xs ih =>
-    have ih' := ih fun y hy => h y (List.mem_cons_of_mem _ hy)
-    by_cases hp : p x = true
-    · simp [hp, List.filterMap_cons, ih']
-    · have hx := h x List.mem_cons_self (by simpa using hp)
-      simp [hp, hx, ih']
 
 /-- If `keep` accepts each pair `(k, v)` with a writer, the removal does not change the abstract
 history. -/

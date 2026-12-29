@@ -1,6 +1,8 @@
 module
 
 public import IsolationMonitoring.Foundations.Rel
+public import IsolationMonitoring.Foundations.Extension
+public import IsolationMonitoring.Foundations.Change
 public import IsolationMonitoring.Foundations.LinearExtension
 public import IsolationMonitoring.Foundations.FinRel
 public import IsolationMonitoring.Foundations.Chain
@@ -38,6 +40,7 @@ public import IsolationMonitoring.Complexity.Bound
 public import IsolationMonitoring.Targets
 public import IsolationMonitoring.Monitoring.WriterFirst
 public import IsolationMonitoring.Monitoring.Trace
+public import IsolationMonitoring.Monitoring.Probes
 public import IsolationMonitoring.Monitoring.Bits
 public import IsolationMonitoring.Monitoring.Prefix
 public import IsolationMonitoring.Monitoring.ArrivalOrder
@@ -119,14 +122,12 @@ public import IsolationMonitoring.Monitoring.Optimal.LowerBoundKeys
 public import IsolationMonitoring.Monitoring.Optimal.NoBlindOverwrite
 public import IsolationMonitoring.Monitoring.Optimal.NoLateWriter
 public import IsolationMonitoring.Monitoring.Optimal.SER.Bits
-public import IsolationMonitoring.Monitoring.Optimal.SER.Bridge
 public import IsolationMonitoring.Monitoring.Optimal.SER.Checker
 public import IsolationMonitoring.Monitoring.Optimal.SER.Correct
 public import IsolationMonitoring.Monitoring.Optimal.SER.Exact
 public import IsolationMonitoring.Monitoring.Optimal.SER.Examples
 public import IsolationMonitoring.Monitoring.Optimal.SER.GraphForm
 public import IsolationMonitoring.Monitoring.Optimal.SER.Model
-public import IsolationMonitoring.Monitoring.Optimal.SER.Paths
 public import IsolationMonitoring.Monitoring.Optimal.SER.Probes
 public import IsolationMonitoring.Monitoring.Optimal.SER.Tight
 public import IsolationMonitoring.Monitoring.Optimal.SER.Updates
@@ -176,7 +177,6 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.ManyCorrect
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyExact
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyExamples
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyModel
-public import IsolationMonitoring.Monitoring.Optimal.SI.ManyPaths
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyProbes
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyUpdates
 public import IsolationMonitoring.Monitoring.Optimal.Size

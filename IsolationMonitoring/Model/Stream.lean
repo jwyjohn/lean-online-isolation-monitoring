@@ -24,6 +24,8 @@ An online checker gets the history in parts. This file gives the input model.
 * `History.ofTrace_le_of_prefix`: the history of a prefix of a trace is a prefix of the history.
 * `History.session_ofTrace`: the session `s` of the history of a trace contains the arrivals of
   session `s` in arrival order.
+* `History.session_ofTrace_append`: a session of the history of `l ++ w` is the session of `l`
+  and then the session of `w`.
 * `History.session_ofTrace_ne_nil_iff`: a session has a transaction if and only if an arrival has
   its index.
 * `History.txn_mem_session`: the transaction of an arrival is in its session.
@@ -93,6 +95,11 @@ theorem session_ofTrace (l : List (Arrival κ ν)) (s : ℕ) :
       simp [ih]
     · have h' : ¬ a.sid = s := fun e => h e.symm
       simp [h, h', ih]
+
+/-- A session of the history of `l ++ w` is the session of `l` and then the session of `w`. -/
+theorem session_ofTrace_append (l w : List (Arrival κ ν)) (s : ℕ) :
+    (ofTrace (l ++ w)).session s = (ofTrace l).session s ++ (ofTrace w).session s := by
+  simp only [session_ofTrace, List.filter_append, List.map_append]
 
 /-- A session has a transaction if and only if an arrival has its index. -/
 theorem session_ofTrace_ne_nil_iff {l : List (Arrival κ ν)} {s : ℕ} :

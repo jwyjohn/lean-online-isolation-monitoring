@@ -52,7 +52,7 @@ def bump (a : Arrival ℕ ℕ) (p : Version × ℕ) : Version × ℕ :=
 
 /-- Retain the last `d` versions of each key after the new writes. -/
 def next (σ : State) (d : ℕ) (a : Arrival ℕ ℕ) : Finset (Version × ℕ) :=
-  let news := (Core.lastWrites a.txn).image fun x => (x, 0)
+  let news := a.txn.writes.image fun x => (x, 0)
   (news ∪ σ.slots.image (bump a)).filter fun p => p.2 < d
 
 /-- Retain paths with both endpoints available in the new windows. -/
@@ -80,7 +80,7 @@ theorem mem_next {σ : State} {d i : ℕ} {a : Arrival ℕ ℕ} {x : Version} :
     (x, i) ∈ σ.next d a ↔ i < d ∧
       ((a.txn.lastWrite x.1 = some x.2 ∧ i = 0) ∨
         ∃ j, (x, j) ∈ σ.slots ∧ (if a.txn.Writes x.1 then j + 1 else j) = i) := by
-  simp [next, bump, Finset.mem_image, Prod.exists, Core.mem_lastWrites, and_assoc,
+  simp [next, bump, Finset.mem_image, Prod.exists, Txn.mem_writes, and_assoc,
     and_left_comm, and_comm, eq_comm]
 
 end State

@@ -16,7 +16,7 @@ Long inputs test the number of state entries and state equality after repeated r
 namespace IsolationMonitoring.OptimalSIMany
 
 open Admissible History Optimal.SI.Many
-open Optimal.SER (read update)
+open Probes (read update)
 
 /-- Each prefix is in `resolvedUpdate` and gives equal verdicts. -/
 def agrees (l : List (Arrival ℕ ℕ)) : Bool :=

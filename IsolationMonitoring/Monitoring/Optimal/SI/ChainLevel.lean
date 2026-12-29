@@ -11,7 +11,7 @@ the other later writers. For a reader that does not write, the axiom Prefix puts
 predecessors before these writers. Thus we can put the reader before these writers too.
 
 * `History.sat_si_iff_ser_oneKey` gives the equivalence for a history.
-* `Chain.siIffSerOneKey` gives it for every input.
+* `Optimal.SI.OneKey.siIffSerOneKey` gives it for every input.
 -/
 
 @[expose] public section
@@ -19,36 +19,6 @@ predecessors before these writers. Thus we can put the reader before these write
 namespace IsolationMonitoring
 
 open Relation History
-
-namespace Chain
-
-variable {τ : Type*} {co base extra : τ → τ → Prop}
-
-/-- Each base edge follows the order, also when one extra edge follows it.
-Two extra edges cannot occur in sequence. Thus the union has no cycle. -/
-private theorem acyclic_extra [IsStrictTotalOrder τ co]
-    (hb : base ≤ co) (hp : ∀ x y z, base x y → extra y z → co x z)
-    (hn : ∀ x y z, extra x y → ¬ extra y z) : Acyclic (base ⊔ extra) := by
-  have path : ∀ x y z, base x y → ReflTransGen (base ⊔ extra) y z →
-      co x z ∧ ∀ w, extra z w → co x w := by
-    intro x y z hxy hyz
-    induction hyz with
-    | refl => exact ⟨hb _ _ hxy, fun w => hp _ _ w hxy⟩
-    | tail _ huv ih =>
-      rcases huv with h | h
-      · exact ⟨IsTrans.trans _ _ _ ih.1 (hb _ _ h),
-          fun w hw => IsTrans.trans _ _ _ ih.1 (hp _ _ _ h hw)⟩
-      · exact ⟨ih.2 _ h, fun w hw => absurd hw (hn _ _ w h)⟩
-  refine acyclic_iff.mpr fun x hx => ?_
-  obtain ⟨y, hxy, hyx⟩ := TransGen.head'_iff.mp hx
-  rcases hxy with h | h
-  · exact Std.Irrefl.irrefl x (path x y x h hyx).1
-  rcases reflTransGen_iff_eq_or_transGen.mp hyx with rfl | h'
-  · exact hn _ _ _ h h
-  obtain ⟨z, hyz, hzx⟩ := TransGen.head'_iff.mp h'
-  exact Std.Irrefl.irrefl y ((path y z x (hyz.resolve_right (hn _ _ _ h)) hzx).2 y h)
-
-end Chain
 
 variable {ν : Type} [DecidableEq ν]
 
@@ -75,7 +45,7 @@ theorem History.sat_si_iff_ser_oneKey (H : History Unit ν) : H ⊨ .si ↔ H �
     have hne : z ≠ p := fun e => Std.Irrefl.irrefl p (e ▸ hpz : co p p)
     have hzp := hco.ax y j () p z hj hne hz (Or.inl ⟨x, hzx, hrel⟩)
     exact Std.Irrefl.irrefl z (IsTrans.trans _ _ _ hzp hpz)
-  have hac := Chain.acyclic_extra hb hp fun _ _ _ h h' => h'.1 h.2.1
+  have hac := acyclic_extra hb hp fun _ _ _ h h' => h'.1 h.2.1
   obtain ⟨c, hc, hle⟩ := Acyclic.exists_strictTotalOrder hac
   refine ⟨c, hc, fun _ _ h => hle _ _ (Or.inl (Or.inl h)), ?_⟩
   rintro t j ⟨⟩ p w hj hne hw hwt
@@ -100,7 +70,7 @@ theorem History.sat_si_iff_ser_oneKey (H : History Unit ν) : H ⊨ .si ↔ H �
   exact hle _ _ (Or.inl (Or.inr ⟨hw, toAbs_writes_of_wrK hr, hwp⟩))
 
 /-- With one key, Snapshot Isolation and Serializability agree on every input. -/
-theorem Chain.siIffSerOneKey (l : List (Arrival Unit ν)) :
+theorem Optimal.SI.OneKey.siIffSerOneKey (l : List (Arrival Unit ν)) :
     ofTrace l ⊨ .si ↔ ofTrace l ⊨ .ser :=
   sat_si_iff_ser_oneKey _
 

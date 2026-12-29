@@ -5,18 +5,18 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.ChainOrder
 public import IsolationMonitoring.Monitoring.Optimal.SI.ChainState
 
 /-!
-# The meaning of a state of the chain checker
+# The meaning of a state of the one-key checker
 
-* `Chain.Slot H σ x w` relates the entry `x` to its writer `w`.
-* `Chain.Inv H σ lab` relates a state to a history and labels of its transactions.
-* `Chain.Inv.sat` constructs a commit order for SER from these labels.
-* `Chain.Inv.lt_co` shows that each commit order for SER respects the order of the versions.
-* `Chain.Inv.roots` gives the order of two chains from the order of two of their writers.
+* `Slot H σ x w` relates the entry `x` to its writer `w`.
+* `Inv H σ lab` relates a state to a history and labels of its transactions.
+* `Inv.sat` constructs a commit order for SER from these labels.
+* `Inv.lt_co` shows that each commit order for SER respects the order of the versions.
+* `Inv.roots` gives the order of two chains from the order of two of their writers.
 -/
 
 @[expose] public section
 
-namespace IsolationMonitoring.Chain
+namespace IsolationMonitoring.Optimal.SI.OneKey
 
 open History Relation
 
@@ -234,4 +234,4 @@ theorem lt_co (h : Inv H σ lab) (hc : IsCommitOrder .ser H.toAbs co)
 
 end Inv
 
-end IsolationMonitoring.Chain
+end IsolationMonitoring.Optimal.SI.OneKey

@@ -1,6 +1,7 @@
 module
 
 public import IsolationMonitoring.Foundations.LinearExtension
+public import Mathlib.Data.List.Infix
 public import Mathlib.Data.List.Sort
 
 /-!
@@ -28,6 +29,26 @@ finite commit orders and as serial schedules.
 @[expose] public section
 
 namespace IsolationMonitoring
+
+/-- A condition on each prefix with a last element is a condition on each element of
+`List.inits`. -/
+theorem List.forall_prefix_concat_iff {α : Type*} {l : List α} {P : List α → α → Prop} :
+    (∀ p a, p ++ [a] <+: l → P p a) ↔ ∀ q ∈ l.inits, ∀ a ∈ q.getLast?, P q.dropLast a := by
+  constructor
+  · intro h q hq a ha
+    obtain ⟨p, rfl⟩ : ∃ p, q = p ++ [a] := by
+      rcases List.eq_nil_or_concat q with rfl | ⟨p, b, rfl⟩
+      · simp at ha
+      · exact ⟨p, by simpa using ha⟩
+    have := h p a ((List.mem_inits _ _).mp hq)
+    simpa using this
+  · intro h p a hp
+    have := h (p ++ [a]) ((List.mem_inits _ _).mpr hp) a (by simp)
+    simpa using this
+
+/-- Two equal lists are sublists of each other. -/
+theorem List.Sublist.of_eq' {α : Type*} {l₁ l₂ : List α} (h : l₁ = l₂) : l₁.Sublist l₂ :=
+  h ▸ List.Sublist.refl l₁
 
 variable {α : Type*} [DecidableEq α] {p p₁ p₂ : List α} {a b t : α}
 

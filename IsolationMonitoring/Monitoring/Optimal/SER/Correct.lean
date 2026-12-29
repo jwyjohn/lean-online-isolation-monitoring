@@ -16,6 +16,7 @@ between the state and the dependency graph on inputs without a late writer.
 namespace IsolationMonitoring.Optimal.SER
 
 open History Admissible Relation
+open Rel (Link)
 
 variable {l : List (Arrival ℕ ℕ)} {a : Arrival ℕ ℕ} {c : Core}
 

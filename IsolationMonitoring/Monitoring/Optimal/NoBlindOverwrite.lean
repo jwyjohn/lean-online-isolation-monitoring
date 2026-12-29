@@ -1,5 +1,6 @@
 module
 
+public import IsolationMonitoring.Foundations.ListOrder
 public import IsolationMonitoring.Monitoring.Optimal.NoLateWriter
 
 /-!
@@ -26,13 +27,13 @@ the writers of each key form a chain. This file defines graphs for SI and SER.
 
 ## Main statements
 
+* `AbsHistory.graph_prefix` preserves the absence of forks and SI cycles in a subhistory.
 * `AbsHistory.siGraph_le_transGen_serGraph`, `AbsHistory.acyclic_siGraph_of_serGraph`: a cycle of
   the first graph gives a cycle of the second graph.
 * `AbsHistory.noFork_of_acyclic_serGraph`: if the second graph is acyclic, the history has no
   fork.
 * `AbsHistory.NoFork.total`: without a fork, each two transactions that a common transaction
   reaches through children are in one chain.
-* `History.toAbs_writes_of_wrK`: the writer of a read writes the key.
 * `Admissible.noBlindOverwrite.resolvedUpdate`: the first set of inputs is a subset of the
   second set.
 * `Admissible.noBlindOverwrite.of_prefix`, `Admissible.resolvedUpdate.of_prefix`: a prefix of an
@@ -43,6 +44,9 @@ the writers of each key form a chain. This file defines graphs for SI and SER.
   writers in zero or more child steps.
 * `Admissible.resolvedUpdate.chain`, `Admissible.noBlindOverwrite.chain`: without a fork, the
   writers of a key are one chain of children.
+* `Optimal.LowerBound.append_first`, `Optimal.LowerBound.append_update` and
+  `Optimal.LowerBound.append_readers` give conditions for a first write, an update or a list
+  of readers to preserve `Admissible.noBlindOverwrite`.
 
 The file also contains `Decidable` instances for the two sets of inputs.
 -/
@@ -52,22 +56,6 @@ The file also contains `Decidable` instances for the two sets of inputs.
 namespace IsolationMonitoring
 
 open Relation
-
-/-- A condition on each prefix with a last element is a condition on each element of
-`List.inits`. -/
-theorem List.forall_prefix_concat_iff {α : Type*} {l : List α} {P : List α → α → Prop} :
-    (∀ p a, p ++ [a] <+: l → P p a) ↔ ∀ q ∈ l.inits, ∀ a ∈ q.getLast?, P q.dropLast a := by
-  constructor
-  · intro h q hq a ha
-    obtain ⟨p, rfl⟩ : ∃ p, q = p ++ [a] := by
-      rcases List.eq_nil_or_concat q with rfl | ⟨p, b, rfl⟩
-      · simp at ha
-      · exact ⟨p, by simpa using ha⟩
-    have := h p a ((List.mem_inits _ _).mp hq)
-    simpa using this
-  · intro h p a hp
-    have := h (p ++ [a]) ((List.mem_inits _ _).mpr hp) a (by simp)
-    simpa using this
 
 /-! ### Children, forks and anti-dependencies -/
 
@@ -121,6 +109,15 @@ theorem rel_le_serGraph : H.rel ≤ H.serGraph := le_sup_left
 
 theorem anti_le_serGraph : H.anti ≤ H.serGraph := le_sup_right
 
+/-- The two graph conditions for Snapshot Isolation restrict to a subhistory. -/
+theorem graph_prefix (h : H₁ ≤ H₂) (hs : H₂.NoFork ∧ Acyclic H₂.siGraph) :
+    H₁.NoFork ∧ Acyclic H₁.siGraph := by
+  refine ⟨fun k w u v hu hv => hs.1 k w u v (hu.mono h) (hv.mono h),
+    Acyclic.mono ?_ hs.2⟩
+  rintro u v (he | ⟨r, he, k, w, hr, hc, hv⟩)
+  · exact .inl (AbsHistory.rel_mono h _ _ he)
+  · exact .inr ⟨r, AbsHistory.rel_mono h _ _ he, k, w, (h.2.2 r).subset hr, hc.mono h, hv⟩
+
 /-- An edge of the graph for Snapshot Isolation is a path of the graph for Serializability. -/
 theorem siGraph_le_transGen_serGraph : H.siGraph ≤ TransGen H.serGraph := by
   rintro a b (h | ⟨c, h₁, h₂⟩)
@@ -151,18 +148,6 @@ theorem NoFork.total (h : H.NoFork) {r : τ} (h₂ : ReflTransGen (H.Child k) r 
   ReflTransGen.total_of_right_unique (h.rightUnique k) h₂ h₂'
 
 end AbsHistory
-
-namespace History
-
-variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {H : History κ ν} {k : κ}
-  {t₁ t₃ : TxnId}
-
-/-- The writer of a read writes the key. -/
-theorem toAbs_writes_of_wrK (h : H.toAbs.wrK k t₁ t₃) : H.toAbs.Writes t₁ k := by
-  obtain ⟨v, -, hw⟩ := mem_toAbs_reads.mp h
-  exact toAbs_writes_iff.mpr (Txn.writes_of_lastWrite (lastWrite_of_writer? hw))
-
-end History
 
 /-! ### The two sets of inputs -/
 
@@ -374,5 +359,64 @@ theorem noBlindOverwrite.chain (h : noBlindOverwrite l) (hf : (ofTrace l).toAbs.
   h.resolvedUpdate.chain hf h₂ h₂'
 
 end Admissible
+
+namespace Optimal.LowerBound
+
+open History
+
+variable {k v : ℕ} {l w : List (Arrival ℕ ℕ)}
+
+/-- A new key permits its first write in any session. -/
+theorem append_first {sid : ℕ} (h : Admissible.noBlindOverwrite l)
+    (hn : ∀ b ∈ l, ¬ b.txn.Writes k) :
+    Admissible.noBlindOverwrite (l ++ [⟨sid, ⟨[.write k v]⟩⟩]) := by
+  rw [Admissible.noBlindOverwrite_concat_iff, Admissible.writerFirst_concat_iff,
+    differentiated_ofTrace_concat_iff]
+  refine ⟨h, ⟨h.1, ⟨h.1.1, ?_⟩, rfl, fun _ hv => absurd hv List.not_mem_nil⟩, ?_⟩
+  · intro b hb x y hw hw'
+    have he : x ∈ [k] := Txn.writes_of_lastWrite hw'
+    exact hn b hb (List.mem_singleton.mp he ▸ Txn.writes_of_lastWrite hw)
+  · intro x hx
+    obtain rfl : x = k := List.mem_singleton.mp hx
+    exact Or.inr hn
+
+/-- An update can read a known value and write a new value in any session. -/
+theorem append_update {sid u : ℕ} (h : Admissible.noBlindOverwrite l)
+    (hr : ((ofTrace l).writer? k u).isSome) (hn : ¬ ((ofTrace l).writer? k v).isSome) :
+    Admissible.noBlindOverwrite (l ++ [⟨sid, ⟨[.read k u, .write k v]⟩⟩]) := by
+  rw [Admissible.noBlindOverwrite_concat_iff, Admissible.writerFirst_concat_iff,
+    differentiated_ofTrace_concat_iff]
+  refine ⟨h, ⟨h.1, ⟨h.1.1, ?_⟩, rfl, ?_⟩, fun _ hx => Or.inl hx⟩
+  · intro b hb x y hw hw'
+    simp only [Txn.lastWrite, Txn.bufAux, Function.update_apply] at hw'
+    split at hw'
+    · subst x
+      cases hw'
+      exact hn (writer?_ofTrace_isSome_iff.mpr ⟨b, hb, hw⟩)
+    · contradiction
+  · intro kv hkv
+    obtain rfl : kv = (k, u) := List.mem_singleton.mp hkv
+    exact hr
+
+/-- Read-only transactions preserve the promise when each external read has an earlier writer. -/
+theorem append_readers (h : Admissible.noBlindOverwrite l)
+    (hr : ∀ a ∈ w, a.txn.writeKeys = [] ∧ a.txn.IntConsistent ∧
+      ∀ kv ∈ a.txn.extReads, ((ofTrace l).writer? kv.1 kv.2).isSome) :
+    Admissible.noBlindOverwrite (l ++ w) := by
+  induction w using List.reverseRecOn with
+  | nil => simpa using h
+  | append_singleton w a ih =>
+    obtain ⟨hw, hc, ha⟩ := hr a (by simp)
+    have hp := ih fun b hb => hr b (List.mem_append_left _ hb)
+    have hn : ∀ k, ¬ a.txn.Writes k := by simp [Txn.Writes, hw]
+    rw [← List.append_assoc, Admissible.noBlindOverwrite_concat_iff,
+      Admissible.writerFirst_concat_iff]
+    refine ⟨hp, ⟨hp.1, differentiated_concat_of_not_writes hp.1.1 hn, hc, ?_⟩,
+      fun k hk => absurd hk (hn k)⟩
+    intro kv hkv
+    obtain ⟨b, hb, hv⟩ := writer?_ofTrace_isSome_iff.mp (ha kv hkv)
+    exact writer?_ofTrace_isSome_iff.mpr ⟨b, List.mem_append_left _ hb, hv⟩
+
+end Optimal.LowerBound
 
 end IsolationMonitoring

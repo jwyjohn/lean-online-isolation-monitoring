@@ -31,8 +31,6 @@ need these two conditions.
 
 ## Main statements
 
-* `OnlineChecker.Distinguishable.mono`: a larger set of admissible inputs keeps distinguishable
-  inputs distinguishable.
 * `OnlineChecker.Exact.run_eq_iff`: let `C` be correct and exact. On `P`, the checker is in the
   same state after two inputs if and only if the inputs are not distinguishable.
 * `OnlineChecker.exact_iff_forall_run_eq`: for a correct checker, this equivalence on `P` is the
@@ -84,17 +82,11 @@ variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {C C' : OnlineChecker 
 
 /-! ### Distinguishable inputs -/
 
-/-- A larger set of admissible inputs keeps distinguishable inputs distinguishable. -/
-theorem Distinguishable.mono (hA : ∀ l, A l → A' l) (h : Distinguishable I A l₁ l₂) :
-    Distinguishable I A' l₁ l₂ := by
-  obtain ⟨w, h₁, h₂, hne⟩ := h
-  exact ⟨w, hA _ h₁, hA _ h₂, hne⟩
-
 /-- If a correct checker is in the same state after two inputs, the inputs are not
 distinguishable. -/
 theorem Monitors.not_distinguishable_of_run_eq (h : C.Monitors I A) (he : C.run l₁ = C.run l₂) :
     ¬ Distinguishable I A l₁ l₂ :=
-  fun hd => h.run_ne_of_distinguishable hd he
+  h.not_distinguishable_of_eq he
 
 /-! ### Exact checkers -/
 

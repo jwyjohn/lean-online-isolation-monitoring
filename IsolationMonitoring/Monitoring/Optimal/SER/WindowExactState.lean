@@ -21,6 +21,7 @@ Assume also that no common admissible continuation distinguishes the inputs at S
 namespace IsolationMonitoring.Optimal.SER.Window
 
 open History Admissible Staleness OnlineChecker SI.Front Relation
+open Probes (unused_both)
 
 /-- The full port checker accepts the input. The input has staleness at most `d`.
 The windows and retained paths satisfy the invariant for that port state. -/

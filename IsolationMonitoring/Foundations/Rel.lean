@@ -14,6 +14,7 @@ A relation on `α` has the type `α → α → Prop`. The union of two relations
 ## Main definitions
 
 * `Rel.edge u v`: the relation that contains only the pair `(u, v)`.
+* `Rel.Link r p q` holds when a path of length zero or more goes from `p` to `q`.
 
 ## Main statements
 
@@ -22,6 +23,12 @@ A relation on `α` has the type `α → α → Prop`. The union of two relations
 * `Acyclic.mono`: a relation that is contained in an acyclic relation is acyclic.
 * `transGen_sup_edge`: a path in `r ⊔ Rel.edge u v` is a path in `r`, or it goes to `u` and
   continues from `v`.
+* `reflTransGen_sup_edge` also permits a path of length zero.
+* `path_into` splits a path when all new edges end at one vertex.
+* `transGen_sup_into` describes the paths after adding edges into one new vertex.
+* `transGen_eq_of_le` gives equal transitive closures if each relation lies in the
+  transitive closure of the other.
+* `acyclic_extra` gives a condition for adding edges that cannot occur in sequence.
 * `acyclic_sup_edge_iff`: the relation `r ⊔ Rel.edge u v` is acyclic if and only if `r` is
   acyclic and `v` does not reach `u` in `r`. Incremental cycle detection uses this statement:
   a checker must only make one reachability query before it adds an edge.
@@ -43,6 +50,10 @@ variable {α : Type*} {r s : α → α → Prop} {a b u v : α}
 
 /-- The relation that contains only the pair `(u, v)`. -/
 def Rel.edge (u v : α) : α → α → Prop := fun a b => a = u ∧ b = v
+
+/-- A path of length zero or more between two sets of vertices. -/
+def Rel.Link (r : α → α → Prop) (p q : α → Prop) : Prop :=
+  ∃ a b, p a ∧ q b ∧ ReflTransGen r a b
 
 @[simp]
 theorem Rel.edge_apply : Rel.edge u v a b ↔ a = u ∧ b = v := Iff.rfl
@@ -95,6 +106,87 @@ theorem transGen_sup_edge (h : TransGen (r ⊔ Rel.edge u v) a b) :
     · rcases ih with ih | ⟨h₁, _⟩
       · exact Or.inr ⟨ih.to_reflTransGen, ReflTransGen.refl⟩
       · exact Or.inr ⟨h₁, ReflTransGen.refl⟩
+
+section
+
+variable {r' : α → α → Prop} {P : α → Prop} {n : α}
+
+/--
+Let each new edge go from a node with the property `P` into the node `n`. Let no edge of `r`
+leave `n`, and let `n` not have the property `P`. Then a path of the new relation is a path of
+`r`, or it is a path of `r` to a node with the property `P` and then one new edge.
+-/
+theorem transGen_sup_into {a b : α} (hout : ∀ c, ¬ r n c) (hP : ¬ P n) :
+    TransGen (r ⊔ fun x y => P x ∧ y = n) a b ↔
+      TransGen r a b ∨ ((∃ p, P p ∧ ReflTransGen r a p) ∧ b = n) := by
+  constructor
+  · intro h
+    induction h with
+    | single hab =>
+      rcases hab with hab | ⟨hp, rfl⟩
+      · exact Or.inl (TransGen.single hab)
+      · exact Or.inr ⟨⟨_, hp, ReflTransGen.refl⟩, rfl⟩
+    | tail _ hcb ih =>
+      rcases ih with ih | ⟨-, rfl⟩
+      · rcases hcb with hcb | ⟨hp, rfl⟩
+        · exact Or.inl (ih.tail hcb)
+        · exact Or.inr ⟨⟨_, hp, ih.to_reflTransGen⟩, rfl⟩
+      · rcases hcb with hcb | ⟨hp, -⟩
+        · exact absurd hcb (hout _)
+        · exact absurd hp hP
+  · rintro (h | ⟨⟨p, hp, hap⟩, rfl⟩)
+    · exact TransGen.mono le_sup_left _ _ h
+    · exact TransGen.tail' (ReflTransGen.mono le_sup_left _ _ hap) (Or.inr ⟨hp, rfl⟩)
+
+/-- Two relations have the same transitive closure if each lies in the transitive closure
+of the other relation. -/
+theorem transGen_eq_of_le (h₁ : r ≤ TransGen r') (h₂ : r' ≤ TransGen r) :
+    TransGen r = TransGen r' := by
+  have key : ∀ {r r' : α → α → Prop}, r ≤ TransGen r' →
+      ∀ a b, TransGen r a b → TransGen r' a b := by
+    intro r r' h a b hab
+    induction hab with
+    | single hab => exact h _ _ hab
+    | tail _ hcb ih => exact ih.trans (h _ _ hcb)
+  funext a b
+  exact propext ⟨key h₁ a b, key h₂ a b⟩
+
+/-- Two relations with the same transitive closure have the same reflexive transitive closure. -/
+theorem reflTransGen_eq_of_transGen_eq (h : TransGen r = TransGen r') :
+    ReflTransGen r = ReflTransGen r' := by
+  funext a b
+  rw [reflTransGen_iff_eq_or_transGen, reflTransGen_iff_eq_or_transGen, h]
+
+/-- A path with possible length zero in `r ⊔ Rel.edge u v` is such a path in `r`, or it has a part
+in `r` to `u` and a part in `r` from `v`. -/
+theorem reflTransGen_sup_edge (h : ReflTransGen (r ⊔ Rel.edge u v) a b) :
+    ReflTransGen r a b ∨ (ReflTransGen r a u ∧ ReflTransGen r v b) := by
+  rcases reflTransGen_iff_eq_or_transGen.mp h with rfl | h
+  · exact Or.inl ReflTransGen.refl
+  · exact (transGen_sup_edge h).imp_left TransGen.to_reflTransGen
+
+end
+
+/-- Let all edges of `E` end at `w`. A nonempty path in `R ⊔ E` gives a nonempty path in `R`
+or two paths in `R` joined by one edge of `E`. Either of those two paths can have length zero. -/
+theorem path_into {R E : α → α → Prop} {u v w : α}
+    (he : ∀ a b, E a b → b = w) (h : TransGen (R ⊔ E) u v) :
+    TransGen R u v ∨ ∃ t, ReflTransGen R u t ∧ E t w ∧ ReflTransGen R w v := by
+  induction h with
+  | single h =>
+    rcases h with h | h
+    · exact Or.inl (.single h)
+    · obtain rfl := he _ _ h
+      exact Or.inr ⟨_, .refl, h, .refl⟩
+  | tail _ h ih =>
+    rcases h with h | h
+    · rcases ih with h' | ⟨t, hut, ht, h'⟩
+      · exact Or.inl (h'.tail h)
+      · exact Or.inr ⟨t, hut, ht, h'.tail h⟩
+    · obtain rfl := he _ _ h
+      rcases ih with h' | ⟨t, hut, ht, _⟩
+      · exact Or.inr ⟨_, h'.to_reflTransGen, h, .refl⟩
+      · exact Or.inr ⟨t, hut, ht, .refl⟩
 
 /--
 **Incremental cycle detection.** The relation `r ⊔ Rel.edge u v` is acyclic if and only if
@@ -156,5 +248,29 @@ theorem acyclic_congr (h : TransGen r₁ = TransGen r₂) : Acyclic r₁ ↔ Acy
   rw [acyclic_iff, acyclic_iff, h]
 
 end Union
+
+/-- Each base edge follows the order, also when one extra edge follows it.
+Two extra edges cannot occur in sequence. Thus the union has no cycle. -/
+theorem acyclic_extra {τ : Type*} {co base extra : τ → τ → Prop} [IsStrictTotalOrder τ co]
+    (hb : base ≤ co) (hp : ∀ x y z, base x y → extra y z → co x z)
+    (hn : ∀ x y z, extra x y → ¬ extra y z) : Acyclic (base ⊔ extra) := by
+  have path : ∀ x y z, base x y → ReflTransGen (base ⊔ extra) y z →
+      co x z ∧ ∀ w, extra z w → co x w := by
+    intro x y z hxy hyz
+    induction hyz with
+    | refl => exact ⟨hb _ _ hxy, fun w => hp _ _ w hxy⟩
+    | tail _ huv ih =>
+      rcases huv with h | h
+      · exact ⟨IsTrans.trans _ _ _ ih.1 (hb _ _ h),
+          fun w hw => IsTrans.trans _ _ _ ih.1 (hp _ _ _ h hw)⟩
+      · exact ⟨ih.2 _ h, fun w hw => absurd hw (hn _ _ w h)⟩
+  refine acyclic_iff.mpr fun x hx => ?_
+  obtain ⟨y, hxy, hyx⟩ := TransGen.head'_iff.mp hx
+  rcases hxy with h | h
+  · exact Std.Irrefl.irrefl x (path x y x h hyx).1
+  rcases reflTransGen_iff_eq_or_transGen.mp hyx with rfl | h'
+  · exact hn _ _ _ h h
+  obtain ⟨z, hyz, hzx⟩ := TransGen.head'_iff.mp h'
+  exact Std.Irrefl.irrefl y ((path y z x (hyz.resolve_right (hn _ _ _ h)) hzx).2 y h)
 
 end IsolationMonitoring

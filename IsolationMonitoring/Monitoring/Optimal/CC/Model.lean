@@ -22,9 +22,6 @@ The statements do not use a history. The file
 
 ## Main statements
 
-* `transGen_sup_into`: the paths of a relation with new edges into one new node.
-* `transGen_eq_of_le`: two relations have the same transitive closure if each of them is in the
-  transitive closure of the other relation.
 * `Optimal.CC.OneKey.Model.read`: assume `Model` and acyclic `R`. Each writer gives at most one
   version. For a read with a known writer, the result is `none` exactly when adding `Link`
   gives a cycle. On success, the new state describes this relation.
@@ -38,66 +35,6 @@ The statements do not use a history. The file
 namespace IsolationMonitoring
 
 open Relation
-
-section Rel
-
-variable {α : Type*} {r r' : α → α → Prop} {P : α → Prop} {n a b u v : α}
-
-/--
-Let each new edge go from a node with the property `P` into the node `n`. Let no edge of `r`
-leave `n`, and let `n` not have the property `P`. Then a path of the new relation is a path of
-`r`, or it is a path of `r` to a node with the property `P` and then one new edge.
--/
-theorem transGen_sup_into (hout : ∀ c, ¬ r n c) (hP : ¬ P n) :
-    TransGen (r ⊔ fun x y => P x ∧ y = n) a b ↔
-      TransGen r a b ∨ ((∃ p, P p ∧ ReflTransGen r a p) ∧ b = n) := by
-  constructor
-  · intro h
-    induction h with
-    | single hab =>
-      rcases hab with hab | ⟨hp, rfl⟩
-      · exact Or.inl (TransGen.single hab)
-      · exact Or.inr ⟨⟨_, hp, ReflTransGen.refl⟩, rfl⟩
-    | tail _ hcb ih =>
-      rcases ih with ih | ⟨-, rfl⟩
-      · rcases hcb with hcb | ⟨hp, rfl⟩
-        · exact Or.inl (ih.tail hcb)
-        · exact Or.inr ⟨⟨_, hp, ih.to_reflTransGen⟩, rfl⟩
-      · rcases hcb with hcb | ⟨hp, -⟩
-        · exact absurd hcb (hout _)
-        · exact absurd hp hP
-  · rintro (h | ⟨⟨p, hp, hap⟩, rfl⟩)
-    · exact TransGen.mono le_sup_left _ _ h
-    · exact TransGen.tail' (ReflTransGen.mono le_sup_left _ _ hap) (Or.inr ⟨hp, rfl⟩)
-
-/-- Two relations have the same transitive closure, if each of them is in the transitive closure
-of the other relation. -/
-theorem transGen_eq_of_le (h₁ : r ≤ TransGen r') (h₂ : r' ≤ TransGen r) :
-    TransGen r = TransGen r' := by
-  have key : ∀ {r r' : α → α → Prop}, r ≤ TransGen r' →
-      ∀ a b, TransGen r a b → TransGen r' a b := by
-    intro r r' h a b hab
-    induction hab with
-    | single hab => exact h _ _ hab
-    | tail _ hcb ih => exact ih.trans (h _ _ hcb)
-  funext a b
-  exact propext ⟨key h₁ a b, key h₂ a b⟩
-
-/-- Two relations with the same transitive closure have the same reflexive transitive closure. -/
-theorem reflTransGen_eq_of_transGen_eq (h : TransGen r = TransGen r') :
-    ReflTransGen r = ReflTransGen r' := by
-  funext a b
-  rw [reflTransGen_iff_eq_or_transGen, reflTransGen_iff_eq_or_transGen, h]
-
-/-- A path with possible length zero in `r ⊔ Rel.edge u v` is such a path in `r`, or it has a part
-in `r` to `u` and a part in `r` from `v`. -/
-theorem reflTransGen_sup_edge (h : ReflTransGen (r ⊔ Rel.edge u v) a b) :
-    ReflTransGen r a b ∨ (ReflTransGen r a u ∧ ReflTransGen r v b) := by
-  rcases reflTransGen_iff_eq_or_transGen.mp h with rfl | h
-  · exact Or.inl ReflTransGen.refl
-  · exact (transGen_sup_edge h).imp_left TransGen.to_reflTransGen
-
-end Rel
 
 namespace Optimal.CC.OneKey
 

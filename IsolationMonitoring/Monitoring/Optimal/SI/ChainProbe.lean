@@ -4,9 +4,9 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.Checker
 public import IsolationMonitoring.Monitoring.Optimal.SI.ChainCorrect
 
 /-!
-# Probes of the chain checker
+# Probes of the one-key checker
 
-`Chain.Agree` pairs two accepted inputs without a late writer that give the same verdict
+`Agree` pairs two accepted inputs without a late writer that give the same verdict
 after each common admissible continuation. The tests that use a new write assume infinitely
 many values.
 
@@ -20,7 +20,7 @@ many values.
 
 @[expose] public section
 
-namespace IsolationMonitoring.Chain
+namespace IsolationMonitoring.Optimal.SI.OneKey
 
 open History
 open Optimal.CC.OneKey (readTxn writeTxn intConsistent_readTxn intConsistent_writeTxn
@@ -71,14 +71,14 @@ structure Agree (l k : List (Arrival Unit ν)) (σ τ : Core ν) : Prop where
   /-- The second input has no late writer. -/
   right : Admissible.noLateWriter k
   /-- The first run gives `σ`. -/
-  run_left : (chainChecker ν).run l = some σ
+  run_left : (checker ν).run l = some σ
   /-- The second run gives `τ`. -/
-  run_right : (chainChecker ν).run k = some τ
+  run_right : (checker ν).run k = some τ
   /-- Each common admissible continuation gives equal verdicts. -/
   test : ∀ w, Admissible.noLateWriter (l ++ w) → Admissible.noLateWriter (k ++ w) →
-    ((chainChecker ν).verdictAfter (l ++ w) = true ↔ (chainChecker ν).verdictAfter (k ++ w) = true)
+    ((checker ν).verdictAfter (l ++ w) = true ↔ (checker ν).verdictAfter (k ++ w) = true)
 
-theorem unused_cur (hl : Admissible.noLateWriter l) (hr : (chainChecker ν).run l = some σ)
+theorem unused_cur (hl : Admissible.noLateWriter l) (hr : (checker ν).run l = some σ)
     (hg : ∀ a ∈ l, a.sid ≠ g) : σ.cur g = none := by
   obtain ⟨_, h⟩ := (run_spec hl).2 σ hr
   cases hs : σ.cur g with
@@ -254,4 +254,4 @@ theorem chain [Infinite ν] (ha : σ.ver a = some x) (ha' : τ.ver a = some x')
 
 end Agree
 
-end IsolationMonitoring.Chain
+end IsolationMonitoring.Optimal.SI.OneKey

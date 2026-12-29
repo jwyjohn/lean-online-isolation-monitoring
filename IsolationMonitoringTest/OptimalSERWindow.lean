@@ -21,7 +21,8 @@ The repeated reads give the same state as one read.
 namespace IsolationMonitoring.OptimalSERWindow
 
 open History Admissible Optimal.SER.Window
-open Optimal.SER (writeSkew read)
+open Optimal.SER (writeSkew)
+open Probes (read update)
 
 /-- Test the promise and the reference verdict at each prefix. -/
 def agrees (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
@@ -99,7 +100,7 @@ def separates (q : Optimal.SER.Src) (l r w : List (Arrival ℕ ℕ)) : Bool :=
   [read 2 (1, 1), read 2 (0, 0)]
 #guard separates (.rg (1, 0))
   (start ++ [read 1 (0, 1), read 1 (1, 0)]) (start ++ [read 1 (1, 0), read 1 (0, 1)])
-  [Optimal.SER.update 2 1 0 0 1, read 2 (0, 0)]
+  [update 2 1 0 0 1, read 2 (0, 0)]
 
 /-- The two values of key 0 occur in the opposite order from `start`. -/
 def reversed : List (Arrival ℕ ℕ) :=

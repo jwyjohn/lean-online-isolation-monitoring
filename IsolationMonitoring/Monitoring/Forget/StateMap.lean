@@ -69,7 +69,7 @@ variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {I : Level}
 distinguishable. -/
 theorem not_distinguishable_of_run_eq {C : OnlineChecker κ ν} (h : C.Monitors I A)
     (he : C.run l₁ = C.run l₂) : ¬ Distinguishable I A l₁ l₂ :=
-  fun hd => h.run_ne_of_distinguishable hd he
+  h.not_distinguishable_of_eq he
 
 /--
 Let the state of the checker `D` be the function `f` of the state of the checker `C`. If `D` is

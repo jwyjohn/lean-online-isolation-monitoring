@@ -1,6 +1,7 @@
 module
 
 public import IsolationMonitoring.Monitoring.Optimal.CC.ManyCorrect
+public import IsolationMonitoring.Monitoring.Probes
 
 /-!
 # Reads and writes that test a CC graph
@@ -27,6 +28,9 @@ structure Live (l : List (Arrival ℕ ℕ)) (g : Graph) : Prop where
 
 /-- An arrival that reads one version. The value can also have no writer. -/
 def readAt (s : ℕ) (x : Version) : Arrival ℕ ℕ := ⟨s, ⟨[.read x.1 x.2]⟩⟩
+
+/-- A read of one version is the shared read probe. -/
+theorem readAt_eq_read (s : ℕ) (x : Version) : readAt s x = Probes.read s x := rfl
 
 /-- An arrival that writes the key and value of `c`. -/
 def writeAt (s : ℕ) (c : Version) : Arrival ℕ ℕ := ⟨s, ⟨[.write c.1 c.2]⟩⟩

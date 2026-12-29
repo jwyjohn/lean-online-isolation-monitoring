@@ -87,6 +87,16 @@ theorem mem_flatten_pushAt {α : Type} {L : List (List α)} {s : ℕ} {a x : α}
 
 namespace History
 
+/-- A map of the elements of all lists commutes with a push into one list. -/
+theorem pushAt_map {α β : Type} (g : α → β) (L : List (List α)) (s : ℕ) (a : α) :
+    pushAt (L.map (List.map g)) s (g a) = (pushAt L s a).map (List.map g) := by
+  induction s generalizing L with
+  | zero => cases L <;> simp [pushAt]
+  | succ s ih =>
+    cases L with
+    | nil => simpa [pushAt] using ih []
+    | cons x xs => simp [pushAt, ih]
+
 variable {κ ν : Type} {H H₁ H₂ H₃ : History κ ν} {t a b : TxnId}
 
 /-- The history with no session. -/

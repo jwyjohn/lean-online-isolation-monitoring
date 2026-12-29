@@ -1,7 +1,6 @@
 module
 
 public import IsolationMonitoring.Monitoring.ArrivalOrder
-public import IsolationMonitoring.Monitoring.Optimal.SER.Updates
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyProbes
 public import Mathlib.Data.Finset.Max
 
@@ -21,7 +20,7 @@ the direct predecessors of earlier readers sources of edges into that session.
 namespace IsolationMonitoring.Optimal.SI.Many
 
 open History Admissible Incremental
-open SER (update Unused unused_both)
+open Probes (update Unused unused_both)
 
 variable {l r : List (Arrival ℕ ℕ)} {c d : Core} {s k v w z : ℕ} {t x : Version}
 
@@ -42,7 +41,7 @@ theorem step_of_current (a : Arrival ℕ ℕ) (h : ∀ t ∈ (c.event a).reads, 
 
 theorem reads_update (c : Core) (s k v w z : ℕ) :
     t ∈ (c.event (update s k v w z)).reads ↔ (t = (k, v) ∨ t = (k, w)) ∧ t ∈ c.known := by
-  rw [event, Finset.mem_inter, List.mem_toFinset, SER.reads_update, List.mem_cons,
+  rw [event, Finset.mem_inter, List.mem_toFinset, Probes.reads_update, List.mem_cons,
     List.mem_singleton]
 
 theorem updates_update (c : Core) (s k v w z : ℕ) :
@@ -97,8 +96,8 @@ theorem adm_update (h : Accepted l c) (s : ℕ) (hz : Unused l k v w z)
   refine resolvedUpdate_concat_iff.mpr ⟨h.adm, h.adm.1.concat rfl ?_, ?_⟩
   · intro i u hu
     obtain rfl : i = k := List.mem_singleton.mp (Txn.writes_of_lastWrite hu)
-    obtain rfl : z = u := by simpa [update, Txn.lastWrite, Txn.bufAux] using hu
-    exact ⟨by simp [SER.reads_update, hz.1, hz.2.1], hz.2.2⟩
+    obtain rfl : z = u := by simpa [Probes.update, Txn.lastWrite, Txn.bufAux] using hu
+    exact ⟨by simp [Probes.reads_update, hz.1, hz.2.1], hz.2.2⟩
   · intro i hi
     obtain rfl : i = k := List.mem_singleton.mp hi
     rcases hc with hv | hw | hn

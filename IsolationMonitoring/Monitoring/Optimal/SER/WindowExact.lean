@@ -22,6 +22,7 @@ staleness at most `d`. All comparisons use checkers correct on this entire class
 namespace IsolationMonitoring.Optimal.SER.Window
 
 open History Admissible OnlineChecker
+open Probes (read)
 
 variable {d : ℕ} {l r l₀ : List (Arrival ℕ ℕ)}
 

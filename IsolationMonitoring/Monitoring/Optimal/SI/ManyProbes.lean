@@ -1,7 +1,8 @@
 module
 
-public import IsolationMonitoring.Monitoring.Optimal.SER.Probes
+public import IsolationMonitoring.Monitoring.Optimal.Basic
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyCorrect
+public import IsolationMonitoring.Monitoring.Probes
 
 /-!
 # Read probes for Snapshot Isolation with many keys
@@ -19,7 +20,7 @@ column with two reads in a new session. `Agree.closed` detects each version with
 namespace IsolationMonitoring.Optimal.SI.Many
 
 open History Admissible Relation OnlineChecker
-open SER (read)
+open Probes (read)
 
 /-- An accepted input in `resolvedUpdate` and its state. -/
 structure Accepted (l : List (Arrival ℕ ℕ)) (c : Core) : Prop where
