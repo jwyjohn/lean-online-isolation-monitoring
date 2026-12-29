@@ -105,6 +105,13 @@ import all IsolationMonitoring.Monitoring.Optimal.CC.ManyProbes
 import all IsolationMonitoring.Monitoring.Optimal.CC.ManyPush
 import all IsolationMonitoring.Monitoring.Optimal.CC.ManyReads
 import all IsolationMonitoring.Monitoring.Optimal.CC.Model
+import all IsolationMonitoring.Monitoring.Optimal.CC.WindowBits
+import all IsolationMonitoring.Monitoring.Optimal.CC.WindowChecker
+import all IsolationMonitoring.Monitoring.Optimal.CC.WindowCode
+import all IsolationMonitoring.Monitoring.Optimal.CC.WindowCorrect
+import all IsolationMonitoring.Monitoring.Optimal.CC.WindowOptimal
+import all IsolationMonitoring.Monitoring.Optimal.CC.WindowPush
+import all IsolationMonitoring.Monitoring.Optimal.CC.WindowReads
 import all IsolationMonitoring.Monitoring.Optimal.EmptyInput
 import all IsolationMonitoring.Monitoring.Optimal.EraseReads
 import all IsolationMonitoring.Monitoring.Optimal.LowerBound

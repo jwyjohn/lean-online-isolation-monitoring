@@ -1,0 +1,116 @@
+module
+
+public import IsolationMonitoring
+public import IsolationMonitoringTest.Staleness
+meta import IsolationMonitoring
+meta import IsolationMonitoringTest.Staleness
+
+/-!
+# Executable checks of the CC window checker
+
+`agrees` compares each prefix with reference saturation. The examples include a cycle
+through a version outside the window, a path across keys, and a cycle from two reads.
+`small` enumerates short inputs with a single operation per arrival. `smallState` checks
+state equality and the sizes of both finite sets after 300 reads.
+-/
+
+namespace IsolationMonitoring.Optimal.CC.Window
+
+open History ManyKeys
+
+/-- Each prefix is admissible and gives the same verdict as reference saturation. -/
+def agrees (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
+  l.inits.all fun p => Staleness.isStale d p &&
+    ((windowChecker d).verdictAfter p == Reference.saturation .cc (ofTrace p))
+
+#guard agrees 2 causal
+#guard Reference.saturation .ra (ofTrace causal)
+#guard !Reference.saturation .cc (ofTrace causal)
+#guard !(windowChecker 2).verdictAfter causal
+
+/-- The writer of value 1 reaches the writer of value 0. Value 0 then leaves the window. -/
+def expired : List (Arrival ℕ ℕ) :=
+  [writeAt 0 (0, 0), writeAt 1 (0, 1), readAt 1 (0, 0), writeAt 2 (0, 2)]
+
+/-- The old value has left the window. The code retains a mark for the path to that value
+in the frontier of session 0. -/
+def expiredCode : Bool :=
+  match (windowChecker 2).run expired with
+  | none => false
+  | some σ =>
+    let (v, b) := encode 2 1 3 3 σ
+    σ.cells.card == 2 && v (0, 0) == some 2 && v (0, 1) == some 1 &&
+      b (.inl 0, (0, 1), none) && !b (.inl 2, (0, 1), none)
+
+#guard expiredCode
+#guard (windowChecker 2).verdictAfter expired
+#guard agrees 2 (expired ++ [readAt 0 (0, 1)])
+#guard !(windowChecker 2).verdictAfter (expired ++ [readAt 0 (0, 1)])
+#guard (windowChecker 2).verdictAfter (expired ++ [readAt 2 (0, 1)])
+
+/-- A write of key 0 reaches a version of key 1 that leaves the window. The next read
+of key 1 adds a path through that version. The final read closes a cycle. -/
+def across : List (Arrival ℕ ℕ) :=
+  [writeAt 0 (0, 0), readWriteAt 0 (0, 0) (1, 0), writeAt 1 (1, 1), writeAt 2 (1, 2),
+    readAt 0 (1, 1), readWriteAt 1 (1, 1) (0, 1), readAt 1 (0, 0)]
+
+#guard agrees 2 across
+#guard (windowChecker 2).verdictAfter across.dropLast
+#guard !(windowChecker 2).verdictAfter across
+
+/-- Two writers write both keys. The two reads require opposite writer orders. -/
+def opposite : List (Arrival ℕ ℕ) :=
+  [⟨0, ⟨[.write 0 3, .write 0 0, .write 1 0]⟩⟩, ⟨1, ⟨[.write 0 1, .write 1 1]⟩⟩,
+    ⟨2, ⟨[.read 0 1, .read 1 0]⟩⟩]
+
+#guard agrees 2 opposite
+#guard !(windowChecker 2).verdictAfter opposite
+#guard agrees 0 opposite.dropLast
+#guard (windowChecker 0).run opposite.dropLast = (windowChecker 0).init
+#guard (windowChecker 1).run (expired.take 2) = (windowChecker 1).init
+
+/-- Repeated blind writes, reads and writes of a second key. -/
+def moving : List (Arrival ℕ ℕ) :=
+  (List.range 6).flatMap fun i =>
+    [writeAt (i % 2) (0, i), readWriteAt 2 (0, i) (1, i), readAt (i % 2) (1, i)]
+
+#guard [1, 2, 3].all fun d => agrees d moving && (windowChecker d).verdictAfter moving
+#guard agrees 3 (moving ++ [readAt 2 (0, 3)])
+#guard !(windowChecker 3).verdictAfter (moving ++ [readAt 2 (0, 3)])
+
+/-- All admissible inputs of length at most `n` over the arrivals in `al`. -/
+def small (d : ℕ) (al : List (Arrival ℕ ℕ)) : ℕ → List (List (Arrival ℕ ℕ))
+  | 0 => [[]]
+  | n + 1 => [] :: (small d al n).flatMap fun l =>
+    (al.map fun a => l ++ [a]).filter (Staleness.isStale d)
+
+/-- Compare all prefixes in the enumeration with reference saturation. -/
+def compareSmall (K V S d : ℕ) : Bool :=
+  let al := (List.range S).flatMap fun s => (List.range K).flatMap fun k =>
+    (List.range V).flatMap fun v => [writeAt s (k, v), readAt s (k, v)]
+  let ls := small d al 3
+  ls.any (fun l => l.length == 3) &&
+    ls.all fun l => (windowChecker d).verdictAfter l == Reference.saturation .cc (ofTrace l)
+
+#guard [1, 2, 3].all (compareSmall 1 3 3)
+#guard [1, 2, 3].all (compareSmall 2 2 2)
+
+/-- Three writes and `n` reads of the newest version. -/
+def repeated (n : ℕ) : List (Arrival ℕ ℕ) :=
+  [writeAt 0 (0, 0), writeAt 1 (0, 1), writeAt 0 (0, 2)] ++ List.replicate n (readAt 2 (0, 2))
+
+/-- The reads after the first leave the state unchanged. The window has two cells and
+the table has five marks. -/
+def smallState : Bool :=
+  let o := (windowChecker 2).run (repeated 300)
+  decide (o = (windowChecker 2).run (repeated 1)) &&
+    match o with
+    | none => false
+    | some σ => σ.cells.card == 2 && σ.paths.card == 5
+
+#guard (repeated 300).length = 303
+#guard NamesBelow 3 1 3 (repeated 300)
+#guard Staleness.isStale 2 (repeated 300)
+#guard smallState
+
+end IsolationMonitoring.Optimal.CC.Window
