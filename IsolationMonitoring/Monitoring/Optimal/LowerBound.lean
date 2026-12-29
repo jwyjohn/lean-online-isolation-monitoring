@@ -12,20 +12,27 @@ public import Mathlib.Data.Nat.Log
 /-!
 # Lower bounds in bits for CC through SER
 
-With blind overwrites, the check of SI and SER can require a search for a commit order.
+The lower bounds hold even when each overwrite requires an external read of the same key.
 The family `input R` has no blind overwrite. Each of the first `m` sessions writes two versions
 of one key. Each of the next `m` sessions reads the new version of a set of keys.
 The relation `R` gives these sets. By `sat_input`, each input satisfies all six levels.
 
 The continuation `probe i j` tests one entry of `R`. The theorem `sat_probe_iff` gives its verdict.
 Thus `distinguishable` separates the inputs in pairs. For `m = n / 2`, each input is in `Bounded n`.
-The theorem `needsBits_noBlindOverwrite` gives a lower bound of `(n / 2) ^ 2` bits.
-The same bound holds on `resolvedUpdate`, `noLateWriter` and `writerFirst`.
+Let `A` be `noBlindOverwrite`, `resolvedUpdate`, `noLateWriter` or `writerFirst`.
+For CC through SER, let the checker be correct on all of `A`. A code for its states on inputs
+in `A` that satisfy `Bounded n` requires at least `(n / 2) ^ 2` bits.
 
-The set `Admissible.updateStale d` also limits the age of each version that a transaction reads.
-The class `SI.Within d K V S` adds limits on names. In `Sessions.input`, session 0 writes a
-chain of `d` versions. Each other session reads one of these versions. The theorem
-`needsBits_updateStale` gives a lower bound of `(S - 1) * Nat.log 2 d` bits.
+The set `Admissible.updateStale d` limits the age of each version that an external read returns.
+In `Sessions.input`, session 0 writes a chain of `d` versions. Each other session reads one of
+these versions. For CC through SER, let the checker be correct on `updateStale d`.
+Assume `1 ≤ K` and `d ≤ V`. On `SI.Within d K V S`, `pow_le_two_pow_updateStale` requires
+at least `d ^ (S - 1)` codes. The theorem `needsBits_updateStale` gives a lower bound of
+`(S - 1) * Nat.log 2 d` bits on this class.
+
+In `Subsets.input` each key has a writer session. Each other session can read its new version
+or skip that key. With `K ≤ S`, `2 ≤ d` and `2 ≤ V`, the same correctness condition requires
+at least `K * (S - 1)` bits on `SI.Within d K V S`. Each probe stays in that class.
 -/
 
 @[expose] public section
@@ -87,9 +94,10 @@ private theorem writer_writers :
     · exact ⟨_, mem_writers.mpr ⟨k, hk, Or.inl rfl⟩, by simp [Txn.lastWrite, Txn.bufAux]⟩
     · exact ⟨_, mem_writers.mpr ⟨k, hk, Or.inr rfl⟩, by simp [Txn.lastWrite, Txn.bufAux]⟩
 
-private theorem append_first (h : Admissible.noBlindOverwrite l)
+/-- A new key permits its first write in any session. -/
+theorem append_first {sid : ℕ} (h : Admissible.noBlindOverwrite l)
     (hn : ∀ b ∈ l, ¬ b.txn.Writes k) :
-    Admissible.noBlindOverwrite (l ++ [⟨k, ⟨[.write k 0]⟩⟩]) := by
+    Admissible.noBlindOverwrite (l ++ [⟨sid, ⟨[.write k v]⟩⟩]) := by
   rw [Admissible.noBlindOverwrite_concat_iff, Admissible.writerFirst_concat_iff,
     differentiated_ofTrace_concat_iff]
   refine ⟨h, ⟨h.1, ⟨h.1.1, ?_⟩, rfl, fun _ hv => absurd hv List.not_mem_nil⟩, ?_⟩
@@ -100,9 +108,10 @@ private theorem append_first (h : Admissible.noBlindOverwrite l)
     obtain rfl : x = k := List.mem_singleton.mp hx
     exact Or.inr hn
 
-private theorem append_update {u : ℕ} (h : Admissible.noBlindOverwrite l)
+/-- An update can read a known value and write a new value in any session. -/
+theorem append_update {sid u : ℕ} (h : Admissible.noBlindOverwrite l)
     (hr : ((ofTrace l).writer? k u).isSome) (hn : ¬ ((ofTrace l).writer? k v).isSome) :
-    Admissible.noBlindOverwrite (l ++ [⟨k, ⟨[.read k u, .write k v]⟩⟩]) := by
+    Admissible.noBlindOverwrite (l ++ [⟨sid, ⟨[.read k u, .write k v]⟩⟩]) := by
   rw [Admissible.noBlindOverwrite_concat_iff, Admissible.writerFirst_concat_iff,
     differentiated_ofTrace_concat_iff]
   refine ⟨h, ⟨h.1, ⟨h.1.1, ?_⟩, rfl, ?_⟩, fun _ hx => Or.inl hx⟩
@@ -143,11 +152,13 @@ private theorem readOnes_spec (ks : List ℕ) :
 private theorem mem_keys : k ∈ keys R j ↔ ∃ i : Fin m, R i j = true ∧ i.val = k := by
   simp [keys]
 
-private theorem mem_readers {s : ℕ} {f : Fin m → Txn ℕ ℕ} :
+/-- Each arrival in `readers` has the specified session and transaction. -/
+theorem mem_readers {s : ℕ} {f : Fin m → Txn ℕ ℕ} :
     a ∈ readers s f ↔ ∃ j : Fin m, a = ⟨s + j.val, f j⟩ := by
   simp [readers, eq_comm]
 
-private theorem append_readers (h : Admissible.noBlindOverwrite l)
+/-- Read-only transactions preserve the promise when each external read has an earlier writer. -/
+theorem append_readers (h : Admissible.noBlindOverwrite l)
     (hr : ∀ a ∈ w, a.txn.writeKeys = [] ∧ a.txn.IntConsistent ∧
       ∀ kv ∈ a.txn.extReads, ((ofTrace l).writer? kv.1 kv.2).isSome) :
     Admissible.noBlindOverwrite (l ++ w) := by
@@ -298,26 +309,31 @@ private theorem session_readers (s : ℕ) (f : Fin m → Txn ℕ ℕ) (j : Fin m
   simp only [session_ofTrace, readers, List.filter_map, Function.comp_def, hf, List.map_cons,
     List.map_nil]
 
-private theorem session_append_readers (hl : ∀ a ∈ l, a.sid < s) (f : Fin m → Txn ℕ ℕ)
-    (j : Fin m) : (ofTrace (l ++ readers s f)).session (s + j.val) = [f j] := by
-  have hnil : (ofTrace l).session (s + j.val) = [] := by
-    by_contra hn
-    obtain ⟨a, ha, he⟩ := session_ofTrace_ne_nil_iff.mp hn
-    have := hl a ha
-    omega
-  rw [session_ofTrace_append, session_readers, hnil, List.nil_append]
+private theorem session_empty (hl : ∀ a ∈ l, a.sid < s) (j : Fin m) :
+    (ofTrace l).session (s + j.val) = [] := by
+  by_contra hn
+  obtain ⟨a, ha, he⟩ := session_ofTrace_ne_nil_iff.mp hn
+  have := hl a ha
+  omega
 
-private theorem session_probe (hl : ∀ a ∈ l, a.sid < s) (f : Fin m → Txn ℕ ℕ) (j : Fin m)
+/-- Each new reader session contains its specified transaction. -/
+theorem session_append_readers (hl : ∀ a ∈ l, a.sid < s) (f : Fin m → Txn ℕ ℕ)
+    (j : Fin m) : (ofTrace (l ++ readers s f)).session (s + j.val) = [f j] := by
+  rw [session_ofTrace_append, session_readers, session_empty hl j, List.nil_append]
+
+/-- A new session with one reader and its probe contains these two transactions in order. -/
+theorem session_probe (hl : ∀ a ∈ l, a.sid < s) (f : Fin m → Txn ℕ ℕ) (j : Fin m)
     (x : Txn ℕ ℕ) :
     (ofTrace (l ++ readers s f ++ [⟨s + j.val, x⟩])).session (s + j.val) = [f j, x] := by
   rw [session_ofTrace_append, session_append_readers hl]
   simp [session_ofTrace]
 
-private theorem cases_readers (hl : ∀ a ∈ l, a.sid < s)
+private theorem cases_append_readers
     (ht : t ∈ ofTrace (l ++ readers s f ++ [⟨s + j.val, x⟩])) :
     let T := (ofTrace (l ++ readers s f ++ [⟨s + j.val, x⟩])).txn t
     (t ∈ ofTrace l ∧ T = (ofTrace l).txn t) ∨
-      (∃ z : Fin m, t = ⟨s + z.val, 0⟩ ∧ T = f z) ∨ (t = ⟨s + j.val, 1⟩ ∧ T = x) := by
+      (∃ z : Fin m, t = ⟨s + z.val, ((ofTrace l).session (s + z.val)).length⟩ ∧ T = f z) ∨
+      (t = ⟨s + j.val, ((ofTrace l).session (s + j.val)).length + 1⟩ ∧ T = x) := by
   dsimp only
   rw [ofTrace_concat, add] at ht ⊢
   rcases mem_push.mp ht with ht | rfl
@@ -331,13 +347,25 @@ private theorem cases_readers (hl : ∀ a ∈ l, a.sid < s)
     obtain ⟨a, ha, he⟩ := session_ofTrace_ne_nil_iff.mp hs
     obtain ⟨z, rfl⟩ := mem_readers.mp ha
     change s + z.val = t.sid at he
-    rw [mem_def, ← he, session_append_readers hl] at ht
-    have hzero : t.idx = 0 := Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ ht)
-    refine Or.inr (Or.inl ⟨z, by rw [he, ← hzero], ?_⟩)
-    rw [txn, ← he, hzero, session_append_readers hl]
+    rw [mem_def, ← he, session_ofTrace_append, session_readers, List.length_append] at ht
+    rw [mem_def, ← he] at h
+    have heq : t.idx = ((ofTrace l).session (s + z.val)).length :=
+      Nat.le_antisymm (Nat.le_of_lt_succ ht) (Nat.le_of_not_gt h)
+    refine Or.inr (Or.inl ⟨z, by rw [← heq, he], ?_⟩)
+    rw [txn, ← he, heq, session_ofTrace_append, session_readers,
+      List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self]
     rfl
   · refine Or.inr (Or.inr ⟨?_, txn_push_nextId _ _ _⟩)
-    simp [nextId, session_append_readers hl]
+    simp only [nextId, session_ofTrace_append, session_readers, List.length_append]
+    rfl
+
+/-- The transactions are those of the prefix, one reader per new session and one probe. -/
+theorem cases_readers (hl : ∀ a ∈ l, a.sid < s)
+    (ht : t ∈ ofTrace (l ++ readers s f ++ [⟨s + j.val, x⟩])) :
+    let T := (ofTrace (l ++ readers s f ++ [⟨s + j.val, x⟩])).txn t
+    (t ∈ ofTrace l ∧ T = (ofTrace l).txn t) ∨
+      (∃ z : Fin m, t = ⟨s + z.val, 0⟩ ∧ T = f z) ∨ (t = ⟨s + j.val, 1⟩ ∧ T = x) := by
+  simpa only [session_empty hl, List.length_nil, Nat.zero_add] using cases_append_readers ht
 
 variable {H : History ℕ ℕ}
 
@@ -357,15 +385,21 @@ private theorem IndexedWrites.read (hw : IndexedWrites H) (hr : H.ReadsResolved)
   exact mem_toAbs_reads.mpr ⟨v, he, (hw.writer h) ▸ h⟩
 
 /-- A session that reads two versions in reverse order violates CC. -/
-private theorem not_cc_of_decrease {u : ℕ} {b : Txn ℕ ℕ} (hw : IndexedWrites H)
-    (hr : H.ReadsResolved) (hs : H.session s = [x, b])
+private theorem not_cc_of_decrease {u : ℕ} {b : Txn ℕ ℕ} (pre : List (Txn ℕ ℕ))
+    (hw : IndexedWrites H) (hr : H.ReadsResolved) (hs : H.session s = pre ++ [x, b])
     (hx : (k, v) ∈ x.extReads) (hb : (k, u) ∈ b.extReads) (hlt : u < v) : ¬ H ⊨ .cc := by
-  have hm : (⟨s, 1⟩ : TxnId) ∈ H := by rw [mem_def, hs]; exact Nat.lt_succ_self 1
-  have h₀ : H.toAbs.wrK k ⟨k, v⟩ ⟨s, 0⟩ :=
-    hw.read hr (by rw [mem_def, hs]; exact Nat.zero_lt_two) (by rw [txn, hs]; exact hx)
-  have h₁ : H.toAbs.wrK k ⟨k, u⟩ ⟨s, 1⟩ := hw.read hr hm (by rw [txn, hs]; exact hb)
-  have hp : Relation.TransGen H.toAbs.rel ⟨k, v⟩ ⟨s, 1⟩ :=
-    .tail (.single (Or.inr h₀.wr)) (Or.inl ⟨rfl, Nat.zero_lt_one, hm⟩)
+  have hm : (⟨s, pre.length + 1⟩ : TxnId) ∈ H := by simp [mem_def, hs]
+  have h₀ : H.toAbs.wrK k ⟨k, v⟩ ⟨s, pre.length⟩ := by
+    apply hw.read hr (by simp [mem_def, hs])
+    rw [txn, hs, List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self]
+    exact hx
+  have h₁ : H.toAbs.wrK k ⟨k, u⟩ ⟨s, pre.length + 1⟩ := by
+    apply hw.read hr hm
+    rw [txn, hs, List.getD_append_right _ _ _ _ (Nat.le_succ _),
+      show pre.length.succ - pre.length = 1 by omega]
+    exact hb
+  have hp : Relation.TransGen H.toAbs.rel ⟨k, v⟩ ⟨s, pre.length + 1⟩ :=
+    .tail (.single (Or.inr h₀.wr)) (Or.inl ⟨rfl, Nat.lt_succ_self _, hm⟩)
   obtain ⟨p, he⟩ := List.getElem?_of_mem h₁
   rintro ⟨co, hc⟩
   have := hc.strictTotal
@@ -383,7 +417,8 @@ private theorem ser_of_rank (hw : IndexedWrites H) (rank : ℕ → ℕ → ℕ)
     (hs : ∀ s, StrictMono (rank s))
     (hr : ∀ t ∈ H, ∀ k v, (k, v) ∈ (H.txn t).extReads →
       rank k v < rank t.sid t.idx ∧
-        ∀ u, v < u → (⟨k, u⟩ : TxnId) ≠ t → rank t.sid t.idx < rank k u) : H ⊨ .ser := by
+        ∀ u, v < u → (⟨k, u⟩ : TxnId) ≠ t → H.toAbs.Writes ⟨k, u⟩ k →
+          rank t.sid t.idx < rank k u) : H ⊨ .ser := by
   let r (a b : TxnId) := rank a.sid a.idx < rank b.sid b.idx
   have : IsStrictOrder TxnId r :=
     { irrefl := fun _ => Nat.lt_irrefl _
@@ -403,7 +438,7 @@ private theorem ser_of_rank (hw : IndexedWrites H) (rank : ℕ → ℕ → ℕ)
     rcases Nat.lt_trichotomy u v with h | rfl | h
     · exact Or.inl (hs _ h)
     · exact absurd rfl hne
-    · exact Or.inr (hu u h hat)
+    · exact Or.inr (hu u h hat ha)
   refine ⟨co, hco, ?_, ?_⟩
   · rintro a b (h | h)
     · apply hle
@@ -480,7 +515,7 @@ private theorem indexed_probe (R : Fin m → Fin m → Bool) (i j : Fin m) :
     simp [he, hi, Txn.lastWrite, Txn.bufAux]
 
 private theorem not_cc_probe (h : R i j = true) : ¬ ofTrace (input R ++ probe i j) ⊨ .cc := by
-  refine not_cc_of_decrease (k := i.val) (indexed_probe R i j)
+  refine not_cc_of_decrease (k := i.val) [] (indexed_probe R i j)
     (noBlindOverwrite_probe R i j).writerFirst.readsResolved
     (session_probe sid_writers _ j _) ?_ List.mem_cons_self Nat.zero_lt_one
   rw [(readOnes_spec _).2.2]
@@ -510,7 +545,7 @@ private theorem ser_probe (h : R i j = false) : ofTrace (input R ++ probe i j) �
     obtain ⟨rfl, rfl⟩ : k = t.sid ∧ v = 0 := Prod.mk.inj (List.mem_singleton.mp hr)
     simp only [probeRank, ite_eq_left hs, hi]
     refine ⟨by omega, ?_⟩
-    intro u hu hne
+    intro u hu hne _
     have hne' : u ≠ t.idx := fun e => hne (by rw [e])
     omega
   · rw [he, (readOnes_spec _).2.2] at hr
@@ -525,13 +560,13 @@ private theorem ser_probe (h : R i j = false) : ofTrace (input R ++ probe i j) �
       ite_eq_right (Nat.not_lt.mpr (Nat.le_add_right m z.val))]
     constructor
     · split_ifs <;> omega
-    · intro u hu _
+    · intro u hu _ _
       split_ifs <;> omega
   · rw [he] at hr
     obtain ⟨rfl, rfl⟩ : k = i.val ∧ v = 0 := Prod.mk.inj (List.mem_singleton.mp hr)
     simp only [probeRank, ite_eq_left i.isLt,
       ite_eq_right (Nat.not_lt.mpr (Nat.le_add_right m j.val)), ite_true]
-    exact ⟨by omega, fun u hu _ => by omega⟩
+    exact ⟨by omega, fun u hu _ _ => by omega⟩
 
 /-- From CC through SER, the probe succeeds exactly when session `m + j` did not read key `i`. -/
 theorem sat_probe_iff (hi : Level.cc ≤ I) (R : Fin m → Fin m → Bool) (i j : Fin m) :
@@ -561,26 +596,30 @@ private theorem needsBits_of_subset {A : List (Arrival ℕ ℕ) → Prop}
   simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, pow_two, Nat.pow_mul]
   exact le_rfl
 
-/-- For CC through SER without blind overwrites, at least `(n / 2) ^ 2` bits are necessary. -/
+/-- For CC through SER, let the checker be correct on `noBlindOverwrite`.
+Its states on inputs in this set within `Bounded n` require at least `(n / 2) ^ 2` bits. -/
 theorem needsBits_noBlindOverwrite (hi : Level.cc ≤ I) (n : ℕ) :
     NeedsBits I Admissible.noBlindOverwrite
       (fun l => Admissible.noBlindOverwrite l ∧ Bounded n l) ((n / 2) ^ 2) :=
   needsBits_of_subset (fun _ h => h) hi n
 
-/-- The same lower bound holds for checkers that are correct on `resolvedUpdate`. -/
+/-- For CC through SER, correctness on `resolvedUpdate` requires at least `(n / 2) ^ 2` bits
+to encode the states on this set within `Bounded n`. -/
 theorem needsBits_resolvedUpdate (hi : Level.cc ≤ I) (n : ℕ) :
     NeedsBits I Admissible.resolvedUpdate
       (fun l => Admissible.resolvedUpdate l ∧ Bounded n l) ((n / 2) ^ 2) :=
   (needsBits_of_subset (fun _ h => h.resolvedUpdate) hi n).mono
     fun _ h => ⟨h.1.resolvedUpdate, h.2⟩
 
-/-- The same lower bound holds for checkers that are correct on `noLateWriter`. -/
+/-- For CC through SER, correctness on `noLateWriter` requires at least `(n / 2) ^ 2` bits
+to encode the states on this set within `Bounded n`. -/
 theorem needsBits_noLateWriter (hi : Level.cc ≤ I) (n : ℕ) :
     NeedsBits I Admissible.noLateWriter
       (fun l => Admissible.noLateWriter l ∧ Bounded n l) ((n / 2) ^ 2) :=
   (needsBits_of_subset (fun _ h => h.noLateWriter) hi n).mono fun _ h => ⟨h.1.noLateWriter, h.2⟩
 
-/-- The same lower bound holds for checkers that are correct on all writer-first inputs. -/
+/-- For CC through SER, correctness on `writerFirst` requires at least `(n / 2) ^ 2` bits
+to encode the states on this set within `Bounded n`. -/
 theorem needsBits_writerFirst (hi : Level.cc ≤ I) (n : ℕ) :
     NeedsBits I Admissible.writerFirst
       (fun l => Admissible.writerFirst l ∧ Bounded n l) ((n / 2) ^ 2) :=
@@ -764,7 +803,7 @@ private theorem indexed_probe (g : Fin m → Fin d) (j : Fin m) (v : Fin d) :
 /-- A probe of a version before the first version that the session read violates CC. -/
 private theorem not_cc_probe {u : Fin d} (hlt : u.val < (g j).val) :
     ¬ ofTrace (input g ++ probe j u) ⊨ .cc :=
-  not_cc_of_decrease (k := 0) (indexed_probe g j u)
+  not_cc_of_decrease (k := 0) [] (indexed_probe g j u)
     (updateStale_probe g j u).1.writerFirst.readsResolved (session_probe sid_lt_chain _ j _)
     List.mem_cons_self List.mem_cons_self hlt
 
@@ -798,17 +837,17 @@ private theorem ser_repeat (g : Fin m → Fin d) (j : Fin m) :
       obtain ⟨rfl, rfl⟩ : k = 0 ∧ v = p := Prod.mk.inj (List.mem_singleton.mp hr)
       simp only [rank]
       refine ⟨by omega, ?_⟩
-      intro u hu hne
+      intro u hu hne _
       have : u ≠ v + 1 := fun e => hne (by rw [e])
       omega
   · rw [he] at hr
     obtain ⟨rfl, rfl⟩ : k = 0 ∧ v = (g z).val := Prod.mk.inj (List.mem_singleton.mp hr)
     simp only [rank_read, hzero]
-    exact ⟨by omega, fun u hu _ => by omega⟩
+    exact ⟨by omega, fun u hu _ _ => by omega⟩
   · rw [he] at hr
     obtain ⟨rfl, rfl⟩ : k = 0 ∧ v = (g j).val := Prod.mk.inj (List.mem_singleton.mp hr)
     simp only [rank_read, hzero]
-    exact ⟨by omega, fun u hu _ => by omega⟩
+    exact ⟨by omega, fun u hu _ _ => by omega⟩
 
 private theorem distinguishable_of_lt (hi : Level.cc ≤ I) (h : (g j).val < (g' j).val) :
     Distinguishable I (Admissible.updateStale d) (input g) (input g') := by
@@ -826,23 +865,329 @@ theorem distinguishable (hi : Level.cc ≤ I) (hne : g ≠ g') :
 end Sessions
 
 /--
-From CC through SER, assume no blind overwrite and arrival staleness `d`.
-With at least one key and `d` available values, each session after the first adds
-`Nat.log 2 d` bits to the lower bound.
+For CC through SER, let the checker be correct on `updateStale d`.
+Assume `1 ≤ K` and `d ≤ V`. A code of `b` bits for its states on `SI.Within d K V S`
+must give at least `d ^ (S - 1)` different codes.
+-/
+theorem pow_le_two_pow_updateStale (hi : Level.cc ≤ I) {C : OnlineChecker ℕ ℕ} {b : ℕ}
+    (hk : 1 ≤ K) (hv : d ≤ V) (hc : C.Monitors I (Admissible.updateStale d))
+    (hb : C.UsesBits (SI.Within d K V S) b) : d ^ (S - 1) ≤ 2 ^ b := by
+  cases S with
+  | zero =>
+    rw [show 0 - 1 = 0 by rfl, Nat.pow_zero]
+    exact Nat.two_pow_pos b
+  | succ m =>
+    have h := hc.card_le_two_pow_of_distinguishable (Sessions.input (m := m) (d := d))
+      (fun g => Sessions.within_input g hk hv) (fun _ _ h => Sessions.distinguishable hi h) hb
+    simpa only [Fintype.card_fun, Fintype.card_fin, Nat.add_sub_cancel] using h
+
+/--
+For CC through SER, let the checker be correct on `updateStale d`.
+Assume `1 ≤ K` and `d ≤ V`. Its states on `SI.Within d K V S` require at least
+`(S - 1) * Nat.log 2 d` bits.
 -/
 theorem needsBits_updateStale (hi : Level.cc ≤ I) (d K V S : ℕ) (hk : 1 ≤ K) (hv : d ≤ V) :
     NeedsBits I (Admissible.updateStale d) (SI.Within d K V S) ((S - 1) * Nat.log 2 d) := by
+  intro C hc b hb
   rcases Nat.eq_zero_or_pos d with rfl | hd
-  · intro C _ b _
+  · simp
+  refine (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
+    (le_trans ?_ (pow_le_two_pow_updateStale hi hk hv hc hb))
+  rw [Nat.mul_comm, Nat.pow_mul]
+  exact Nat.pow_le_pow_left (Nat.pow_log_le_self 2 hd.ne') _
+
+/-! ### One choice per key in each session other than its writer -/
+
+namespace Subsets
+
+variable {R R' : Fin K → Fin (S - 1) → Bool} {i : Fin K} {j : Fin (S - 1)}
+
+/-- Number the sessions other than the writer of key `i` in increasing order. -/
+def slot (i : Fin K) (j : Fin (S - 1)) : Fin S :=
+  ⟨if j.val < i.val then j.val else j.val + 1, by split <;> omega⟩
+
+private theorem slot_ne (i : Fin K) (j : Fin (S - 1)) : (slot i j).val ≠ i.val := by
+  unfold slot
+  dsimp
+  split <;> omega
+
+private theorem slot_inj (i : Fin K) : Function.Injective (slot (S := S) i) := by
+  intro j z he
+  have := congrArg Fin.val he
+  simp only [slot] at this
+  apply Fin.ext
+  split_ifs at this <;> omega
+
+/-- Session `s` reads the newest versions of the keys in this list. -/
+def keys (R : Fin K → Fin (S - 1) → Bool) (s : Fin S) : List ℕ :=
+  ((List.finRange K).filter fun i =>
+    (List.finRange (S - 1)).any fun j => slot i j == s && R i j).map Fin.val
+
+private theorem mem_keys {k : ℕ} {s : Fin S} :
+    k ∈ keys R s ↔ ∃ i : Fin K, (∃ j, slot i j = s ∧ R i j = true) ∧ i.val = k := by
+  simp [keys]
+
+/-- Each key has its own writer session. All sessions can read keys of other writers. -/
+def input (S : ℕ) (R : Fin K → Fin (S - 1) → Bool) : List (Arrival ℕ ℕ) :=
+  writers K ++ readers 0 (fun s : Fin S => readOnes (keys R s))
+
+/-- The session for entry `(i, j)` reads version 0 of key `i`. -/
+def probe (i : Fin K) (j : Fin (S - 1)) : List (Arrival ℕ ℕ) :=
+  [⟨0 + (slot i j).val, ⟨[.read i.val 0]⟩⟩]
+
+private theorem noBlind_input (R : Fin K → Fin (S - 1) → Bool) :
+    Admissible.noBlindOverwrite (input S R) := by
+  refine append_readers (noBlindOverwrite_writers K) ?_
+  intro a ha
+  obtain ⟨s, rfl⟩ := mem_readers.mp ha
+  obtain ⟨hw, hc, hr⟩ := readOnes_spec (keys R s)
+  refine ⟨hw, hc, ?_⟩
+  simp only [hr, List.forall_mem_map, writer_writers]
+  intro k hk
+  obtain ⟨p, -, rfl⟩ := mem_keys.mp hk
+  exact ⟨p.isLt, le_rfl⟩
+
+private theorem fresh (R : Fin K → Fin (S - 1) → Bool) : Fresh 1 (input S R) := by
+  refine (fresh_readers ?_).1
+  intro a ha
+  obtain ⟨s, rfl⟩ := mem_readers.mp ha
+  refine ⟨keys R s, rfl, ?_⟩
+  intro k hk
+  obtain ⟨p, -, rfl⟩ := mem_keys.mp hk
+  exact p.isLt
+
+/-- Every subset choice satisfies every level before the probe. -/
+theorem sat_input (I : Level) (R : Fin K → Fin (S - 1) → Bool) : ofTrace (input S R) ⊨ I :=
+  sat_of_fresh_one I (noBlind_input R).1.1 (fresh R)
+
+/-- With one writer session per key and at least two values, the input meets the limits. -/
+theorem within_input (R : Fin K → Fin (S - 1) → Bool)
+    (hd : 2 ≤ d) (hs : K ≤ S) (hv : 2 ≤ V) : SI.Within d K V S (input S R) := by
+  refine ⟨⟨noBlind_input R, (fresh R).mono (by omega)⟩, fun a ha => ?_⟩
+  rcases List.mem_append.mp ha with ha | ha
+  · obtain ⟨k, hk, rfl | rfl⟩ := mem_writers.mp ha <;> simp <;> omega
+  · obtain ⟨s, rfl⟩ := mem_readers.mp ha
+    refine ⟨by simp, ?_⟩
+    intro o ho
+    obtain ⟨k, hk, rfl⟩ := List.mem_map.mp ho
+    obtain ⟨p, -, rfl⟩ := mem_keys.mp hk
+    exact ⟨p.isLt, hv⟩
+
+private theorem versions_writers {k : ℕ} (hk : k < K) : versions (writers K) k = [1, 0] := by
+  induction K with
+  | zero => omega
+  | succ K ih =>
+    rw [writers_succ, pair, List.append_cons, versions_concat, versions_concat]
+    rcases Nat.eq_or_lt_of_le (Nat.le_of_lt_succ hk) with rfl | h
+    · have he : versions (writers k) k = [] := by
+        by_contra hn
+        obtain ⟨v, hv⟩ := List.exists_mem_of_ne_nil _ hn
+        have := writer_writers.mp (writer?_ofTrace_isSome_iff.mpr (mem_versions.mp hv))
+        omega
+      simp [Txn.lastWrite, Txn.bufAux, he]
+    · simp [Txn.lastWrite, Txn.bufAux, Function.update_of_ne h.ne, ih h]
+
+private theorem versions_input (R : Fin K → Fin (S - 1) → Bool) (i : Fin K) :
+    versions (input S R) i.val = [1, 0] := by
+  suffices ∀ w : List (Arrival ℕ ℕ), (∀ a ∈ w, a.txn.writeKeys = []) →
+      versions (writers K ++ w) i.val = [1, 0] by
+    apply this
+    intro a ha
+    obtain ⟨s, rfl⟩ := mem_readers.mp ha
+    exact (readOnes_spec _).1
+  intro w
+  induction w using List.reverseRecOn with
+  | nil =>
+    intro _
+    rw [List.append_nil]
+    exact versions_writers i.isLt
+  | append_singleton w a ih =>
+    intro h
+    have hw : ¬ a.txn.Writes i.val := by simp [Txn.Writes, h a (by simp)]
+    rw [← List.append_assoc, versions_concat, Txn.lastWrite_eq_none.mpr hw]
+    exact ih (fun b hb => h b (List.mem_append_left _ hb))
+
+private theorem update_probe (hd : 2 ≤ d) (R : Fin K → Fin (S - 1) → Bool)
+    (i : Fin K) (j : Fin (S - 1)) : Admissible.updateStale d (input S R ++ probe i j) := by
+  constructor
+  · refine append_readers (noBlind_input R) ?_
+    intro a ha
+    obtain rfl := List.mem_singleton.mp ha
+    refine ⟨rfl, rfl, ?_⟩
+    intro kv hkv
+    obtain rfl : kv = (i.val, 0) := List.mem_singleton.mp hkv
+    rw [writer?_ofTrace_isSome_iff, ← mem_versions, versions_input]
     simp
-  cases S with
-  | zero => exact fun _ _ _ _ => by simp
-  | succ m =>
-    refine NeedsBits.of_distinguishable_card (Sessions.input (m := m) (d := d))
-      (fun g => Sessions.within_input g hk hv) (fun _ _ h => Sessions.distinguishable hi h) ?_
-    rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, Nat.add_sub_cancel,
-      Nat.mul_comm, Nat.pow_mul]
-    exact Nat.pow_le_pow_left (Nat.pow_log_le_self 2 hd.ne') m
+  · refine fresh_concat.mpr ⟨(fresh R).mono (by omega), ?_⟩
+    intro kv hkv
+    obtain rfl : kv = (i.val, 0) := List.mem_singleton.mp hkv
+    rw [versions_input, List.take_of_length_le hd]
+    simp
+
+/-- The probe stays within the name and staleness limits for either choice. -/
+theorem within_probe (R : Fin K → Fin (S - 1) → Bool) (i : Fin K) (j : Fin (S - 1))
+    (hd : 2 ≤ d) (hs : K ≤ S) (hv : 2 ≤ V) : SI.Within d K V S (input S R ++ probe i j) := by
+  refine ⟨update_probe hd R i j, namesBelow_concat.mpr ⟨(within_input R hd hs hv).2, ?_, ?_⟩⟩
+  · simp
+  · intro o ho
+    obtain rfl : o = Op.read i.val 0 := List.mem_singleton.mp ho
+    exact ⟨i.isLt, by change 0 < V; omega⟩
+
+private theorem writes {t : TxnId} {k : ℕ}
+    (h : (ofTrace (input S R ++ probe i j)).toAbs.Writes t k) :
+    t.sid = k ∧ ((ofTrace (input S R ++ probe i j)).txn t).lastWrite k = some t.idx ∧
+      t.idx ≤ 1 := by
+  have ht := mem_of_toAbs_writes h
+  rw [toAbs_writes_iff, Txn.Writes] at h
+  unfold input probe at ht h ⊢
+  rcases cases_append_readers ht with ⟨ht, he⟩ | ⟨z, _, he⟩ | ⟨_, he⟩
+  · obtain ⟨-, ht⟩ := cases_writers ht
+    rcases ht with ⟨hi, hw⟩ | ⟨hi, hw⟩ <;> rw [he, hw] at h <;>
+      obtain rfl : k = t.sid := List.mem_singleton.mp h <;>
+      rw [he, hw] <;> simp [hi, Txn.lastWrite, Txn.bufAux]
+  · rw [he, (readOnes_spec _).1] at h
+    contradiction
+  · rw [he] at h
+    contradiction
+
+private theorem indexed (R : Fin K → Fin (S - 1) → Bool) (i : Fin K) (j : Fin (S - 1)) :
+    IndexedWrites (ofTrace (input S R ++ probe i j)) :=
+  fun _ _ h => ⟨(writes h).1, (writes h).2.1⟩
+
+private theorem not_cc (h : R i j = true) : ¬ ofTrace (input S R ++ probe i j) ⊨ .cc := by
+  refine not_cc_of_decrease (s := 0 + (slot i j).val) (k := i.val)
+    (x := readOnes (keys R (slot i j))) (b := ⟨[.read i.val 0]⟩)
+    ((ofTrace (writers K)).session (0 + (slot i j).val)) (indexed R i j)
+    (update_probe le_rfl R i j).1.writerFirst.readsResolved ?_ ?_ List.mem_cons_self Nat.zero_lt_one
+  · rw [input, probe, session_ofTrace_append, session_ofTrace_append, session_readers]
+    simp [session_ofTrace]
+  · rw [(readOnes_spec _).2.2]
+    exact List.mem_map.mpr ⟨i.val, mem_keys.mpr ⟨i, ⟨j, rfl, h⟩, rfl⟩, rfl⟩
+
+/-- The number of writers before the reader in session `s`. -/
+private def offset (K s : ℕ) := ((ofTrace (writers K)).session s).length
+
+private theorem length_eq_offset (K s : ℕ) :
+    ((ofTrace (writers K)).session s).length = offset K s := rfl
+
+private theorem offset_eq {s : ℕ} (hs : s < K) : offset K s = 2 := by
+  rw [offset, session_writers hs]
+  rfl
+
+private theorem offset_le (K s : ℕ) : offset K s ≤ 2 := by
+  by_cases hs : s < K
+  · exact (offset_eq hs).le
+  have he : (ofTrace (writers K)).session s = [] := by
+    by_contra hn
+    obtain ⟨a, ha, he⟩ := session_ofTrace_ne_nil_iff.mp hn
+    exact hs (he ▸ sid_writers a ha)
+  simp [offset, he]
+
+/-- Put the two readers in the probe session just before the second writer of the probe key. -/
+private def rank (i : Fin K) (j : Fin (S - 1)) (s p : ℕ) : ℕ :=
+  if p < offset K s then 5 * p + (if s = i.val then 3 else 0)
+  else (if s = (slot i j).val then 6 else 9) + (p - offset K s)
+
+private theorem ser (h : R i j = false) : ofTrace (input S R ++ probe i j) ⊨ .ser := by
+  have hn := slot_ne i j
+  refine ser_of_rank (indexed R i j) (rank i j) ?_ ?_
+  · intro s x y hxy
+    have := offset_le K s
+    unfold rank
+    split_ifs <;> omega
+  intro t ht k v hr
+  unfold input probe at ht hr
+  rcases cases_append_readers ht with ⟨ht, he⟩ | ⟨z, rfl, he⟩ | ⟨rfl, he⟩
+  · obtain ⟨hs, ⟨_, hw⟩ | ⟨hi, hw⟩⟩ := cases_writers ht
+    · rw [he, hw] at hr
+      exact absurd hr List.not_mem_nil
+    rw [he, hw] at hr
+    obtain ⟨rfl, rfl⟩ : k = t.sid ∧ v = 0 := Prod.mk.inj (List.mem_singleton.mp hr)
+    refine ⟨by simp [rank, offset_eq hs, hi], ?_⟩
+    intro u hu hne hu'
+    have : u ≤ 1 := (writes hu').2.2
+    exact absurd (by rw [show u = t.idx by omega]) hne
+  · rw [he, (readOnes_spec _).2.2] at hr
+    obtain ⟨k', hk, he'⟩ := List.mem_map.mp hr
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj he'
+    obtain ⟨p, ⟨q, rfl, hp⟩, rfl⟩ := mem_keys.mp hk
+    have hne : p.val ≠ i.val ∨ (slot p q).val ≠ (slot i j).val := by
+      by_contra! hh
+      obtain rfl := Fin.ext hh.1
+      obtain rfl := slot_inj p (Fin.ext hh.2)
+      simp_all
+    constructor
+    · simp only [Nat.zero_add, length_eq_offset, rank, offset_eq p.isLt]
+      split_ifs <;> omega
+    · intro u hu _ hu'
+      exact absurd (show u ≤ 1 from (writes hu').2.2) (Nat.not_le.mpr hu)
+  · rw [he] at hr
+    obtain ⟨rfl, rfl⟩ : k = i.val ∧ v = 0 := Prod.mk.inj (List.mem_singleton.mp hr)
+    constructor
+    · simp only [Nat.zero_add, length_eq_offset, rank, offset_eq i.isLt]
+      split_ifs <;> omega
+    · intro u hu _ hu'
+      have : u ≤ 1 := (writes hu').2.2
+      simp only [Nat.zero_add, length_eq_offset, rank, offset_eq i.isLt]
+      split_ifs <;> omega
+
+/-- From CC through SER the probe succeeds exactly when the session did not read key `i`. -/
+theorem sat_probe_iff (hi : Level.cc ≤ I) (R : Fin K → Fin (S - 1) → Bool)
+    (i : Fin K) (j : Fin (S - 1)) : ofTrace (input S R ++ probe i j) ⊨ I ↔ R i j = false := by
+  refine ⟨fun hs => ?_, fun h => (ser h).mono (Level.le_ser I)⟩
+  cases h : R i j with
+  | false => rfl
+  | true => exact absurd (hs.mono hi) (not_cc h)
+
+/-- With staleness at least two, a probe distinguishes any two different subsets. -/
+theorem distinguishable (hi : Level.cc ≤ I) (hd : 2 ≤ d) (hne : R ≠ R') :
+    Distinguishable I (Admissible.updateStale d) (input S R) (input S R') := by
+  obtain ⟨i, hi'⟩ := Function.ne_iff.mp hne
+  obtain ⟨j, hj⟩ := Function.ne_iff.mp hi'
+  refine ⟨probe i j, update_probe hd R i j, update_probe hd R' i j, ?_⟩
+  rw [sat_probe_iff hi, sat_probe_iff hi]
+  cases h : R i j <;> cases h' : R' i j <;> simp_all
+
+end Subsets
+
+/--
+For CC through SER, let the checker be correct on `updateStale d`.
+If `K ≤ S`, `2 ≤ d` and `2 ≤ V`, its states on `SI.Within d K V S` need at least
+`2 ^ (K * (S - 1))` different codes.
+-/
+theorem two_pow_le_two_pow_updateStale (hi : Level.cc ≤ I) {C : OnlineChecker ℕ ℕ} {b : ℕ}
+    (hd : 2 ≤ d) (hs : K ≤ S) (hv : 2 ≤ V) (hc : C.Monitors I (Admissible.updateStale d))
+    (hb : C.UsesBits (SI.Within d K V S) b) : 2 ^ (K * (S - 1)) ≤ 2 ^ b := by
+  have h := hc.card_le_two_pow_of_distinguishable (Subsets.input (K := K) S)
+    (fun R => Subsets.within_input R hd hs hv) (fun _ _ h => Subsets.distinguishable hi hd h) hb
+  rw [Nat.mul_comm, Nat.pow_mul]
+  simpa only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool] using h
+
+/--
+For CC through SER, let the checker be correct on `updateStale d`.
+If `K ≤ S`, `2 ≤ d` and `2 ≤ V`, its states on `SI.Within d K V S` need at least
+one bit per key for each session other than its writer.
+-/
+theorem needsBits_subsets (hi : Level.cc ≤ I) (hd : 2 ≤ d) (hs : K ≤ S) (hv : 2 ≤ V) :
+    NeedsBits I (Admissible.updateStale d) (SI.Within d K V S) (K * (S - 1)) :=
+  fun _ hc _ hb => (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
+    (two_pow_le_two_pow_updateStale hi hd hs hv hc hb)
+
+/--
+For CC through SER, let the checker be correct on `updateStale d`.
+If `K ≤ S`, `d ≤ 3` and `d ≤ V`, its states on `SI.Within d K V S` require at least
+`K * ((S - 1) * Nat.log 2 d)` bits.
+-/
+theorem needsBits_updateStale_keys (hi : Level.cc ≤ I) (hd : d ≤ 3) (hs : K ≤ S) (hv : d ≤ V) :
+    NeedsBits I (Admissible.updateStale d) (SI.Within d K V S)
+      (K * ((S - 1) * Nat.log 2 d)) := by
+  intro C hc b hb
+  by_cases h : 2 ≤ d
+  · have hl : Nat.log 2 d ≤ 1 := (Nat.log_mono_right hd).trans (by decide)
+    have hm := Nat.mul_le_mul_left K (Nat.mul_le_mul_left (S - 1) hl)
+    rw [Nat.mul_one] at hm
+    exact hm.trans (needsBits_subsets hi h hs (h.trans hv) C hc b hb)
+  · simp [Nat.log_of_lt (Nat.lt_of_not_ge h)]
 
 end Optimal.LowerBound
 

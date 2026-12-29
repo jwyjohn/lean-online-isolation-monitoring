@@ -1,0 +1,101 @@
+module
+
+public import IsolationMonitoring.Monitoring.Optimal.LowerBoundKeys
+public import IsolationMonitoring.Monitoring.Optimal.SI.FrontOptimal
+
+/-!
+# The SI front checker with limits on keys and sessions
+
+Let `M` bound the number of keys in each pair `(S, K)`.
+For SI on `Admissible.updateStale d`, the upper bound counts states on `SI.Within d K V S`.
+The lower bound counts states on this class for each checker correct on all of
+`Admissible.updateStale d`. The constant term in `TightBits` uses the cap `M`.
+
+* `tightBits_keys` gives factor two for `K ≤ S`, `d ≤ 3` and `d ≤ V`.
+* `tightBits_rounds` gives factor two for `d ≤ V` and `(K - 1) * (S - 1) ≤ K * (d / 2)`.
+* `tightBits_subsets` gives factor `Nat.clog 2 d` on `K * (S - 1)` for `K ≤ S`, `2 ≤ d` and
+  `2 ≤ V`.
+-/
+
+@[expose] public section
+
+namespace IsolationMonitoring.SI.Front
+
+/-- Pairs of session and key limits. Each key can have its own writer session. -/
+abbrev Limits (M : ℕ) := {p : ℕ × ℕ // p.2 ≤ p.1 ∧ p.2 ≤ M}
+
+private theorem extraBits_mono {K M : ℕ} (d V : ℕ) (h : K ≤ M) :
+    extraBits d K V ≤ extraBits d M V := by
+  have hk := Nat.mul_le_mul_right d h
+  exact Nat.add_le_add (Nat.add_le_add
+    (Nat.add_le_add_left (Nat.mul_le_mul_right _ hk) _)
+    (Nat.mul_le_mul_right _ (Nat.mul_le_mul (Nat.add_le_add hk h) h)))
+    (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 h))
+
+/--
+Assume `d ≤ 3` and `d ≤ V`. On `SI.Within d K V S` with `K ≤ S` and `K ≤ M`, the front
+checker uses at most twice the lower bound plus `extraBits d M V`. The lower bound applies
+to each checker correct for SI on all of `Admissible.updateStale d`.
+-/
+theorem tightBits_keys (d M V : ℕ) (hd : d ≤ 3) (hv : d ≤ V) :
+    (checker ℕ ℕ d).TightBits .si (Admissible.updateStale d)
+      (fun p : Limits M => SI.Within d p.val.2 V p.val.1)
+      (fun p => p.val.2 * ((p.val.1 - 1) * Nat.log 2 d)) 2 (extraBits d M V) := by
+  refine ⟨?_, fun p => Optimal.LowerBound.needsBits_updateStale_keys
+    (by decide : Level.cc ≤ .si) hd p.property.1 hv⟩
+  rintro ⟨⟨S, K⟩, _, hk⟩
+  apply (usesBits d K V S).mono_bits
+  rw [Nat.mul_assoc 2]
+  exact Nat.add_le_add_left (extraBits_mono d V hk) _
+
+/--
+Assume `d ≤ V`. For `K ≤ M` and `(K - 1) * (S - 1) ≤ K * (d / 2)`, the front checker uses
+at most twice the lower bound plus `extraBits d M V` on `SI.Within d K V S`. The lower bound
+applies to each checker correct for SI on all of `Admissible.updateStale d`.
+-/
+theorem tightBits_rounds (d M V : ℕ) (hv : d ≤ V) :
+    (checker ℕ ℕ d).TightBits .si (Admissible.updateStale d)
+      (fun p : {p : ℕ × ℕ // (p.2 - 1) * (p.1 - 1) ≤ p.2 * (d / 2) ∧ p.2 ≤ M} =>
+        SI.Within d p.val.2 V p.val.1)
+      (fun p => p.val.2 * ((p.val.1 - 1) * Nat.log 2 d)) 2 (extraBits d M V) := by
+  refine ⟨?_, fun p => Optimal.LowerBound.needsBits_keys
+    (by decide : Level.cc ≤ .si) hv p.property.1⟩
+  rintro ⟨⟨S, K⟩, _, hk⟩
+  apply (usesBits d K V S).mono_bits
+  rw [Nat.mul_assoc 2]
+  exact Nat.add_le_add_left (extraBits_mono d V hk) _
+
+private theorem code_bound (d K V S : ℕ) (hd : 2 ≤ d) :
+    (checker ℕ ℕ d).UsesBits (SI.Within d K V S)
+      (Nat.clog 2 d * (K * (S - 1)) + extraBits d K V) := by
+  apply (usesBits_code d K V S).mono_bits
+  have hl : Nat.clog 2 d ≤ 2 * Nat.log 2 d := by
+    have := Nat.log_pos Nat.one_lt_two hd
+    have := Nat.clog_le_of_le_pow (Nat.lt_pow_succ_log_self Nat.one_lt_two d).le
+    omega
+  have h : S * K * Nat.clog 2 d ≤ (S - 1) * K * Nat.clog 2 d + K * (2 * Nat.log 2 d) := by
+    have h' := Nat.mul_le_mul_right (Nat.clog 2 d)
+      (Nat.mul_le_mul_right K (show S ≤ S - 1 + 1 by omega))
+    rw [Nat.add_mul, Nat.one_mul, Nat.add_mul] at h'
+    exact h'.trans (Nat.add_le_add_left (Nat.mul_le_mul_left K hl) _)
+  rw [Nat.add_mul S, Nat.add_mul]
+  refine le_trans (Nat.add_le_add_right (Nat.add_le_add_left
+    (Nat.add_le_add_right h _) _) _) ?_
+  unfold extraBits
+  exact le_of_eq (by ring)
+
+/--
+Assume `2 ≤ d` and `2 ≤ V`. On `SI.Within d K V S` with `K ≤ S` and `K ≤ M`, the front
+checker uses at most `Nat.clog 2 d` times the lower bound plus `extraBits d M V`.
+The lower bound applies to each checker correct for SI on all of `Admissible.updateStale d`.
+-/
+theorem tightBits_subsets (d M V : ℕ) (hd : 2 ≤ d) (hv : 2 ≤ V) :
+    (checker ℕ ℕ d).TightBits .si (Admissible.updateStale d)
+      (fun p : Limits M => SI.Within d p.val.2 V p.val.1)
+      (fun p => p.val.2 * (p.val.1 - 1)) (Nat.clog 2 d) (extraBits d M V) := by
+  refine ⟨?_, fun p => Optimal.LowerBound.needsBits_subsets
+    (by decide : Level.cc ≤ .si) hd p.property.1 hv⟩
+  rintro ⟨⟨S, K⟩, _, hk⟩
+  exact (code_bound d K V S hd).mono_bits (Nat.add_le_add_left (extraBits_mono d V hk) _)
+
+end IsolationMonitoring.SI.Front

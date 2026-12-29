@@ -108,6 +108,7 @@ import all IsolationMonitoring.Monitoring.Optimal.CC.Model
 import all IsolationMonitoring.Monitoring.Optimal.EmptyInput
 import all IsolationMonitoring.Monitoring.Optimal.EraseReads
 import all IsolationMonitoring.Monitoring.Optimal.LowerBound
+import all IsolationMonitoring.Monitoring.Optimal.LowerBoundKeys
 import all IsolationMonitoring.Monitoring.Optimal.NoBlindOverwrite
 import all IsolationMonitoring.Monitoring.Optimal.NoLateWriter
 import all IsolationMonitoring.Monitoring.Optimal.SER.Bits
@@ -142,6 +143,7 @@ import all IsolationMonitoring.Monitoring.Optimal.SI.FrontGraph
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontInv
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontOptimal
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontPath
+import all IsolationMonitoring.Monitoring.Optimal.SI.FrontTight
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontVersions
 import all IsolationMonitoring.Monitoring.Optimal.SI.GraphForm
 import all IsolationMonitoring.Monitoring.Optimal.SI.Many
