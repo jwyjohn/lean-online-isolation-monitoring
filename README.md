@@ -82,6 +82,16 @@ The suffix `*` selects all modules with the given prefix.
 | `CC/WindowFewLive*` | A code with chains of live writers and bounds for large value limits |
 | `CC/WindowFewCuts`, `CC/WindowFewSparse*` | A code with a separate layout for each key |
 | `CC/WindowFewRange` | CC bounds for bounded session limits and all `V ≥ d` |
+| `CC/WindowAllCuts`, `CC/WindowAllRanks`, `CC/WindowAllPaths` | One writer order for all keys |
+| `CC/WindowAllCode`, `CC/WindowAllEstimate` | A CC code with this order and its bit cost |
+| `CC/WindowAllSend`, `CC/WindowAllChoices`, `CC/WindowAllReaders` | Readers select signals |
+| `CC/WindowAllRounds`, `CC/WindowAllRoundBits` | Several rounds of such choices in saved rows |
+| `CC/WindowAllSignal`, `CC/WindowAllBands`, `CC/WindowAllBandBits` | Shared signal keys |
+| `CC/WindowAllTargets`, `CC/WindowAllTargetRows`, `CC/WindowAllTargetBits` | Readers per target |
+| `CC/WindowAllOne`, `CC/WindowAllOneCode` | A CC code for one key |
+| `CC/WindowAllLower`, `CC/WindowAllGrowth` | One CC lower bound for all limits and a sum of costs |
+| `CC/WindowAllCompare`, `CC/WindowAllExtras` | Codes compared with this lower bound |
+| `CC/WindowAllOptimal` | One factor for the CC window checker on a union of ranges |
 | `CC/WindowProject*` | The CC checker that projects the state after each successful step |
 | `CC/WindowFutures`, `CC/WindowCover` | Counterexamples to `ExactRel` for CC at depth two |
 | `CC/WindowOrigins`, `CC/WindowShield*` | The CC checker that removes covered key tags |
@@ -229,6 +239,16 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | CC lower bound for `1 ≤ S ≤ K` and `2 ≤ d ≤ V` | `Optimal.CC.Window.Few.needsBits_range` |
 | CC code with factor `952 * S` | `Optimal.CC.Window.Few.usesBits_range` |
 | CC comparison for bounded session limits | `Optimal.CC.Window.Few.tightBits_range` |
+| Inputs in `stale d` with name limits | `Optimal.CC.Window.All.Within` |
+| Equal window states at depths `d` and `min d V` | `Optimal.CC.Window.All.effective` |
+| CC lower bound for all limits with `d, V ≥ 2` | `Optimal.CC.Window.All.needsBits_lower` |
+| Sum of costs within factor 196 of this bound | `Optimal.CC.Window.All.growth_bounds` |
+| Union of ranges of the limits | `Optimal.CC.Window.All.Covered` |
+| CC comparison with factor 450000 on this union | `Optimal.CC.Window.All.monitors_tightBits` |
+| The same comparison with the sum of costs | `Optimal.CC.Window.All.growth_spec` |
+| CC comparison for `S ≤ 2 * K`, `V ≤ M * K * D` | `Optimal.CC.Window.All.tightBits_scale` |
+| CC code with one writer order for all keys | `Optimal.CC.Window.All.usesBits_shared` |
+| CC code for one key | `Optimal.CC.Window.All.usesBits_one` |
 | Sources whose key tags the projection keeps | `Optimal.CC.Window.Projection.retained` |
 | Restriction of key tags to a set of sources | `Optimal.CC.Window.Projection.trim` |
 | Projection of the CC window state | `Optimal.CC.Window.project` |
@@ -965,7 +985,11 @@ with <code>V ≤ a</code>. Here <code>L = valueTags d K V S</code>.<br>
 <code>(K / 2) * d ≤ S</code>. Here <code>L = d * (K / 2) * (S - d)</code>.<br>
 <code>tightBits_tags</code> gives <code>430 * L + 1</code> for
 <code>2 ≤ d</code>, <code>3 ≤ K</code>, <code>2 * W ≤ S</code>, <code>a ≤ V</code>
-and <code>Nat.clog 2 (V + 1) ≤ m * (S - W)</code>. Here <code>L = tagBits d K S</code>.</td>
+and <code>Nat.clog 2 (V + 1) ≤ m * (S - W)</code>. Here <code>L = tagBits d K S</code>.<br>
+<strong>Union of ranges.</strong> Let <code>2 ≤ d</code>, <code>2 ≤ V</code>,
+<code>1 ≤ K</code> and <code>1 ≤ S</code>.
+<code>All.monitors_tightBits</code> gives <code>450000 * L</code> for the limits with
+<code>All.Covered (min d V) K V S</code>. Here <code>L = All.lowerBits d K V S</code>.</td>
 </tr>
 <tr>
 <td>CC, projected window</td>
@@ -1348,6 +1372,63 @@ chains of live writers (`Few.usesBits_live`) or a separate layout for each key
 
 For `3 ≤ K`, `2 ≤ d ≤ V` and `2 * U ≤ S`, `tightBits_values` gives factor 521
 without a fixed upper limit on `S` or `V`.
+
+**One lower bound for all limits.** Let `2 ≤ d`, `2 ≤ V`, `1 ≤ K` and `1 ≤ S`.
+Let `D = min d V`. `All.Within d K V S` is the set of inputs in `stale d` with
+`Optimal.NamesBelow S K V`. On this set the window checker reaches the same state at depths
+`d` and `D` (`All.effective`). `All.needsBits_lower` gives the lower bound
+`All.lowerBits d K V S = All.lowerAt D K V S` on this set for each checker correct for CC on
+all of `stale d`. `All.lowerAt D K V S` is the maximum of eight terms:
+`Few.rangeBits D K V (min S K)`, `All.readerBits K V S`, `All.subsetBits D K S`,
+`All.roundBits D K V S`, `All.bandBits D K S`, `All.targetBits D K V S`,
+`All.tagBound D K V S` and `(S - 1) * Nat.log 2 D`.
+Four of the terms come from the constructions below. In each construction the first
+sessions write versions and signals. A choice says which of the next sessions read each
+signal. Each bound is for checkers correct for CC on all of `stale d` and counts states on
+inputs in `stale d` with `Optimal.NamesBelow S K V`.
+
+- `needsBits_cuts` gives `m * n * Nat.log 2 (q + 1)` bits for `2 ≤ d`, `3 * m + q ≤ K`,
+  `1 ≤ q ≤ V` and `m + n ≤ S`. Each of `n` readers selects a prefix of the `q` signals of
+  each of `m` writers.
+- `needsBits_roundCuts` gives `B * w * (m * m) * Nat.log 2 (q + 1)` bits for `w + 1 ≤ d`,
+  `1 ≤ q ≤ m`, `w * q ≤ V`, `B * (5 * m) ≤ K` and `2 * m ≤ S`. The readers save their rows
+  in `w` rounds on each of `B` blocks of keys.
+- `needsBits_bands` gives `w * (m * m)` bits for `w * m ≤ k * n`, `2 * n + 1 ≤ d`,
+  `2 * k ≤ K`, `2 * n ≤ V` and `2 * m ≤ S`. The writers share the signal keys.
+- `needsBits_targets` gives `w * (m * (B * m)) * Nat.log 2 (m + 1)` bits for `1 ≤ n`,
+  `n + 1 ≤ d`, `w ≤ B * n`, `4 * (B * m) ≤ K`, `max n (w * m) ≤ V` and `2 * m ≤ S`.
+  Each writer selects a prefix of the readers for each target key.
+
+`All.growth d K V S` is a sum of costs. For the same limits, `All.growth_bounds` gives
+`All.lowerBits d K V S ≤ All.growth d K V S ≤ 196 * All.lowerBits d K V S`.
+
+**One factor on a union of ranges.** `All.Covered D K V S` holds if one of these six
+conditions holds:
+
+- `S ≤ K` and `S ≤ 50`;
+- `K * S ≤ Nat.clog 2 (V + 1)`;
+- `3 ≤ K` and `2 * valueWriters D K V ≤ S`;
+- `2 ≤ K`, and `K ≤ 32` or `V ≤ 32 * D`;
+- `2 ≤ K` and `S ≤ 2 * K`, and `V ≤ 3 * K * D` or `V ≤ 2 * D * S`;
+- `K = 1`, and `D ≤ 32` or both `D * V ≤ 32 * (S - 1) * Nat.log 2 D` and
+  `Nat.clog 2 (V + 1) ≤ 32 * Nat.log 2 D`.
+
+Fix `d ≥ 2`. For all limits with `1 ≤ S`, `1 ≤ K`, `2 ≤ V` and `All.Covered (min d V) K V S`,
+`All.monitors_tightBits` gives `TightBits` for `windowChecker d` on `All.Within d K V S` with
+the lower bound `All.lowerBits d K V S`, factor 450000 and additive term zero.
+`All.growth_spec` gives the same comparison with `All.growth`: the code has at most
+`450000 * All.growth d K V S` bits and each correct checker needs at least
+`(All.growth d K V S + 195) / 196` bits.
+For fixed `M ≥ 1`, `All.tightBits_scale` gives factor `max 450000 (115000 * M)` for all limits
+with `1 ≤ K`, `1 ≤ S ≤ 2 * K` and `2 ≤ V ≤ M * K * min d V`.
+
+The proofs use two new codes. `All.usesBits_shared` uses one order of the writers for all keys
+and gives `All.sharedBits d K V S L B h r` bits under its conditions on the lengths `L` and
+`B`. `All.usesBits_one` gives `(d + S) * Nat.clog 2 (V + 1) + d * V + 1` bits for `K = 1`.
+
+Outside the union, no theorem gives a constant factor for the window checker. Two examples
+of limits outside it at `D = 2` are `(K, V, S) = (51, 307, 51)` and `(33, 65, 67)`.
+The library does not prove that the window checker needs more than a constant factor there.
 No theorem gives one constant factor for all session, key and value limits together.
 
 **One CC checker for all window sizes.** `Optimal.CC.Window.retainingChecker` keeps all

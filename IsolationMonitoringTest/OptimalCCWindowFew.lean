@@ -10,7 +10,8 @@ meta import IsolationMonitoringTest.Staleness
 
 Check the name limits and the verdicts of reference saturation and the window checker.
 For each family, test the same probe on two different inputs.
-Check the formulas for the chain code and the lower bounds.
+Check the formulas for the chain code, the shared tables and the lower bounds.
+Test the choices of signal prefixes, the effective depth and the sum of costs.
 -/
 
 namespace IsolationMonitoring.Optimal.CC.Window.Few
@@ -92,5 +93,103 @@ def expired (hit : Bool) :=
 #guard Few.rangeBits 2 16 4 1 == 32
 #guard Few.rangeBits 2 16 20 1 == 64
 #guard Few.rangeBits 3 1 4 1 == 2
+
+open ManyKeys
+
+/-- Two writers and two readers use two signals per writer. Reader 2
+selects `c` signals of writer 0. All other pairs select both signals. -/
+def segments (c : Fin 3) : Cuts.Choice 2 2 2 :=
+  fun p => if p = (0,0) then c else 2
+
+#guard Cuts.startAt (0,0) (1 : Fin 2) == (1,0)
+#guard Cuts.point (0,0) ((0,1) : Fin 2 × Fin 2) == (5,1)
+#guard Cuts.point (0,0) ((1,0) : Fin 2 × Fin 2) == (5,0)
+#guard Cuts.bell (0,0) ((0,1) : Fin 2 × Fin 2) == (2,1)
+#guard Cuts.audience (segments 1) (0,1) == [3]
+#guard Cuts.send 0 (2,1) [3] == [writeAt 0 (2,1),Probes.read 3 (2,1)]
+#guard Cuts.step (0,0) (segments 1) (0,1) ==
+  [writeAt 0 (5,1),writeAt 0 (2,1),Probes.read 3 (2,1)]
+#guard (Cuts.stages 2 2).map (fun p => p.2.val) == [0,0,1,1]
+#guard separates 2 8 2 4 (Cuts.input (segments 1)) (Cuts.input (segments 2))
+  (Cuts.probe (0 : Fin 2) (1 : Fin 2) (0 : Fin 2))
+#guard separates 2 8 2 4 (Cuts.input (segments 0)) (Cuts.input (segments 1))
+  (Cuts.probe (0 : Fin 2) (0 : Fin 2) (0 : Fin 2))
+
+/-- Only the first round of the first block has a variable choice. -/
+def saved (c : Fin 2) : Cuts.Tables 2 2 1 1 :=
+  fun i _ => if i = (0,0) then c else 1
+
+#guard Cuts.offset 1 ((1,1) : Cuts.Round 2 2) == (5,1)
+#guard Cuts.save ((1,1) : Cuts.Round 2 2) (0 : Fin 1) == (9,1)
+#guard (Cuts.period (5,1) (saved 0 (1,1))).length == 4
+#guard (Cuts.runRound ((1,1) : Cuts.Round 2 2) (saved 0 (1,1))).length == 5
+#guard (Cuts.rounds (saved 0) [(0,0),(1,1)]).length == 9
+#guard separates 3 10 2 2 (Cuts.history (saved 0)) (Cuts.history (saved 1))
+  (Cuts.roundProbe ((0,0) : Cuts.Round 2 2) (0 : Fin 1) 0 (0 : Fin 1))
+#guard separates 3 10 4 4
+  (Cuts.history (B := 1) (w := 2) fun _ => segments 1)
+  (Cuts.history (B := 1) (w := 2) fun _ => segments 2)
+  (Cuts.roundProbe ((0,0) : Cuts.Round 1 2) (0 : Fin 2) 0 (1 : Fin 2))
+
+/-- In each of two rounds, both writers share a source key. -/
+def slots : Bands.Placement 2 2 1 4 :=
+  ⟨fun p => (0,finProdFinEquiv p),fun _ _ e => finProdFinEquiv.injective (Prod.mk.inj e).2⟩
+
+/-- Reader 2 can skip the first signal of writer 0. -/
+def selection (hit : Bool) : Bands.Matrix 2 2 :=
+  fun p => hit || p != (0,0,0)
+
+#guard Bands.src slots 0 0 == (0,0)
+#guard Bands.sig slots 0 1 == (1,1)
+#guard Bands.row slots 1 1 == (1,7)
+#guard Bands.readers (selection false) 0 0 == [3]
+#guard (Bands.period slots (selection true) 1).length == 10
+#guard separates 9 2 8 4 (Bands.input slots (selection false)) (Bands.input slots (selection true))
+  (Bands.probe slots 0 0 0)
+
+/-- Each writer has a separate source key and two rounds. -/
+def placement : Targets.Layout 2 1 2 2 :=
+  ⟨fun p => (p.2,p.1),fun _ _ e => Prod.ext (Prod.mk.inj e).2 (Prod.mk.inj e).1⟩
+
+/-- In round zero, writer 0 selects `c` readers for target 0. -/
+def groups (c : Fin 3) : Targets.Choices 2 1 2 :=
+  fun i p => if i = 0 ∧ p = (0,0,0) then c else 2
+
+#guard Targets.dst (1 : Fin 2) ((0,0,1) : Targets.Item 1 2) == (5,2)
+#guard Targets.bell (1 : Fin 2) ((0,0,1) : Targets.Item 1 2) == (2,3)
+#guard Targets.saved placement 1 0 == (6,1)
+#guard Targets.audience (groups 1 0) (0,0,0) == [2]
+#guard (Targets.step (0 : Fin 2) (groups 1 0) (0,0,0)).length == 3
+#guard (Targets.order (groups 1 0)).getLast? == some (0,0,0)
+#guard (Targets.period placement (groups 1) 0).length == 19
+#guard separates 3 8 4 4 (Targets.input placement (groups 1)) (Targets.input placement (groups 2))
+  (Targets.probe placement 0 (0,0,0) 1)
+
+#guard All.sharedBits 2 2 4 2 2 4 1 2 == 373
+#guard All.readerBits 16 4 8 == 32
+#guard All.roundBits 2 16 16 16 == 18
+#guard All.bandBits 9 2 4 == 8
+#guard All.targetBits 3 8 4 4 == 8
+#guard All.oneBits 3 4 7 == 43
+#guard All.subsetBits 4 16 8 == 32
+#guard All.tagBound 2 12 4 128 == 1728
+#guard All.lowerAt 2 12 4 128 == 1728
+#guard All.lowerBits 8 4 2 2 == 4
+#guard All.growth 8 4 2 2 == 63
+#guard All.lowerBits 2 16 16 16 == 224
+#guard All.growth 2 16 16 16 == 1281
+#guard All.Covered 2 1024 1024 1024
+#guard All.Covered 8 16384 1024 128
+#guard All.Covered 2 12 4 128
+#guard All.Covered 8 2 16 32
+#guard All.Covered 4 1 1024 8
+#guard All.Covered 16 1024 16384 1024
+#guard All.Covered 64 64 64 512
+#guard All.Covered 2 1024 1024 128
+#guard All.Covered 256 1 256 65536
+#guard All.Covered 2 51 306 51
+#guard ¬ All.Covered 2 51 307 51
+#guard ¬ All.Covered 2 33 65 67
+#guard ¬ All.Covered 33 1 33 7
 
 end IsolationMonitoring.Optimal.CC.Window.Few
