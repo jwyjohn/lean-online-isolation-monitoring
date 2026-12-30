@@ -24,6 +24,7 @@ public import IsolationMonitoringTest.OptimalLowerBound
 public import IsolationMonitoringTest.OptimalSER
 public import IsolationMonitoringTest.OptimalSERWindow
 public import IsolationMonitoringTest.OptimalSI
+public import IsolationMonitoringTest.OptimalSIChainWindow
 public import IsolationMonitoringTest.OptimalSIFront
 public import IsolationMonitoringTest.OptimalSIFrontCount
 public import IsolationMonitoringTest.OptimalSIFrontRange

@@ -1,0 +1,62 @@
+module
+
+public import IsolationMonitoring
+public import IsolationMonitoring.Monitoring.Optimal.SI.ChainWindowCorrect
+meta import IsolationMonitoring
+
+/-!
+# Checks for the window restriction of the one-key chain checker
+
+The checks compare the window checker with the reference search on short one-key inputs.
+They also check the state relation and the monitoring theorem.
+-/
+
+namespace IsolationMonitoring.OptimalSIChainWindow
+
+open History Examples
+open Optimal.SI.OneKey
+open Optimal.SI.ChainWindow
+
+def writeAt (s v : ℕ) : Arrival Unit ℕ := ⟨s, ⟨[.write () v]⟩⟩
+
+def readAt (s v : ℕ) : Arrival Unit ℕ := ⟨s, ⟨[.read () v]⟩⟩
+
+def updateAt (s r w : ℕ) : Arrival Unit ℕ :=
+  ⟨s, ⟨[.read () r, .write () w]⟩⟩
+
+def accepted : List (Arrival Unit ℕ) :=
+  [writeAt 0 0, updateAt 0 0 1, writeAt 1 2, updateAt 1 2 3]
+
+def blind : List (Arrival Unit ℕ) :=
+  [writeAt 0 0, writeAt 1 1, updateAt 0 0 2]
+
+def rejected : List (Arrival Unit ℕ) :=
+  [writeAt 0 0, writeAt 1 1, updateAt 0 0 2, updateAt 1 0 3]
+
+#guard decide (Admissible.stale 2 accepted)
+#guard decide (Admissible.stale 2 blind)
+#guard decide (Admissible.stale 3 rejected)
+
+#guard (checker 2).verdictAfter accepted
+#guard (checker 2).verdictAfter blind
+#guard !(checker 3).verdictAfter rejected
+#guard Reference.search .ser (ofTrace accepted)
+#guard Reference.search .ser (ofTrace blind)
+#guard !(Reference.search .ser (ofTrace rejected))
+
+example : (checker 2).verdictAfter accepted =
+    Reference.search .ser (ofTrace accepted) := by decide +kernel
+
+example : (checker 2).verdictAfter blind =
+    Reference.search .ser (ofTrace blind) := by decide +kernel
+
+example : (checker 3).verdictAfter rejected =
+    Reference.search .ser (ofTrace rejected) := by decide +kernel
+
+example : (checker 2).run accepted = expectedState 2 accepted :=
+  IsolationMonitoring.Optimal.SI.ChainWindow.run_eq_restrict 2 accepted (by decide)
+
+example : (checker (ν := ℕ) 2).Monitors .ser (Admissible.stale 2) :=
+  IsolationMonitoring.Optimal.SI.ChainWindow.monitors (ν := ℕ) 2 (I := .ser) (by decide)
+
+end IsolationMonitoring.OptimalSIChainWindow

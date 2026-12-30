@@ -304,6 +304,8 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.ChainProbe
 public import IsolationMonitoring.Monitoring.Optimal.SI.ChainState
 public import IsolationMonitoring.Monitoring.Optimal.SI.ChainStep
 public import IsolationMonitoring.Monitoring.Optimal.SI.ChainUnique
+public import IsolationMonitoring.Monitoring.Optimal.SI.ChainWindow
+public import IsolationMonitoring.Monitoring.Optimal.SI.ChainWindowCorrect
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontBits
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontChecker
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontClass

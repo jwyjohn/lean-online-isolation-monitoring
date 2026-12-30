@@ -143,6 +143,7 @@ The suffix `*` selects all modules with the given prefix.
 | `Blind/LagLower` | A lower bound for the states of the checker with lags |
 | `Blind/ExactLimit` | Two inputs that show that the checker with lags is not exact |
 | `Blind/Canonical` | Factor 362 at SI and SER for the checker of `Canonical` |
+| `SI/ChainWindow`, `SI/ChainWindowCorrect` | The one-key SI and SER checker with a window |
 
 `IsolationMonitoringTest.lean` imports the executable checks and the axiom audit from
 `IsolationMonitoringTest/`. The modules `OptimalCCWindowFew` and `OptimalBlind` test the
@@ -512,6 +513,9 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | Factor 362 for it at SI and SER, `K ≥ 4` | `Optimal.Blind.Canonical.withinFactor` |
 | The same for `K ≥ 3`, `S ≥ 2` | `Optimal.Blind.Canonical.withinFactor_narrow` |
 | On `stale d`, equal lag states and writes give equal states | `Optimal.Blind.Lag.same_writes` |
+| One-key chain checker with a window of `d` versions | `Optimal.SI.ChainWindow.checker` |
+| On `stale d`, its state restricts the chain state | `Optimal.SI.ChainWindow.run_eq_restrict` |
+| Its correctness for SI and SER on `stale d` | `Optimal.SI.ChainWindow.monitors` |
 | Counts of operations, transactions, session slots and distinct keys | `Params`, `History.params` |
 | One constant `c` gives `f p ≤ c * (g p + 1)` for every `p` | `BoundedBy f g` |
 
@@ -1260,6 +1264,15 @@ code and a lower bound with the factor
 For <code>1 ≤ K</code>, <code>bounds</code> gives the second checker a code of
 <code>upper d K V S</code> bits and gives the lower bound <code>lower d K V S</code>.</td>
 </tr>
+<tr>
+<td>SI and SER, one key, blind overwrites</td>
+<td><code>Optimal.SI.ChainWindow.checker d</code><br><code>ChainWindow*</code></td>
+<td><code>Admissible.stale d</code> with the key type <code>Unit</code>
+(<code>Optimal.SI.ChainWindow.monitors</code>)</td>
+<td>No exactness theorem. <code>run_eq_restrict</code> gives the state as a restriction
+of the state of <code>Optimal.SI.OneKey.checker</code>.</td>
+<td>No bit bound.</td>
+</tr>
 </tbody>
 </table>
 
@@ -1278,6 +1291,15 @@ all of `updateStale 2`.
   correct on `noLateWriter` meets there.
 - The one-key checkers and the CC checker for many keys are exact on `noLateWriter`.
   On `writerFirst` they give `monitors_writerFirst` and `exactRel_writerFirst`.
+- After an accepted input, the state of `Optimal.SI.OneKey.checker` has an entry for each
+  version of the input (`state_size`).
+  `Optimal.SI.ChainWindow.checker d` runs the same step on a part of this state: the
+  last `d` values, their chain entries, the lengths of their chains, the current entry
+  of each session, and the order between the chains of these entries. On
+  `Admissible.stale d`, its state is this part of the state of the full checker
+  (`Optimal.SI.ChainWindow.run_eq_restrict`), and it is correct for SI and SER
+  (`Optimal.SI.ChainWindow.monitors`). This set permits blind overwrites. The key type
+  is `Unit`. The library gives no bit bound and no exactness theorem for this checker.
 - The proofs for `Optimal.SI.Many.siChecker` and `Optimal.SER.serChecker` require a read
   from an earlier writer for each overwrite. On `noBlindOverwrite` they give
   `monitors_noBlindOverwrite`, `exactRel_noBlindOverwrite` and `tightBits_noBlindOverwrite`.
