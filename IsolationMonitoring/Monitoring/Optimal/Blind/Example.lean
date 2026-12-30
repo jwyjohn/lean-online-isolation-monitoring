@@ -13,7 +13,7 @@ The two checkers for updates reject this input at depth two.
 
 The two inputs `expired` have the same version lists. They differ in a read of a
 version that later leaves the window. One CC state suffices on this pair.
-Each SI or SER checker needs two states there.
+Each checker correct for SI or SER on all of `stale 2` needs two states on this pair.
 -/
 
 @[expose] public section
@@ -83,7 +83,8 @@ theorem expired_states :
     (CC.Window.windowChecker 2).run (expired false) =
       (CC.Window.windowChecker 2).run (expired true) ∧
     OnlineChecker.SameFutures (Admissible.stale 2) (expired false) (expired true) ∧
-    ∀ I : Level, .si ≤ I → ∀ C : OnlineChecker ℕ ℕ, C.Monitors I (Admissible.stale 2) →
+    ∀ I : Level, .si ≤ I → ∀ C : OnlineChecker ℕ ℕ,
+      C.Monitors I (Admissible.stale 2) →
       C.run (expired false) ≠ C.run (expired true) := by
   obtain ⟨hf,_,_,_,hfp⟩ := expired_spec false
   obtain ⟨ht,_,_,_,htp⟩ := expired_spec true

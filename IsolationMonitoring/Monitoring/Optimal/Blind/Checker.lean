@@ -1,10 +1,10 @@
 module
 
+public import IsolationMonitoring.Foundations.FinsetSort
 public import IsolationMonitoring.Monitoring.Optimal.Basic
 public import IsolationMonitoring.Monitoring.Optimal.Size
 public import IsolationMonitoring.Monitoring.Staleness.Basic
 public import Mathlib.Data.Finset.Prod
-public import Mathlib.Data.Finset.Sort
 public import Mathlib.Order.Prod.Lex.Basic
 
 /-!
@@ -15,10 +15,13 @@ The step takes unions. A transaction contributes a pair only once, regardless of
 number of times it reads a version. The verdict searches for ranks of versions.
 Versions have equal ranks exactly when one transaction wrote them.
 
-For a read of `x`, each preceding session operation and each read in the transaction
-puts a lower bound on its snapshot. At SI each earlier writer of a key that the
-transaction writes also gives a lower bound. At SER the snapshot must include each
-writer before the transaction. The check uses the same tables at every depth.
+The snapshot must include the writers of the external reads of the transaction.
+It must also include the writers of versions that earlier transactions of the
+same session read externally or wrote last. The ranks order the writers.
+At SI, include each writer that precedes the transaction in commit order and writes
+a key that the transaction writes.
+At SER it must include all writers of lower rank.
+The checker uses the same tables at every depth.
 -/
 
 @[expose] public section
@@ -30,24 +33,28 @@ abbrev Version := ℕ × ℕ
 
 /-- The five tables after a prefix. The pairs in the last four tables refer to versions. -/
 structure State where
-  /-- Versions read or written by a session. -/
+  /-- External reads and last writes of transactions in each session. -/
   seen : Finset (ℕ × Version)
-  /-- Versions written in one transaction, including the diagonal. -/
+  /-- Pairs of last writes of one transaction, including the diagonal. -/
   same : Finset (Version × Version)
-  /-- A version required before a write and that write. -/
+  /-- A version required before a last write and that last write. -/
   prior : Finset (Version × Version)
-  /-- A version required in a snapshot and a version read from that snapshot. -/
+  /-- A version required in a snapshot and an external read from that snapshot. -/
   observed : Finset (Version × Version)
-  /-- A version read and a version written in the same transaction. -/
+  /-- An external read and a last write of the same transaction. -/
   update : Finset (Version × Version)
-deriving DecidableEq
+
+/-- Decide equality of states by comparing the five finite sets separately. -/
+instance instDecidableEqState : DecidableEq State
+  | ⟨s,a,p,o,u⟩, ⟨t,b,q,r,v⟩ =>
+    decidable_of_iff (s = t ∧ a = b ∧ p = q ∧ o = r ∧ u = v) (by simp only [State.mk.injEq])
 
 namespace State
 
 /-- All tables start empty. -/
 def empty : State := ⟨∅, ∅, ∅, ∅, ∅⟩
 
-/-- The versions that session `s` has read or written. -/
+/-- The external reads and last writes of the transactions in session `s`. -/
 def past (σ : State) (s : ℕ) : Finset Version :=
   (σ.seen.filter fun p => p.1 = s).image Prod.snd
 
@@ -87,7 +94,7 @@ def search (σ : State) (I : Level) (n : ℕ) (f : Version → ℕ) : List Versi
 
 /-- List the domain in lexicographic order. -/
 def entries (σ : State) : List Version :=
-  ((σ.domain.map toLex.toEmbedding).sort (· ≤ ·)).map ofLex
+  (sortFinset (· ≤ ·) (σ.domain.map toLex.toEmbedding)).map ofLex
 
 /-- Give each version a rank below the number of versions and test for a valid assignment.
 Use SER for `I = .ser` and SI otherwise. -/
@@ -134,8 +141,8 @@ theorem bounded_of_accepts {σ : State} {I : Level} (h : σ.accepts I = true) :
     ∃ g, σ.Valid I g ∧ (∀ x ∈ σ.domain, g x < σ.domain.card) ∧
       ∀ x ∉ σ.domain, g x = 0 := by
   obtain ⟨g,hg,hb,he⟩ := search_sound h
-  exact ⟨g,hg,fun x hx => hb x (by simpa [entries] using hx),
-    fun x hx => he x (by simpa [entries] using hx)⟩
+  exact ⟨g,hg,fun x hx => hb x (by simpa [entries,sortFinset_eq] using hx),
+    fun x hx => he x (by simpa [entries,sortFinset_eq] using hx)⟩
 
 /-- Acceptance gives a valid assignment of ranks. -/
 theorem valid_of_accepts {σ : State} {I : Level} (h : σ.accepts I = true) :
@@ -149,7 +156,7 @@ theorem accepts_of_valid {σ : State} {I : Level} {f : Version → ℕ} (h : σ.
     (hb : ∀ x ∈ σ.domain, f x < σ.domain.card) (hz : ∀ x ∉ σ.domain, f x = 0) :
     σ.accepts I = true := by
   have he (x : Version) : x ∈ σ.entries ↔ x ∈ σ.domain := by
-    simp [entries]
+    simp [entries,sortFinset_eq]
   exact search_complete h (fun x hx => hb x ((he x).mp hx))
     (fun x hx => (hz x (mt (he x).mpr hx)).symm)
 

@@ -14,6 +14,8 @@ the window. A write increments all old lags for its key.
 On `stale d`, the tables are an injective renaming of those of `Blind.checker I`.
 The renaming preserves keys. The rank test therefore gives the same verdict.
 `monitors` proves correctness for SI and SER at every depth.
+For two inputs with the same sequence of last write sets, `same_writes`
+recovers equality of the original tables from equality of the lag states.
 -/
 
 @[expose] public section
@@ -181,6 +183,37 @@ private theorem step (I : Level) (hc : Recent d l C)
   simp only [rename,image_image]
   rfl
 
+private def names (w : List (Finset Version)) : Version → Version :=
+  w.foldl (fun f W x => if x ∈ W then (x.1,0) else shift (W.image Prod.fst) (f x)) id
+
+private theorem assignment (I : Level) (hl : Admissible.stale d l) :
+    let p : Finset Cell × State := (checker d I).run l
+    Recent d l p.1 ∧ ∃ f : Version → Version, Function.Injective f ∧
+      (∀ x, (f x).1 = x.1) ∧ (∀ x i, (x,i) ∈ p.1 → f x = (x.1,i)) ∧
+      p.2 = rename ((Blind.checker I).run l) f ∧ f = names (l.map fun a => a.txn.writes) := by
+  induction l using List.reverseRecOn with
+  | nil =>
+    refine ⟨?_,id,Function.injective_id,fun _ => rfl,?_,?_,rfl⟩
+    · change Recent d [] ∅
+      simp [Recent,versions]
+    · intro x i
+      exact fun h => (notMem_empty _ h).elim
+    · change State.empty = rename State.empty id
+      simp [State.empty,rename]
+  | append_singleton l a ih =>
+    obtain ⟨hc,f,hi,hk,hf,he,hn⟩ := ih (hl.of_prefix (List.prefix_append _ _))
+    rw [OnlineChecker.run_concat]
+    refine ⟨hc.slide a,assign a.txn f,assign_inj _ hk hi,assign_key _ hk,?_,?_,?_⟩
+    · intro x i h
+      rcases (mem_slide.mp h).2 with ⟨j,hj,rfl⟩ | ⟨hw,rfl⟩
+      · have hx := old hl (List.mem_of_getElem? ((hc x j).mp hj).2)
+        simp [assign,hx,hf x j hj,shift,Txn.Writes]
+      · exact ite_eq_left hw
+    · exact (congrArg (fun σ => advance σ a.sid _ _) he).trans (step I hc hf hl)
+    · rw [hn,List.map_append]
+      funext x
+      simp [names,assign,write_image]
+
 /-- After any input in `stale d`, the window has exactly the versions of lag below `d`.
 An injection that preserves keys gives their lags and renames the five tables
 of `Blind.checker I` to those of `Lag.checker d I`. -/
@@ -189,25 +222,29 @@ theorem run_spec (I : Level) (hl : Admissible.stale d l) :
     Recent d l p.1 ∧ ∃ f : Version → Version, Function.Injective f ∧
       (∀ x, (f x).1 = x.1) ∧ (∀ x i, (x,i) ∈ p.1 → f x = (x.1,i)) ∧
       p.2 = rename ((Blind.checker I).run l) f := by
-  induction l using List.reverseRecOn with
-  | nil =>
-    refine ⟨?_,id,Function.injective_id,fun _ => rfl,?_,?_⟩
-    · change Recent d [] ∅
-      simp [Recent,versions]
-    · intro x i
-      exact fun h => (notMem_empty _ h).elim
-    · change State.empty = rename State.empty id
-      simp [State.empty,rename]
-  | append_singleton l a ih =>
-    obtain ⟨hc,f,hi,hk,hf,he⟩ := ih (hl.of_prefix (List.prefix_append _ _))
-    rw [OnlineChecker.run_concat]
-    refine ⟨hc.slide a,assign a.txn f,assign_inj _ hk hi,assign_key _ hk,?_,?_⟩
-    · intro x i h
-      rcases (mem_slide.mp h).2 with ⟨j,hj,rfl⟩ | ⟨hw,rfl⟩
-      · have hx := old hl (List.mem_of_getElem? ((hc x j).mp hj).2)
-        simp [assign,hx,hf x j hj,shift,Txn.Writes]
-      · exact ite_eq_left hw
-    · exact (congrArg (fun σ => advance σ a.sid _ _) he).trans (step I hc hf hl)
+  obtain ⟨hc,f,hi,hk,hf,he,_⟩ := assignment I hl
+  exact ⟨hc,f,hi,hk,hf,he⟩
+
+/-- For any level parameter, let two inputs in `stale d` have the same sequence of
+sets of last writes. Equal lag states then imply equal states with values. -/
+theorem same_writes {r : List (Arrival ℕ ℕ)} (hl : Admissible.stale d l)
+    (hr : Admissible.stale d r)
+    (hw : l.map (fun a => a.txn.writes) = r.map (fun a => a.txn.writes))
+    (he : (checker d I).run l = (checker d I).run r) :
+    (Blind.checker I).run l = (Blind.checker I).run r := by
+  obtain ⟨_,f,hi,_,_,ha,hf⟩ := assignment I hl
+  obtain ⟨_,g,_,_,_,hb,hg⟩ := assignment I hr
+  have eq : f = g := by rw [hf,hg,hw]
+  rw [← eq] at hb
+  have h := ha.symm.trans ((congrArg Prod.snd he).trans hb)
+  have p := image_injective (Prod.map_injective.mpr ⟨hi,hi⟩)
+  have q := image_injective (Prod.map_injective.mpr ⟨Function.injective_id (α := ℕ),hi⟩)
+  change (_ : State) = (_ : State)
+  cases h₁ : ((Blind.checker I).run l : State)
+  cases h₂ : ((Blind.checker I).run r : State)
+  rw [h₁,h₂] at h
+  simp only [rename,State.mk.injEq,p.eq_iff,q.eq_iff] at h
+  exact State.mk.injEq .. |>.mpr h
 
 private theorem domain (σ : State) (f : Version → Version) :
     (rename σ f).domain = σ.domain.image f := by

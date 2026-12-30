@@ -104,10 +104,13 @@ public import IsolationMonitoring.Monitoring.Optimal.Blind.Example
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Joint
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Lag
 public import IsolationMonitoring.Monitoring.Optimal.Blind.LagBits
+public import IsolationMonitoring.Monitoring.Optimal.Blind.LagLower
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Rank
+public import IsolationMonitoring.Monitoring.Optimal.Blind.Schedule
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Slots
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Tables
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Values
+public import IsolationMonitoring.Monitoring.Optimal.Blind.Wide
 public import IsolationMonitoring.Monitoring.Optimal.Bridge
 public import IsolationMonitoring.Monitoring.Optimal.CC.Checker
 public import IsolationMonitoring.Monitoring.Optimal.CC.Correct

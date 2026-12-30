@@ -10,7 +10,7 @@ public import Mathlib.Data.Finset.Lattice.Fold
 Give a writer the rank of each version that it writes. Give a transaction without
 writes the maximum rank of its sources, with zero for the empty set. Order by these
 numbers and use arrival order for ties. A strict total extension gives a commit order.
-The two tests of snapshots prove the SI and SER axioms in that order.
+For each level, the proof uses both snapshot tests to verify its axiom for this commit order.
 
 `monitors_writerFirst` gives correctness on all writer-first inputs for SI and SER.
 `monitors` gives correctness on `Admissible.stale d` for every depth.

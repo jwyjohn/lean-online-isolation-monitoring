@@ -7,9 +7,9 @@ public import Mathlib.Data.Finset.Union
 # The meaning of the five tables
 
 `Tracks` specifies each table by the transactions of a concrete history.
-For a transaction `t`, `sources H t` contains the external reads of `t` and all
-versions read or written earlier in its session. The proof of `tracks_run` uses
-only session order. It applies on every input.
+For a transaction `t`, `sources H t` contains its external reads and the external
+reads and last writes of earlier transactions in its session. The proof of
+`tracks_run` uses only session order. It applies on every input.
 -/
 
 @[expose] public section
@@ -23,13 +23,13 @@ variable {H : History ℕ ℕ} {t u : TxnId} {x y : Version} {σ : State}
 /-- The external reads and last writes of a transaction. -/
 def touched (T : Txn ℕ ℕ) : Finset Version := T.extReads.toFinset ∪ T.writes
 
-/-- The versions read or written by earlier transactions of the session,
+/-- The external reads and last writes of earlier transactions of the session,
 together with the external reads of `t`. -/
 def sources (H : History ℕ ℕ) (t : TxnId) : Finset Version :=
   ((H.ids.toFinset.filter fun u => H.so u t).biUnion fun u => touched (H.txn u)) ∪
     (H.txn t).extReads.toFinset
 
-/-- A source comes from an earlier session transaction or from a read of `t`. -/
+/-- A source comes from an earlier transaction of this session or an external read of `t`. -/
 theorem mem_sources : x ∈ sources H t ↔
     (∃ u, H.so u t ∧ x ∈ touched (H.txn u)) ∨ x ∈ (H.txn t).extReads := by
   simp only [sources, Finset.mem_union, Finset.mem_biUnion, Finset.mem_filter,
@@ -39,15 +39,17 @@ theorem mem_sources : x ∈ sources H t ↔
 
 /-- Each table consists exactly of the pairs contributed by the transactions in `H`. -/
 structure Tracks (H : History ℕ ℕ) (σ : State) : Prop where
-  /-- Session and version pairs. -/
+  /-- Sessions paired with the external reads and last writes of their transactions. -/
   seen : ∀ s x, (s,x) ∈ σ.seen ↔ ∃ t ∈ H, t.sid = s ∧ x ∈ touched (H.txn t)
-  /-- Writes of the same transaction. -/
-  same : ∀ x y, (x,y) ∈ σ.same ↔ ∃ t ∈ H, x ∈ (H.txn t).writes ∧ y ∈ (H.txn t).writes
-  /-- Sources and writes of the transaction. -/
+  /-- Last writes of the same transaction. -/
+  same : ∀ x y, (x,y) ∈ σ.same ↔
+    ∃ t ∈ H, x ∈ (H.txn t).writes ∧ y ∈ (H.txn t).writes
+  /-- Sources and last writes of the transaction. -/
   prior : ∀ x y, (x,y) ∈ σ.prior ↔ ∃ t ∈ H, x ∈ sources H t ∧ y ∈ (H.txn t).writes
-  /-- Sources and reads of the transaction. -/
-  observed : ∀ x y, (x,y) ∈ σ.observed ↔ ∃ t ∈ H, x ∈ sources H t ∧ y ∈ (H.txn t).extReads
-  /-- Reads and writes of the transaction. -/
+  /-- Sources and external reads of the transaction. -/
+  observed : ∀ x y, (x,y) ∈ σ.observed ↔
+    ∃ t ∈ H, x ∈ sources H t ∧ y ∈ (H.txn t).extReads
+  /-- External reads and last writes of the transaction. -/
   update : ∀ x y, (x,y) ∈ σ.update ↔
     ∃ t ∈ H, x ∈ (H.txn t).extReads ∧ y ∈ (H.txn t).writes
 

@@ -13,6 +13,8 @@ Check the name limits, the admissibility of both extensions and the results of t
 search for each family. Test one pair after the first value leaves the window.
 Compare both SI and SER checkers with the reference search. Use all session
 assignments to short inputs with values numbered by the order of the writes.
+Check the gap and position probes, the lag code sizes and the choices retained
+in the lag tables.
 -/
 
 namespace IsolationMonitoring.Optimal.Blind
@@ -25,6 +27,27 @@ open History CC.Window CC.Window.Few SingleSession
 #guard Reference.search .ser (ofTrace reverseOrder)
 #guard !(SI.Front.allDepthChecker 2).verdictAfter reverseOrder
 #guard !(SER.Window.allDepthChecker 2).verdictAfter reverseOrder
+
+example : (checker .si).verdictAfter reverseOrder = true := by decide +kernel
+example : (checker .ser).verdictAfter reverseOrder = true := by decide +kernel
+example : (checker .ser).verdictAfter
+    [⟨0,⟨[.write 1 0,.write 0 0]⟩⟩] = true := by decide +kernel
+example : (checker .si).verdictAfter
+    [⟨0,⟨[.write 0 0]⟩⟩,⟨0,⟨[.write 0 1]⟩⟩,
+      ⟨0,⟨[.read 0 0]⟩⟩] = false := by decide +kernel
+example : (checker .ser).run [⟨0,⟨[.write 0 0]⟩⟩,⟨1,⟨[.write 1 0]⟩⟩] =
+    (checker .ser).run [⟨1,⟨[.write 1 0]⟩⟩,⟨0,⟨[.write 0 0]⟩⟩] := by decide +kernel
+example : (Lag.checker 2 .si).verdictAfter reverseOrder = true := by decide +kernel
+example : (Lag.checker 2 .si).run
+    [⟨0,⟨[.write 0 0]⟩⟩,⟨1,⟨[.write 1 0]⟩⟩] =
+    (Lag.checker 2 .si).run
+      [⟨1,⟨[.write 1 0]⟩⟩,⟨0,⟨[.write 0 0]⟩⟩] := by decide +kernel
+
+#guard
+  let t : State := (checker .ser).run
+    [⟨0,⟨[.write 0 0]⟩⟩,⟨1,⟨[.write 1 0,.read 1 0,.write 1 1,.read 0 0]⟩⟩]
+  t = ⟨{(0,0,0),(1,0,0),(1,1,1)}, {((0,0),0,0),((1,1),1,1)}, {((0,0),1,1)},
+    {((0,0),0,0)}, {((0,0),1,1)}⟩
 
 /-- The two inputs meet the name limits and satisfy SER. The extensions are admissible.
 The first satisfies SER. The second violates level `I`. -/
@@ -104,7 +127,8 @@ def tables : State := (checker .si).run reverseOrder
 #guard ¬ tables.Valid .si Prod.snd
 #guard tables.search .si 2 (fun _ => 0) tables.entries && tables.accepts .ser
 /-- Session 1 reads value 0 one hundred more times. -/
-def repeated : List (Arrival ℕ ℕ) := reverseOrder ++ List.replicate 100 ⟨1,⟨[.read 0 0]⟩⟩
+def repeated : List (Arrival ℕ ℕ) :=
+  reverseOrder ++ List.replicate 100 ⟨1,⟨[.read 0 0]⟩⟩
 
 #guard (checker .si).run repeated = (checker .si).run reverseOrder
 #guard (Lag.checker 2 .si).run repeated = (Lag.checker 2 .si).run reverseOrder
@@ -118,6 +142,8 @@ def repeated : List (Arrival ℕ ℕ) := reverseOrder ++ List.replicate 100 ⟨1
 #guard ((Lag.checker 2 .si).run (expired true) : Finset Cell × State).2.update =
   {((0,2),(0,1))}
 #guard Lag.bits 2 1 3 2 == 56
+#guard Lag.blockBits 2 2 == 8 && Lag.blockBits 16 1 == 160
+#guard Lag.packedBits 2 1 3 2 == 53
 #guard bits 1 3 2 == 42
 #guard compactBits 3 1 2 1 == 26
 #guard upper 2 1 3 2 == 42
@@ -154,5 +180,67 @@ def vectors : List (Fin 2 → Bool) :=
     decide ((windowChecker 2).run l = (windowChecker 2).run (Slots.input g)) &&
       Staleness.isStale 2 r && Reference.search .si (ofTrace r) == matchBits &&
       Reference.search .ser (ofTrace r) == matchBits
+
+/-- All two by two bit matrices. -/
+def matrices : List (Fin 2 → Fin 2 → Bool) :=
+  vectors.flatMap fun a => vectors.map fun b k => if k = 0 then a else b
+
+/-- One free data key per gap, starting with key 0. -/
+def diagonalBits : Fin 2 → Fin 2 → Bool := fun k i => k == i
+
+#guard Wide.free diagonalBits 0 0 && !Wide.free diagonalBits 0 1
+#guard (Wide.batch [2,1] [1] 4 5).ops == [.read 2 4,.read 1 4,.write 1 5]
+#guard (Wide.initial 2).txn.lastWrite 4 == some 0
+#guard (Wide.row diagonalBits 1).txn.extReads == [(0,1),(2,1)]
+#guard (Wide.put diagonalBits 1).txn.writeKeys == [1,3,4]
+#guard matrices.length == 16 && matrices.all fun f =>
+  let l := Wide.input f
+  Staleness.isStale 1 l && decide (NamesBelow 1 5 3 l) && Reference.search .ser (ofTrace l) &&
+  matrices.all fun g =>
+    let r := l ++ Wide.probe g
+    let ok := (List.finRange 2).all fun k => (List.finRange 2).all fun i => !g k i || f k i
+    Staleness.isStale 2 r && Reference.search .si (ofTrace r) == ok &&
+      Reference.search .ser (ofTrace r) == ok
+
+/-- The two data keys take different positions in one round. -/
+def chosen : Fin 2 → Fin 1 → Fin 2 := fun k _ => k
+
+#guard Schedule.pick chosen 0 0 == 0 && Schedule.pick chosen 3 0 == 1
+#guard Schedule.keys chosen 1 == [1,3]
+#guard (Schedule.initial 2).txn.lastWrite 4 == some 0
+#guard (Schedule.enter chosen 0).txn.extReads == [(0,0),(2,0)]
+#guard (Schedule.leave chosen 1).txn.lastWrite 1 == some 2
+#guard (Schedule.finish 2 1).txn.lastWrite 4 == some 3
+#guard (Schedule.put chosen 1).txn.writeKeys == [1,3,4]
+#guard (Schedule.rows chosen 2).length == 5
+#guard Staleness.isStale 1 (Schedule.input chosen)
+#guard separates .si 1 5 4 (Schedule.input chosen)
+  (Schedule.input (m := 2) (n := 1) (fun _ _ => 0)) (Schedule.probe chosen)
+
+/-- Select external reads in session 0 and in session 1 independently. -/
+def tableChoices (a b : Bool) : Lag.Choices.Bits 1 1 1 1 := fun _ _ => (fun _ => a,fun _ => b)
+
+#guard (Lag.Choices.flags (tableChoices true false) 0 0).1 1
+#guard (Lag.Choices.initial 1 1).txn.lastWrite 1 == some 0
+#guard (Lag.Choices.reader (tableChoices false true) 0 0 0).txn.extReads == [(1,0)]
+#guard (Lag.Choices.writer (tableChoices true false) 0 0).txn.extReads == [(1,0),(0,0)]
+#guard vectors.all fun f =>
+  let l := Lag.Choices.input (tableChoices (f 0) (f 1))
+  Staleness.isStale 1 l && decide (NamesBelow 2 2 2 l) && Reference.search .ser (ofTrace l) &&
+  vectors.all fun g =>
+    let r := Lag.Choices.input (tableChoices (g 0) (g 1))
+    decide ((Lag.checker 2 .si).run l = (Lag.checker 2 .si).run r) ==
+      (f 0 == g 0 && f 1 == g 1)
+
+/-- One changing key. Its first overwrite reads the previous value when `b` is true. -/
+def oneChoice (b : Bool) : Lag.Choices.Bits 0 0 1 3 :=
+  fun _ i => (fun _ => b && i == 0,fun _ => false)
+
+#guard
+  let l := Lag.Choices.input (oneChoice true)
+  let r := Lag.Choices.input (oneChoice false)
+  [l,r].all (fun u => Staleness.isStale 1 u && decide (NamesBelow 1 1 4 u) &&
+    Reference.search .ser (ofTrace u)) &&
+  decide ((Lag.checker 2 .ser).run l ≠ (Lag.checker 2 .ser).run r)
 
 end IsolationMonitoring.Optimal.Blind

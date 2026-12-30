@@ -108,7 +108,7 @@ theorem usesBits_names (I : Level) (K V S : ℕ) :
   exact congrArg Subtype.val (e.injective he)
 
 /-- At each depth the checker states on `stale d` with `NamesBelow S K V` have
-a code of `bits K V S` bits. The number of read-only arrivals has no limit. -/
+a code of `bits K V S` bits. Its size is independent of the number of read-only arrivals. -/
 theorem usesBits (I : Level) (d K V S : ℕ) :
     (checker I).UsesBits (fun l => Admissible.stale d l ∧ NamesBelow S K V l) (bits K V S) :=
   (usesBits_names I K V S).mono fun _ h => h.2

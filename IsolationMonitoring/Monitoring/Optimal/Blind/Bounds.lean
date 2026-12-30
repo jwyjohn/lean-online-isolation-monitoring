@@ -25,7 +25,8 @@ additive constant, at each fixed depth from two. It uses twice as many keys as
 values and any fixed positive session limit.
 
 `writerFirst_bits` gives a factorial count for the stronger requirement of
-correctness on all writer-first inputs. It applies to the checker in this directory.
+correctness on all writer-first inputs. For SI and SER, `checker_bits` applies this
+bound to `Blind.checker I`.
 The measured prefixes use only the latest version. The probes can read older versions.
 
 For SI and SER, `needsBits_slots` gives a linear bound in `V` at every depth from two
@@ -65,7 +66,7 @@ private theorem cost_two (hi : .si ≤ I) (hd : 2 ≤ d) (hk : 1 ≤ K) (hv : 2 
   have cost := (few_cost (d := 2) le_rfl le_rfl hk).trans (Nat.mul_le_mul_left 69 few)
   let a := V-2
   have ha : a+2 ≤ V := by unfold a; omega
-  have hr := rows_card ((show Level.ra ≤ .si by decide).trans hi) hd hk hs ha C hc hb
+  have hr := rows_card ((show Level.ra ≤ .si by decide).trans hi) hd hs ha C hc hb
   have log : K * Nat.log 2 (a+1) ≤ 2*b + K * Nat.clog 2 (K+1) := by
     apply (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
     rw [Nat.mul_comm K, Nat.pow_mul, Nat.pow_add, Nat.mul_comm 2 b, Nat.pow_mul 2 b,
@@ -88,7 +89,8 @@ private theorem cost_two (hi : .si ≤ I) (hd : 2 ≤ d) (hk : 1 ≤ K) (hv : 2 
 /-- Let `D = min d V ≥ 2` and let the session and key limits be positive.
 For every SI or SER checker correct on all of `stale d`, each code of `b` bits
 there with `NamesBelow S K V` satisfies this inequality. The rows use session 0.
-The probes use session 0 for two positions and session 1 for more positions. -/
+With two positions, the row probe uses session 0. With more positions, it uses
+session 1. At depth two the bounds for few sessions also use probes in session 1. -/
 theorem window_le_bits (hi : .si ≤ I) (hd : 2 ≤ d) (hk : 1 ≤ K) (hv : 2 ≤ V)
     (hs : 1 ≤ S) (hc : C.Monitors I (Admissible.stale d))
     (hb : C.UsesBits (fun l => Admissible.stale d l ∧ NamesBelow S K V l) b) :
@@ -131,7 +133,7 @@ theorem bounds (hi : .si ≤ I) (hd : 2 ≤ d) (hk : 1 ≤ K) (hv : 2 ≤ V) (hs
   refine ⟨monitors hi d, usesBits_upper I d K V S, fun C hc b hb => ?_⟩
   have hr := (show Level.ra ≤ .si by decide).trans hi
   refine max_le ?_ (max_le ?_ (max_le (needsBits_values hr hd hk hs C hc b hb)
-    (max_le (needsBits_rows hr hd hk hs (show V-2+2 ≤ V by omega) C hc b hb) ?_)))
+    (max_le (needsBits_rows hr hd hs (show V-2+2 ≤ V by omega) C hc b hb) ?_)))
   · obtain ⟨hc',hb'⟩ := updates le_rfl hc hb
     let p : RangeLimits := ⟨(S,K,V),hs,hk,hv⟩
     rcases levels hi with rfl | rfl

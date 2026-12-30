@@ -9,7 +9,7 @@ public import IsolationMonitoring.Isolation.Hierarchy
 
 The rank of a version counts all versions whose writers precede its writer.
 Each rank is below the number of written versions. On differentiated histories
-with resolved reads, a commit order for SI or SER gives an assignment that
+with resolved external reads, a commit order for SI or SER gives an assignment that
 passes all four tests. Thus the search accepts each such history.
 -/
 
@@ -27,11 +27,13 @@ variable {H : History ℕ ℕ} {σ : State} {x y z : Version} {t u v : TxnId}
 theorem Tracks.mem (h : Tracks H σ) (hx : Writer H x u) : x ∈ σ.domain :=
   h.domain.mpr ⟨u, mem_of_writer? hx, Txn.mem_writes.mpr (lastWrite_of_writer? hx)⟩
 
-/-- On a differentiated history, each version in the domain has a writer. -/
-theorem Tracks.writer (h : Tracks H σ) (hd : H.Differentiated) (hx : x ∈ σ.domain) :
+/-- If the tables track a history, each version in the domain has a writer in it. -/
+theorem Tracks.writer (h : Tracks H σ) (hx : x ∈ σ.domain) :
     ∃ u, Writer H x u := by
   obtain ⟨u,hu,hw⟩ := h.domain.mp hx
-  exact ⟨u,(writer?_eq_some_iff hd).mpr ⟨hu,Txn.mem_writes.mp hw⟩⟩
+  cases e : H.writer? x.1 x.2 with
+  | some v => exact ⟨v,e⟩
+  | none => exact (writer?_eq_none_iff.mp e u hu (Txn.mem_writes.mp hw)).elim
 
 /-- On a differentiated history with tables that track it, the first table of
 version pairs tests equality of the two writers. -/
@@ -47,7 +49,7 @@ theorem Tracks.same_iff (h : Tracks H σ) (hd : H.Differentiated)
     exact ⟨u,mem_of_writer? hx,Txn.mem_writes.mpr (lastWrite_of_writer? hx),
       Txn.mem_writes.mpr (lastWrite_of_writer? hy)⟩
 
-private theorem ranks (h : Tracks H σ) (hd : H.Differentiated) [IsStrictTotalOrder TxnId co] :
+private theorem ranks (h : Tracks H σ) [IsStrictTotalOrder TxnId co] :
     ∃ f : Version → ℕ, (∀ x ∈ σ.domain, f x < σ.domain.card) ∧
       (∀ x ∉ σ.domain, f x = 0) ∧
       ∀ {x y u v}, Writer H x u → Writer H y v → (f x < f y ↔ co u v) := by
@@ -68,11 +70,11 @@ private theorem ranks (h : Tracks H σ) (hd : H.Differentiated) [IsStrictTotalOr
     refine ⟨?_,fun hh => Std.Irrefl.irrefl (r := co) p
       ((mem ha ha).mp (hh ((mem ha hb).mpr hpq)))⟩
     intro z hz
-    obtain ⟨w,hw⟩ := h.writer hd (Finset.mem_filter.mp hz).1
+    obtain ⟨w,hw⟩ := h.writer (Finset.mem_filter.mp hz).1
     exact (mem hw hb).mpr (IsTrans.trans _ _ _ ((mem hw ha).mp hz) hpq)
   refine ⟨fun x => (lower x).card, ?_, ?_, ?_⟩
   · intro x hx
-    obtain ⟨u,hu⟩ := h.writer hd hx
+    obtain ⟨u,hu⟩ := h.writer hx
     exact Finset.card_lt_card ⟨Finset.filter_subset _ _,fun hh =>
       Std.Irrefl.irrefl (r := co) u ((mem hu hu).mp (hh hx))⟩
   · intro x hx
@@ -90,7 +92,7 @@ private theorem ranks (h : Tracks H σ) (hd : H.Differentiated) [IsStrictTotalOr
     have he : lower x = lower y := by
       ext z
       by_cases hz : z ∈ σ.domain
-      · obtain ⟨a,ha⟩ := h.writer hd hz
+      · obtain ⟨a,ha⟩ := h.writer hz
         rw [mem ha hx,mem ha hy]
       · simp [lower,hz]
     exact hlt.ne (congrArg Finset.card he)
@@ -112,13 +114,13 @@ private theorem source_path (hd : H.Differentiated) (hr : H.ReadsResolved)
   · obtain ⟨u,hu,hu'⟩ := read ht he
     exact ⟨u,u,hu,.refl,hu'⟩
 
-/-- Let a state track a differentiated history in which all reads have writers.
+/-- Let a state track a differentiated history in which all external reads have writers.
 If the history satisfies SI or SER, the corresponding search accepts. -/
 theorem accepts_of_sat (hi : .si ≤ I) (h : Tracks H σ) (hd : H.Differentiated)
     (hr : H.ReadsResolved) (hs : H ⊨ I) : σ.accepts I = true := by
   obtain ⟨co,hc⟩ := hs
   have := hc.strictTotal
-  obtain ⟨f,hb,hz,lt⟩ := ranks (co := co) h hd
+  obtain ⟨f,hb,hz,lt⟩ := ranks (co := co) h
   have le {x y : Version} {u v : TxnId} (hx : Writer H x u) (hy : Writer H y v)
       (he : f x ≤ f y) : ReflTransGen co u v := by
     by_cases huv : co u v
@@ -139,8 +141,8 @@ theorem accepts_of_sat (hi : .si ≤ I) (h : Tracks H σ) (hd : H.Differentiated
     exact hh.not_ge ((lt hv hu).mpr (hj.ax _ _ _ _ _ hj' hn hw (hp j))).le
   refine State.accepts_of_valid ⟨?_,?_,?_,?_⟩ hb hz
   · intro x hx y hy
-    obtain ⟨u,hu⟩ := h.writer hd hx
-    obtain ⟨v,hv⟩ := h.writer hd hy
+    obtain ⟨u,hu⟩ := h.writer hx
+    obtain ⟨v,hv⟩ := h.writer hy
     rw [h.same_iff hd hu hv, le_antisymm_iff, ← not_lt, ← not_lt, lt hu hv, lt hv hu]
     exact ⟨fun e => Std.Trichotomous.trichotomous (r := co) _ _ e.2 e.1,
       fun e => by subst v; exact ⟨Std.Irrefl.irrefl _,Std.Irrefl.irrefl _⟩⟩
@@ -154,18 +156,18 @@ theorem accepts_of_sat (hi : .si ≤ I) (h : Tracks H σ) (hd : H.Differentiated
   · rintro ⟨x,y⟩ hp z hm hk he
     obtain ⟨t,ht,hx,hy⟩ := (h.observed x y).mp hp
     obtain ⟨u,a,hu,ha,ha'⟩ := source_path hd hr hc ht hx
-    obtain ⟨v,hv⟩ := h.writer hd hm
+    obtain ⟨v,hv⟩ := h.writer hm
     exact limit (hc.mono hi) ht hy hv hk
       (fun _ => .inl ⟨a,(le hv hu he).trans ha,ha'⟩)
   · rintro ⟨x,w⟩ hp z hm hk he
     obtain ⟨t,ht,hx,hw⟩ := (h.update x w).mp hp
-    obtain ⟨v,hv⟩ := h.writer hd hm
+    obtain ⟨v,hv⟩ := h.writer hm
     have hw' : Writer H w t := (writer?_eq_some_iff hd).mpr ⟨ht,Txn.mem_writes.mp hw⟩
     split at he
     · subst I
       exact limit hc ht hx hv hk (fun _ => (lt hv hw').mp he)
     · obtain ⟨y,hy,hy',hle,hlt⟩ := he
-      obtain ⟨u,hu⟩ := h.writer hd hy
+      obtain ⟨u,hu⟩ := h.writer hy
       have hu' : H.toAbs.Writes u w.1 := by
         rw [← show y.1 = w.1 from hy']
         exact Txn.writes_of_lastWrite (lastWrite_of_writer? hu)

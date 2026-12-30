@@ -131,6 +131,8 @@ The suffix `*` selects all modules with the given prefix.
 | `Blind/Bits`, `Blind/Bounds` | Two codes for its states and lower bounds for SI and SER |
 | `Blind/Slots` | Inputs with one bit per gap between writers and a probe for all gaps |
 | `Blind/Lag`, `Blind/LagBits` | An SI and SER checker with lags and a code linear in `V` |
+| `Blind/Wide`, `Blind/Schedule` | SI and SER lower bounds that grow with the keys |
+| `Blind/LagLower` | A lower bound for the states of the checker with lags |
 
 `IsolationMonitoringTest.lean` imports the executable checks and the axiom audit from
 `IsolationMonitoringTest/`. The modules `OptimalCCWindowFew` and `OptimalBlind` test the
@@ -433,6 +435,17 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | Its correctness on `stale d` | `Optimal.Blind.Lag.monitors` |
 | Code linear in `V` for fixed `d, K, S` | `Optimal.Blind.Lag.bits`, `Optimal.Blind.Lag.usesBits` |
 | Correctness, linear code and linear lower bound | `Optimal.Blind.Lag.linear_bounds` |
+| Comparison in `V` for fixed `d ≥ 2`, `K ≥ 4`, `S ≥ 1` | `Optimal.Blind.Lag.monitors_tightBits` |
+| SI and SER bound `(K - 3) * (V - 1)` for `K ≥ 4`, `d, V ≥ 2` | `Optimal.Blind.needsBits_wide` |
+| One bit per data key and gap | `Optimal.Blind.Wide.input`, `Optimal.Blind.Wide.probe_iff` |
+| SI and SER bound from positions in rounds | `Optimal.Blind.needsBits_schedule` |
+| One position per data key and round | `Optimal.Blind.Schedule.input` |
+| SI or SER holds exactly for equal positions | `Optimal.Blind.Schedule.probe_iff` |
+| Shorter lag code | `Optimal.Blind.Lag.packedBits`, `Optimal.Blind.Lag.usesBits_packed` |
+| This code and the bound `(K - 3) * (V - 1)` | `Optimal.Blind.Lag.wide_bounds` |
+| This code within a factor of the bound from rounds | `Optimal.Blind.Lag.schedule_bounds` |
+| Lower bound for the checker with lags alone | `Optimal.Blind.Lag.table_bits` |
+| Equal lag states give equal tables with values | `Optimal.Blind.Lag.same_writes` |
 | Counts of operations, transactions, session slots and distinct keys | `Params`, `History.params` |
 | One constant `c` gives `f p ≤ c * (g p + 1)` for every `p` | `BoundedBy f g` |
 
@@ -1141,7 +1154,11 @@ The second also monitors <code>writerFirst</code> (<code>monitors_writerFirst</c
 <td>Let <code>2 ≤ d</code>, <code>2 ≤ V</code> and <code>1 ≤ S</code>.<br>
 For <code>4 ≤ K</code>, <code>Lag.linear_bounds</code> gives a code of
 <code>Lag.bits d K V S</code> bits and the lower bound <code>max (lower d K V S) (V - 1)</code>.
-Both grow linearly in <code>V</code> for fixed <code>d, K, S</code>.<br>
+Both grow linearly in <code>V</code> for fixed <code>d, K, S</code>
+(<code>Lag.monitors_tightBits</code>).<br>
+For <code>5 ≤ K</code> and <code>4 ≤ V</code>, <code>Lag.schedule_bounds</code> gives a
+code and a lower bound with the factor
+<code>15 * S * K * d * (13 + 4 * Nat.clog 2 (3 * d + 1))</code>.<br>
 For <code>1 ≤ K</code>, <code>bounds</code> gives the second checker a code of
 <code>upper d K V S</code> bits and gives the lower bound <code>lower d K V S</code>.</td>
 </tr>
@@ -1267,8 +1284,11 @@ all of `updateStale 2`.
 - `Admissible.stale d` permits [blind overwrites](#blind-overwrites). For SI and SER,
   `Optimal.Blind.checker I` and `Optimal.Blind.Lag.checker d I` are correct on this set at
   every depth. Fix `d ≥ 2`, `K ≥ 4` and `S ≥ 1`. For `V ≥ 2`, the lag code and lower bound
-  grow linearly in `V` (`Optimal.Blind.Lag.linear_bounds`). The factor depends on `d`, `K`
-  and `S`. No theorem gives one constant factor for all limits.
+  grow linearly in `V` (`Optimal.Blind.Lag.linear_bounds`). `Lag.monitors_tightBits` states
+  this as `TightBits` over the limits `V ≥ 2`. For `K ≥ 5` and `V ≥ 4`, the factor between
+  a code and a lower bound is `15 * S * K * d * (13 + 4 * Nat.clog 2 (3 * d + 1))`
+  (`Optimal.Blind.Lag.schedule_bounds`). It depends on `d`, `K` and `S`, not on `V`.
+  No theorem gives one constant factor for all limits.
 - For the SI front checker and the SER window checker, let `Q` be a subset of `updateStale d`.
   Each input in `Q` must admit the same continuations as one fixed input.
   Let a checker correct on `updateStale d` reach finitely many states on `Q`.
@@ -2066,11 +2086,73 @@ For SI and SER, the extension satisfies the level exactly when `f = g` (`Slots.p
   `K * V * d + (B + S + D + K + 1) * (K * V) + B`.
 - For SI and SER, let `2 ≤ d`, `4 ≤ K`, `2 ≤ V` and `1 ≤ S`. `Lag.linear_bounds` gives
   correctness, this code and the lower bound `max (lower d K V S) (V - 1)`.
+- For SI and SER, fix `2 ≤ d`, `4 ≤ K` and `1 ≤ S`. `Lag.monitors_tightBits` gives
+  correctness and a `TightBits` statement over the limits `V ≥ 2`. The lower bound is
+  `V - 1`. The factor is `K * (d + B + S + D + K + 1)`. The additive term is
+  `Lag.bits d K 1 S`.
+
+**Lower bounds that grow with the keys.** Two more families use session 0 for the input
+and session 1 for the probe.
+
+`Wide.input f` takes a matrix `f` of bits for `m` data keys and `n` rows. It uses the keys
+below `m + 3`: the data keys, the two keys `m` and `m + 1`, and the marker `m + 2`.
+Transaction 0 writes value 0 to all these keys. Row `i` writes value `i + 1` to all keys
+below `m + 2`. It reads value `i` from each of these keys that is not free in the row.
+Data key `k` is free in row `i` when `f k i` is true. Of the keys `m` and `m + 1`, only
+`m + i % 2` is free. The last row also writes the marker. The input belongs to `stale 1`,
+has `Optimal.NamesBelow 1 (m + 3) (n + 1)` and satisfies SER (`Wide.input_spec`).
+
+`Wide.probe g` has `n` transactions. Transaction `i` reads value 0 of the marker and writes
+a new value to each key below `m + 2` that is free for `g` in row `i`. The last also writes
+the marker. The extension belongs to `stale 2` (`Wide.stale_probe`). For SI and SER, it
+satisfies the level exactly when each true bit of `g` is true in `f` (`Wide.probe_iff`).
+
+`Schedule.input f` uses `m` data keys, the `m` keys from `m` to `2 * m - 1` and the marker
+`2 * m`. Transaction 0 writes value 0 to all these keys. Then come `n` rounds of `m`
+positions. In round `r`, data key `k` has the position `f k r` and key `m + j` has the
+position `j`. For each position, one transaction reads the
+last value of the keys at this position and writes the next value. A second transaction
+overwrites these keys without a read. A last transaction reads all keys below `2 * m`.
+It writes these keys and the marker. For `0 < m`, the input belongs to `stale 1`, has
+`Optimal.NamesBelow 1 (2 * m + 1) (2 * n + 2)` and satisfies SER (`Schedule.input_spec`).
+
+`Schedule.probe g` has `n * m` transactions. Each reads value 0 of the marker and writes a
+new value to the keys that `g` gives to its position. The last also writes the marker.
+For `0 < m`, the extension belongs to `stale 2` (`Schedule.stale_probe`). For `2 ≤ m`, SI
+or SER holds for the extension exactly when `f = g` (`Schedule.probe_iff`).
+
+- For SI and SER, let `2 ≤ d`, `4 ≤ K`, `2 ≤ V` and `1 ≤ S`. By `needsBits_wide`, each
+  checker correct on all of `stale d` needs at least `(K - 3) * (V - 1)` bits there with
+  `Optimal.NamesBelow S K V`.
+- For SI and SER, let `2 ≤ d`, `2 ≤ m`, `1 ≤ n`, `2 * m + 1 ≤ K`, `2 * n + 2 ≤ V` and
+  `1 ≤ S`. `needsBits_schedule` gives the lower bound `Nat.clog 2 (m ^ (m * n))` bits
+  for the same checkers and class.
+- For all limits, `Lag.usesBits_packed` gives the lag checker a code of
+  `Lag.packedBits d K V S` bits on this class. Let `D = K * d` and
+  `B' = Lag.blockBits D S = min (S * D + D * D) (2 * (S * D) * Nat.clog 2 (D + 1))`.
+  The code has `K * V * d + (B' + Nat.clog 2 S + D + K + 1) * (K * V) + B'` bits.
+  It is at most `Lag.bits d K V S` (`Lag.packedBits_le_bits`).
+- For SI and SER, let `2 ≤ d`, `4 ≤ K`, `2 ≤ V` and `1 ≤ S`, and let
+  `W = (K - 3) * (V - 1)`. `Lag.wide_bounds` gives correctness, this code, the lower
+  bound `max (lower d K V S) W` and
+  `Lag.packedBits d K V S ≤ 8 * (d + B' + Nat.clog 2 S + D + K + 1) * W + B'`.
+- For SI and SER, let `2 ≤ d`, `5 ≤ K`, `4 ≤ V` and `1 ≤ S`. Let `m = (K - 1) / 2`,
+  `n = (V - 2) / 2` and `L = Nat.clog 2 (m ^ (m * n))`. `Lag.schedule_bounds` gives
+  correctness, this code, the lower bound `L` and
+  `Lag.packedBits d K V S ≤ 15 * (S * (K * d)) * (13 + 4 * Nat.clog 2 (3 * d + 1)) * L`.
+- `Lag.table_bits` bounds the lag checker alone, for each level parameter. Let `1 ≤ d`,
+  `1 ≤ S`, `2 ≤ V`, `1 ≤ q` and `m + q ≤ K`. Each code of `Lag.checker d I` on `stale d`
+  with `Optimal.NamesBelow S K V` has at least `q * (V - 1) * (m + S)` bits.
+  This result is not a lower bound for other correct checkers.
 
 Thus for fixed `d ≥ 2`, `K ≥ 4` and `S ≥ 1`, the code and lower bound grow linearly in `V`.
 The factor between the code and the lower bound depends on `d`, `K` and `S`.
+For `K ≥ 5` and `V ≥ 4`, `Lag.schedule_bounds` gives a code and a lower bound with the
+factor `15 * S * K * d * (13 + 4 * Nat.clog 2 (3 * d + 1))`.
 For fixed `d ≥ 2`, `1 ≤ K ≤ 3` and `S ≥ 1`, the lower bound in `bounds` grows as `log V`.
 The lag code is linear in `V`. No theorem gives matching bounds in this range.
+For `V ≥ 2`, `Lag.table_bits` with `q = 1` and `m = K - 1` shows that each code of the lag
+checker has at least `(V - 1) * (K - 1 + S)` bits there.
 Neither checker has a bound on the time or work space of a step or verdict.
 
 On `Admissible.updateStale d`, fix `K ≥ 1`, `S ≥ 1` and `d ≥ 2`.

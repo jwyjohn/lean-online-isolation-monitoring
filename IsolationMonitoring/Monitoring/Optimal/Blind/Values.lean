@@ -98,13 +98,18 @@ theorem needsBits_values (hi : .ra ≤ I) (hd : 2 ≤ d) (hk : 1 ≤ K) (hs : 1 
   have := Nat.clog_le_of_le_pow hv
   omega
 
-/-- Suppose `2 ≤ d`, `1 ≤ K`, `1 ≤ S` and `a+2 ≤ V`. Let a checker monitor a level
+/-- Suppose `2 ≤ d`, `1 ≤ S` and `a+2 ≤ V`. Let a checker monitor a level
 from RA through SER on all of `stale d`. A code on that set with `NamesBelow S K V`
-satisfies this bound on the number of rows. Both rows and the probe use session 0. -/
-theorem rows_card (hi : .ra ≤ I) (hd : 2 ≤ d) (hk : 1 ≤ K) (hs : 1 ≤ S) (hv : a+2 ≤ V)
+satisfies this bound for every `K`. For positive `K`, both rows and the probe use session 0. -/
+theorem rows_card (hi : .ra ≤ I) (hd : 2 ≤ d) (hs : 1 ≤ S) (hv : a+2 ≤ V)
     (C : OnlineChecker ℕ ℕ) (hc : C.Monitors I (Admissible.stale d))
     (hh : C.UsesBits (fun l => Admissible.stale d l ∧ NamesBelow S K V l) b) :
     (a+1)^K ≤ (2^b * (K+1)^K) * 2^b := by
+  by_cases hz : K = 0
+  · subst K
+    rw [Nat.pow_zero,Nat.pow_zero,Nat.mul_one]
+    exact Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _)
+  have hk : 1 ≤ K := by omega
   obtain ⟨enc,henc⟩ := hh
   let old (x : Table (Fin K) a) (k : Fin K) := (x k).val
   let new (s : Finset (Fin K)) (y : Table (Fin K) a) (k : Fin K) :=
@@ -136,15 +141,16 @@ theorem rows_card (hi : .ra ≤ I) (hd : 2 ≤ d) (hk : 1 ≤ K) (hs : 1 ≤ S) 
         diff hb k (eq.symm.trans (e₂.mp (e.mp (e₁.mpr rfl))).symm)⟩
   simpa using two_codes f g step sep
 
-/-- Under the conditions of `rows_card`, each checker correct on all of `stale d`
+/-- Suppose `2 ≤ d`, `1 ≤ S` and `a+2 ≤ V`. Each checker correct on all of `stale d`
 for a level from RA through SER needs this many bits there with `NamesBelow S K V`.
-The counted writes and the read probe use session 0. -/
-theorem needsBits_rows (hi : .ra ≤ I) (hd : 2 ≤ d) (hk : 1 ≤ K) (hs : 1 ≤ S)
+For positive `K`, the counted writes and the read probe use session 0.
+For `K = 0` the bound is zero. -/
+theorem needsBits_rows (hi : .ra ≤ I) (hd : 2 ≤ d) (hs : 1 ≤ S)
     (hv : a+2 ≤ V) :
     NeedsBits I (Admissible.stale d) (fun l => Admissible.stale d l ∧ NamesBelow S K V l)
       ((Nat.clog 2 ((a+1)^K) - Nat.clog 2 ((K+1)^K) + 1) / 2) := by
   intro C hc b hb
-  have h := rows_card hi hd hk hs hv C hc hb
+  have h := rows_card hi hd hs hv C hc hb
   have h' := h.trans (Nat.mul_le_mul_right (2^b) (Nat.mul_le_mul_left (2^b)
     (Nat.le_pow_clog Nat.one_lt_two ((K+1)^K))))
   rw [← Nat.pow_add, ← Nat.pow_add] at h'

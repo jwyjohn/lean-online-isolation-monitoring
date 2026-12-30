@@ -14,8 +14,9 @@ the first reads the preceding values of two keys. The third key can take an
 extra write between the two transactions. The sequence of these keys encodes
 one bit per gap. Consecutive gaps have different keys.
 
-The first and last transactions also write key 3. A probe in session 1 reads
-the first value of key 3 at each step. Its last transaction also writes key 3.
+The first and last transactions of the input also write key 3. A probe in session 1
+reads the first value of key 3 at each step. If the probe is nonempty, its last
+transaction also writes key 3.
 The extension belongs to `stale 2`. For a matching probe a serial order exists.
 At SI the conflict rule forces every probe write into the gap with its own index.
 Thus a probe succeeds for SI or SER exactly when the bit vectors agree.
@@ -90,7 +91,7 @@ def put (g : Fin n → Bool) (i : ℕ) : Arrival ℕ ℕ :=
 /-- The initial transaction and `n` rows, all in session 0. -/
 def input (f : Fin n → Bool) := initial :: (List.range n).map (row f)
 
-/-- The `n` writes of the probe in session 1. -/
+/-- The `n` transactions of the probe in session 1. -/
 def probe (g : Fin n → Bool) := (List.range n).map (put g)
 
 private theorem letters (f : Fin n → Bool) (i : ℕ) :
@@ -325,7 +326,9 @@ private theorem data (f g : Fin n → Bool) (hi : i ≤ n) (hk : k < 3) :
   | zero => exact (initial_write k).trans (ite_eq_left (by omega))
   | succ i => simp [input,row_write,hk]
 
-private theorem no_middle {H : History ℕ ℕ} {co : TxnId → TxnId → Prop}
+/-- In an SI commit order, let `z` read key `k` from `x` and write `k`.
+If another writer `y` of `k` follows `x`, it cannot precede `z`. -/
+theorem no_middle {H : History ℕ ℕ} {co : TxnId → TxnId → Prop}
     {x y z : TxnId} (hc : IsCommitOrder .si H.toAbs co) (hr : H.toAbs.wrK k x z)
     (hy : H.toAbs.Writes y k) (hz : H.toAbs.Writes z k) (ha : co x y) : ¬ co y z := by
   have := hc.strictTotal
@@ -380,44 +383,60 @@ private theorem ends {co : TxnId → TxnId → Prop}
     apply Txn.writes_of_lastWrite (v := i+1+1+i)
     simp [put_write]
 
-private theorem advance {co : TxnId → TxnId → Prop}
-    (hc : IsCommitOrder .si (hist f g).toAbs co) (hi : i < n) (hj : j+1 < n)
-    (h : co (R i) (P j)) : co (R (i+1)) (P (j+1)) := by
+/-- In an SI order, take indices `cut i` of session 0 and the first `n` transactions
+of session 1. For positive `n`, let the first of these transactions follow `cut 0`
+and let the last not follow `cut n`. Suppose that placing transaction `j` between
+`cut i` and `cut (i+1)` implies `Q i j` for indices below `n`. If consecutive
+transactions cannot both satisfy `Q` there, then `Q i i` holds at each index below `n`. -/
+theorem forced {H : History ℕ ℕ} {co : TxnId → TxnId → Prop} {Q : ℕ → ℕ → Prop}
+    (cut : ℕ → ℕ) (hc : IsCommitOrder .si H.toAbs co)
+    (hp : ∀ j < n, (⟨1,j⟩ : TxnId) ∈ H)
+    (first : 0 < n → co ⟨0,cut 0⟩ ⟨1,0⟩)
+    (last : ∀ j, j+1 = n → ¬ co ⟨0,cut n⟩ ⟨1,j⟩)
+    (gap : ∀ i < n, ∀ j < n, co ⟨0,cut i⟩ ⟨1,j⟩ →
+      co ⟨1,j⟩ ⟨0,cut (i+1)⟩ → Q i j)
+    (apart : ∀ i < n, ∀ j, j+1 < n → Q i j → ¬ Q i (j+1)) :
+    ∀ i < n, Q i i := by
   have := hc.strictTotal
-  have hp : co (P j) (P (j+1)) :=
-    hc.rel_le _ _ (.inl ⟨rfl,Nat.lt_succ_self j,(txn_one f g hj).1⟩)
+  let A (i : ℕ) := R (cut i)
+  have advance (i j : ℕ) (hi : i < n) (hj : j+1 < n)
+      (h : co (A i) (P j)) : co (A (i+1)) (P (j+1)) := by
+    have he : co (P j) (P (j+1)) :=
+      hc.rel_le _ _ (.inl ⟨rfl,Nat.lt_succ_self j,hp _ hj⟩)
+    by_contra hn
+    have hb : co (P (j+1)) (A (i+1)) := by
+      by_contra h'
+      exact (show P (j+1) ≠ A (i+1) by simp [P,A,R])
+        (Std.Trichotomous.trichotomous _ _ h' hn)
+    exact apart i hi j hj (gap i hi j (by omega) h (IsTrans.trans _ _ _ he hb))
+      (gap i hi _ hj (IsTrans.trans _ _ _ h he) hb)
+  have move (a b p : ℕ) (ha : a+p ≤ n) (hb : b+p < n) (h : co (A a) (P b)) :
+      co (A (a+p)) (P (b+p)) := by
+    induction p with
+    | zero => exact h
+    | succ p ih =>
+      exact advance (a+p) (b+p) (by omega) hb (ih (by omega) (by omega))
+  intro i hi
+  have lo : co (A i) (P i) := by
+    simpa using move 0 0 i (by omega) (by omega) (first (by omega))
+  apply gap i hi i hi lo
   by_contra hn
-  have hb : co (P (j+1)) (R (i+1)) := by
+  have he : co (A (i+1)) (P i) := by
     by_contra he
-    exact (show P (j+1) ≠ R (i+1) by simp [P,R])
-      (Std.Trichotomous.trichotomous _ _ he hn)
-  have h₁ := gap_key hc hi (Nat.lt_of_succ_lt hj) h (IsTrans.trans _ _ _ hp hb)
-  have h₂ := gap_key hc hi hj (IsTrans.trans _ _ _ h hp) hb
-  exact letter_ne g j (h₁.symm.trans h₂)
+    exact (show P i ≠ A (i+1) by simp [P,A,R]) (Std.Trichotomous.trichotomous _ _ hn he)
+  have h := move (i+1) i (n-(i+1)) (by omega) (by omega) he
+  rw [show i+1+(n-(i+1)) = n by omega] at h
+  exact last _ (by omega) h
 
 /-- If the extension with the probe in session 1 satisfies SI, the vector of
 the input in session 0 equals the vector of the probe. -/
 theorem eq_of_sat (hs : ofTrace (input f ++ probe g) ⊨ .si) : f = g := by
   obtain ⟨co,hc⟩ := hs
-  have := hc.strictTotal
-  have move (a b p : ℕ) (ha : a+p ≤ n) (hb : b+p < n) (h : co (R a) (P b)) :
-      co (R (a+p)) (P (b+p)) := by
-    induction p with
-    | zero => exact h
-    | succ p ih =>
-      exact advance hc (i := a+p) (j := b+p) (by omega) hb (ih (by omega) (by omega))
   apply letter_injective
-  intro i hi
-  have lo : co (R i) (P i) := by
-    simpa using move 0 0 i (by omega) (by omega) (starts hc (show 0 < n by omega)).2
-  apply gap_key hc hi hi lo
-  by_contra hn
-  have he : co (R (i+1)) (P i) := by
-    by_contra he
-    exact (show P i ≠ R (i+1) by simp [P,R]) (Std.Trichotomous.trichotomous _ _ hn he)
-  have h := move (i+1) i (n-(i+1)) (by omega) (by omega) he
-  rw [show i+1+(n-(i+1)) = n by omega] at h
-  exact ends hc (by omega) h
+  exact forced (Q := fun i j => letter f i = letter g j) id hc
+    (fun _ hj => (txn_one f g hj).1) (fun h => (starts hc h).2) (fun _ => ends hc)
+    (fun _ hi _ hj => gap_key hc hi hj)
+    (fun _ _ j _ h e => letter_ne g j (h.symm.trans e))
 
 /-- At SI and SER, the session 1 probe succeeds after the session 0 input
 exactly when the two bit vectors of length `n` agree. -/
@@ -567,7 +586,8 @@ theorem states {d : ℕ} (hd : 2 ≤ d) (f g : Fin n → Bool) :
     OnlineChecker.SameFutures (Admissible.stale d) (input f) (input g) ∧
     (windowChecker d).Monitors .cc (Admissible.stale d) ∧
     (windowChecker d).run (input f) = (windowChecker d).run (input g) ∧
-    ∀ I : Level, .si ≤ I → ∀ C : OnlineChecker ℕ ℕ, C.Monitors I (Admissible.stale d) →
+    ∀ I : Level, .si ≤ I → ∀ C : OnlineChecker ℕ ℕ,
+      C.Monitors I (Admissible.stale d) →
       (C.run (input f) = C.run (input g) ↔ f = g) := by
   refine ⟨CC.Window.sameFutures_of_versions ((input_spec f).1.mono (by omega))
     ((input_spec g).1.mono (by omega)) (versions_eq f g),CC.Window.monitors d,
