@@ -51,6 +51,10 @@ time and space complexity. The monitoring modules state and prove results about 
   Keep the definition after the proof and name its proof in the docstring.
 - Use structural recursion for recursive executable definitions. Supply computable decision
   procedures for predicates tested with `decide`.
+- In an executable definition, sort with `sortList` or `sortFinset` from
+  `Foundations/FinsetSort.lean`. For a state structure with a field that is a finite set, write
+  a `DecidableEq` instance that compares the fields. Then `decide +kernel` can evaluate the
+  checker on a closed input.
 - Import each library module in `IsolationMonitoring.lean` and each test module in
   `IsolationMonitoringTest.lean`. Also add an `import all` line for each library module to
   `IsolationMonitoringTest/Audit.lean`. The audit fails if an imported library module lacks a full
