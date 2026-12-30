@@ -22,6 +22,11 @@ anti-dependency gives two sources the same rank on key 1 after expansion.
 The probes of three rounds test all eight choices between two groups of keys.
 For small windows with `V = d`, `countStates` counts distinct states by applying
 the SER step until the set of states stops growing.
+
+The schedules test window orders, write times, blocks and groups of readers. The rows of
+letters test two orders of an old value and a new value relative to zero.
+At depth two, `pairAgrees` compares the checker with bit tests with reference
+search. It also compares its state with the packed SER window state.
 -/
 
 namespace IsolationMonitoring.OptimalSERWindow
@@ -220,6 +225,72 @@ def probeChoice (t i j : Fin 2) : Bool :=
   (List.finRange 2).all fun j => probeChoice t i j
 #guard fullBits 3 3 3 4 = 114
 #guard jointBits 3 3 4 = 9
+
+/-! ### Choices of times, blocks, groups and letters -/
+
+open SI.Front (timeSchedule blockSchedule)
+
+/-- Check both verdicts of a path test against reference search for SER. -/
+def pathTest (d : ℕ) (l r w : List (Arrival ℕ ℕ)) : Bool :=
+  Reference.search .ser (ofTrace l) && Reference.search .ser (ofTrace r) &&
+    agrees d (l ++ w) && agrees d (r ++ w) &&
+    (checker d).verdictAfter (l ++ w) && !(checker d).verdictAfter (r ++ w)
+
+#guard pathTest 2
+  (Optimal.LowerBound.Rounds.chain (K := 1) (d := 2) (fun _ => Equiv.refl _) 2)
+  (Optimal.LowerBound.Rounds.chain (K := 1) (d := 2) (fun _ => Equiv.swap 0 1) 2)
+  (Optimal.LowerBound.Rounds.orderProbe 0 (0 : Fin 1) (0 : Fin 2) 1)
+#guard pathTest 2 (timeSchedule (d := 2) (m := 1) (fun _ _ => 0)).trace
+  (timeSchedule (d := 2) (m := 1) (fun _ _ => 1)).trace [read 1 (1,1),read 1 (0,0)]
+#guard pathTest 2 (blockSchedule (d := 2) (B := 1) (m := 1) (fun _ _ _ _ => false)).trace
+  (blockSchedule (d := 2) (B := 1) (m := 1) (fun _ _ _ _ => true)).trace
+  [read 2 (1,1),read 2 (0,0)]
+#guard pathTest 2 (groupSchedule (B := 1) (m := 1) (S := 1) 2 (fun _ _ => 0)).trace
+  (groupSchedule (B := 1) (m := 1) (S := 1) 2 (fun _ _ => 1)).trace
+  [change 1 1 0,read 1 (0,0)]
+
+/-- One letter before zero and the other letter after zero. -/
+def letters (x y : Fin 2) : List (Arrival ℕ ℕ) :=
+  SI.Front.Rows.trace (SI.Front.Rows.both (K := 1) (q := 1) (a := 1)
+    (fun _ => x) Finset.univ (fun _ => y))
+
+#guard pathTest 3 (letters 0 1) (letters 1 0) [read 1 (0,1),read 1 (0,0)]
+
+/-! ### Two values per key -/
+
+/-- Test both state equations and the SER verdict at each prefix. -/
+def pairAgrees (l : List (Arrival ℕ ℕ)) : Bool :=
+  l.inits.all fun p =>
+    let σ : Option State := (checker 2).run p
+    let τ : Option (SI.Front.Core ℕ ℕ) := (SI.Front.checker ℕ ℕ 2).run (expand p)
+    let ρ : Option (SI.Front.Core ℕ ℕ) := Pair.pairChecker.run p
+    decide (updateStale 2 p) &&
+      (Pair.pairChecker.verdictAfter p == Reference.search .ser (ofTrace p)) &&
+      decide (ρ = σ.map Pair.pack) && decide (τ = σ.map Pair.toFront)
+
+#guard (Pair.tails 2 0 2).card = 7
+#guard decide (∀ p ∈ Pair.tails 2 0 2, Reference.search .ser (ofTrace p) ∧ pairAgrees p)
+#guard [linked,writeSkew,cycle,expired,Examples.lostUpdate.arrivals].all pairAgrees
+#guard !Pair.pairChecker.verdictAfter writeSkew
+#guard Pair.pairChecker.verdictAfter (repeated 300)
+#guard decide (Pair.pairChecker.run (repeated 1) = Pair.pairChecker.run (repeated 200))
+
+/-- The values at key zero differ only at bit twelve. A later key uses bit zero. -/
+def twoPairs := Pair.duo 0 7 4103 ++ Pair.duo 1 1 0
+
+#guard pairAgrees (twoPairs ++ [read 0 (0,7)])
+#guard pairAgrees (twoPairs ++ [read 0 (0,4103)])
+#guard !Pair.pairChecker.verdictAfter (twoPairs ++ [read 0 (0,7)])
+#guard Pair.pairChecker.verdictAfter (twoPairs ++ [read 0 (0,4103)])
+#guard match (checker 2).run twoPairs with
+  | none => false
+  | some σ =>
+    Pair.entry σ 0 0 == some 4103 && Pair.entry σ 0 1 == some 7 &&
+    Pair.entry σ 1 2 == none && (Pair.pack σ).window 0 == [12,1] &&
+    (Pair.pack σ).window 1 == [0,0] &&
+    decide (.version 0 1 ∈ Pair.labels σ (.ver (0,7))) &&
+    decide (.readers 1 ∈ Pair.labels σ (.rg (1,0))) &&
+    decide ((.last 0,0) ∈ Pair.links σ ∧ (.readers 1,0) ∈ Pair.links σ)
 
 /-! ### Direct counts with all versions in the windows -/
 
