@@ -60,7 +60,7 @@ The library is in `IsolationMonitoring/`. The root `IsolationMonitoring.lean` im
 | `Monitoring/Optimal/CC/` | CC checkers for one key, many keys and a window of versions |
 | `Monitoring/Optimal/SI/` | One key for SI and SER, many keys and a window of versions for SI |
 | `Monitoring/Optimal/SER/` | SER checkers for many keys and a window of versions |
-| `Monitoring/Optimal/Blind/` | Examples and lower bounds when inputs can have blind overwrites |
+| `Monitoring/Optimal/Blind/` | Blind overwrites: examples, bounds and a checker for SI and SER |
 
 These modules under `Monitoring/Optimal/` give the window bounds.
 The suffix `*` selects all modules with the given prefix.
@@ -109,6 +109,9 @@ The suffix `*` selects all modules with the given prefix.
 | `Blind/Example` | A blind overwrite and a comparison of CC, SI and SER states at depth two |
 | `Blind/Values` | Lower bounds from RA through SER and failure of the update bound at depth two |
 | `Blind/Joint` | Lower bounds from CC through SER on `Admissible.stale d` from joint writes |
+| `Blind/Checker`, `Blind/Tables` | An SI and SER checker with five tables of versions |
+| `Blind/Rank`, `Blind/Correct` | Correctness of this checker on all writer-first inputs |
+| `Blind/Bits`, `Blind/Bounds` | Two codes for its states and a comparison of bit bounds |
 
 `IsolationMonitoringTest.lean` imports the executable checks and the axiom audit from
 `IsolationMonitoringTest/`. The modules `OptimalCCWindowFew` and `OptimalBlind` test the
@@ -358,6 +361,14 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | Target test at CC through SER | `Optimal.Blind.joint_probe_level` |
 | Joint writes in one session that satisfy SER | `Optimal.Blind.joint_spec` |
 | Lower bound from joint writes at CC through SER | `Optimal.Blind.needsBits_joint` |
+| SI and SER checker with five tables of versions | `Optimal.Blind.checker` |
+| Meaning of the five tables | `Optimal.Blind.Tracks`, `Optimal.Blind.tracks_run` |
+| Correctness on all writer-first inputs | `Optimal.Blind.monitors_writerFirst` |
+| Code for its states on all inputs with name limits | `Optimal.Blind.usesBits_names` |
+| Smaller of two codes on `stale d` with name limits | `Optimal.Blind.usesBits_upper` |
+| Correctness, code and lower bound on `stale d` | `Optimal.Blind.bounds` |
+| Failure of the update bound at each depth from two | `Optimal.Blind.joint_gap` |
+| Bits for correctness on all writer-first inputs | `Optimal.Blind.writerFirst_bits` |
 | Counts of operations, transactions, session slots and distinct keys | `Params`, `History.params` |
 | One constant `c` gives `f p ≤ c * (g p + 1)` for every `p` | `BoundedBy f g` |
 
@@ -1148,8 +1159,9 @@ all of `updateStale 2`.
   For `d ≥ 2`, the library gives no general formula for the exact number of states
   that these checkers reach on this class.
 - `Admissible.stale d` permits [blind overwrites](#blind-overwrites). For `d ≥ 2`,
-  the library gives lower bounds for SI and SER on this larger set. It has no SI or SER
-  checker correct on the whole set with a bit bound under the name limits.
+  the library gives lower bounds for SI and SER on this larger set. `Optimal.Blind.checker`
+  is correct for SI and SER on the whole set and has a bit bound under the name limits.
+  The library does not prove that a checker reaches the lower bounds there.
 - For the SI front checker and the SER window checker, let `Q` be a subset of `updateStale d`.
   Each input in `Q` must admit the same continuations as one fixed input.
   Let a checker correct on `updateStale d` reach finitely many states on `Q`.
@@ -1715,6 +1727,42 @@ Each bound requires correctness for the given level on all of `stale d`.
   It satisfies the level exactly when the source writer omitted the target key
   (`joint_probe_level`). The proof uses
   `sat_diagonal` to show that the extension then satisfies SER.
+
+**A checker for all writer-first inputs.** `checker I` keeps five finite tables: the
+versions that each session read or wrote, and four relations on versions (`Tracks`,
+`tracks_run`). The verdict searches for ranks of the written versions that pass the four
+tests of `State.Valid`. It uses the SER tests for `I = .ser` and the SI tests otherwise.
+For SI and SER, `monitors_writerFirst` proves correctness on all of
+`Admissible.writerFirst`, thus on `stale d` for every `d` (`monitors`).
+The step and the verdict do not use `d`.
+
+On all inputs with `Optimal.NamesBelow S K V`, `usesBits_names` gives a code of
+`bits K V S = S * (K * V) + 4 * (K * V) ^ 2` bits. On `stale d` with these limits,
+`usesBits_upper` gives `upper d K V S = min (bits K V S) (compactBits d K V S)` bits.
+Here `compactBits d K V S` is `S * (K * V) + 3 * (S * (K * V)) * Nat.clog 2 (K * V + 2)`
+plus `(1 + min d V) * (K * V * K) * Nat.clog 2 (V + 1)`.
+These bounds count the reached states. No theorem bounds the time or the work space of
+the verdict.
+
+For SI and SER, let `2 ≤ d`, `1 ≤ K`, `2 ≤ V` and `1 ≤ S`. Then `bounds` gives correctness
+on all of `stale d`, the code of `upper d K V S` bits and the lower bound `lower d K V S`
+for each checker correct for the level on all of `stale d`. Here `lower d K V S` is the
+maximum of five numbers: `SI.Front.allDepthLower d K V S`, `jointBits d K V`, the bound
+of `needsBits_values`, the bound of `needsBits_rows` for `a = V - 2`, and
+`K * min d V * Nat.clog 2 (V + 1)` divided by `c` and rounded up (`window_le_bits`).
+The factor `c` is 73 for `min d V = 2` and 353 otherwise.
+For fixed `d`, `K` and `S`, the formula of `lower` grows as `log V`
+and the formula of `upper` grows as `V * log V`. The library does not prove that a checker
+reaches the lower bound on `stale d`.
+
+- Fix `d ≥ 2`, `S ≥ 1` and constants `c` and `c'`. By `joint_gap`, some `N ≥ 2` works for
+  all `V ≥ N` and all levels from CC through SER. No checker correct for such a level on
+  all of `stale d` has a code of `c * SI.Front.allDepthGrowth d (2 * V) V S + c'` bits on
+  the inputs there with `Optimal.NamesBelow S (2 * V) V`.
+- For each level from CC through SER, let `d`, `K` and `S` be positive. Each checker
+  correct for the level on all of `Admissible.writerFirst` needs
+  `Nat.clog 2 ((Nat.factorial V) ^ K)` bits on `stale d` with `Optimal.NamesBelow S K V`
+  (`writerFirst_bits`). Thus `checker I` needs this number of bits there (`checker_bits`).
 
 #### Bounds with fixed limits
 

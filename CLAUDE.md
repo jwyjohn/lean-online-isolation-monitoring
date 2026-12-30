@@ -88,4 +88,4 @@ time and space complexity. The monitoring modules state and prove results about 
 - `Monitoring/Staleness/`: a checker for bounded arrival staleness and its state size.
 - `Monitoring/VectorTime/`: explicit vector times and counts of entry changes.
 - `Monitoring/Optimal/`: online checkers for CC, SI and SER that reach space lower bounds.
-  `Blind/` gives lower bounds for inputs with blind overwrites.
+  `Blind/` gives lower bounds and a checker for SI and SER on inputs with blind overwrites.

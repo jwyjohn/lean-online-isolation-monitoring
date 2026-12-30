@@ -97,8 +97,14 @@ import all IsolationMonitoring.Monitoring.Staleness.LowerBoundSessions
 import all IsolationMonitoring.Monitoring.VectorTime.Basic
 import all IsolationMonitoring.Monitoring.VectorTime.Family
 import all IsolationMonitoring.Monitoring.Optimal.Basic
+import all IsolationMonitoring.Monitoring.Optimal.Blind.Bits
+import all IsolationMonitoring.Monitoring.Optimal.Blind.Bounds
+import all IsolationMonitoring.Monitoring.Optimal.Blind.Checker
+import all IsolationMonitoring.Monitoring.Optimal.Blind.Correct
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Example
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Joint
+import all IsolationMonitoring.Monitoring.Optimal.Blind.Rank
+import all IsolationMonitoring.Monitoring.Optimal.Blind.Tables
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Values
 import all IsolationMonitoring.Monitoring.Optimal.Bridge
 import all IsolationMonitoring.Monitoring.Optimal.CC.Checker
