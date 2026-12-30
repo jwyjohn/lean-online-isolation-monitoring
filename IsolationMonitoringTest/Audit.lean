@@ -175,6 +175,7 @@ import all IsolationMonitoring.Monitoring.Optimal.SER.WindowExactState
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowExamples
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowModel
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowPorts
+import all IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeAll
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeCode
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeFew
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeGap

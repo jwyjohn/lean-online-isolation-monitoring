@@ -173,6 +173,7 @@ public import IsolationMonitoring.Monitoring.Optimal.SER.WindowExactState
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowExamples
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowModel
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowPorts
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeAll
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeCode
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeFew
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeGap

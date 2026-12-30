@@ -32,6 +32,10 @@ search. It also compares its state with the packed SER window state.
 One transaction writes one key in each of 16 inputs. At depth two the window
 checker keeps 16 states on these inputs. The checker with bit tests keeps one.
 The code bounds also separate the two checkers on `SI.Within 2 1 65536 1`.
+
+`checkPrefixes` compares `allDepthChecker` with SER search at depths zero to three.
+On `optionalWrites` the SER window checker reaches one state at depth zero and
+16 states at depth one. The selected checker reaches one state at both depths.
 -/
 
 namespace IsolationMonitoring.OptimalSERWindow
@@ -40,10 +44,13 @@ open History Admissible Optimal.SER.Window
 open Optimal.SER (writeSkew)
 open Probes (read update)
 
-/-- Test the promise and the reference verdict at each prefix. -/
-def agrees (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
+/-- Check the promise and compare a checker with SER search at every prefix. -/
+def checkPrefixes (C : ℕ → OnlineChecker ℕ ℕ) (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
   l.inits.all fun p => decide (updateStale d p) &&
-    (checker d).verdictAfter p == Reference.search .ser (ofTrace p)
+    (C d).verdictAfter p == Reference.search .ser (ofTrace p)
+
+/-- Test the window checker against SER search on each prefix. -/
+def agrees (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool := checkPrefixes checker d l
 
 /-- Session `s` replaces version `v` of key `k` with version `v + 1`. -/
 def change (s k v : ℕ) : Arrival ℕ ℕ := ⟨s, ⟨[.read k v, .write k (v + 1)]⟩⟩
@@ -301,8 +308,7 @@ def twoPairs := Pair.duo 0 7 4103 ++ Pair.duo 1 1 0
 
 /-- Check the promise and compare the selected SER checker with search at every prefix. -/
 def rangeAgrees (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
-  l.inits.all fun p => decide (updateStale d p) &&
-    (rangeChecker d).verdictAfter p == Reference.search .ser (ofTrace p)
+  checkPrefixes rangeChecker d l
 
 #guard [2,3].all fun d =>
   [linked,writeSkew,expired].all (rangeAgrees d) &&
@@ -327,6 +333,32 @@ example : Pair.pairChecker.UsesBits (SI.Within 2 1 65536 1) 15 ∧
     ¬ (checker 2).UsesBits (SI.Within 2 1 65536 1) 15 := by
   refine ⟨(Pair.usesBits 1 65536 1).mono_bits (by decide),fun h => ?_⟩
   exact (show 2^15 < 65536^1 by decide).not_ge (front_values_card (by decide) le_rfl h)
+
+/-! ### The SER checker at all depths -/
+
+/-- Two sessions read their own writes. Session zero also replaces its first value. -/
+def selfReads : List (Arrival ℕ ℕ) :=
+  [⟨0, ⟨[.write 0 0, .read 0 0, .write 0 1]⟩⟩, ⟨1, ⟨[.write 1 1, .read 1 1]⟩⟩]
+
+#guard checkPrefixes allDepthChecker 0 selfReads
+#guard checkPrefixes allDepthChecker 1 (selfReads ++ [read 1 (0,1), change 1 0 1, read 0 (0,2)])
+#guard [2,3].all fun d =>
+  [linked,writeSkew,expired].all (checkPrefixes allDepthChecker d) &&
+    (allDepthChecker d).verdictAfter linked && !(allDepthChecker d).verdictAfter writeSkew
+#guard checkPrefixes allDepthChecker 3 (letters 0 1 ++ [read 1 (0,1),read 1 (0,0)])
+#guard checkPrefixes allDepthChecker 3 (letters 1 0 ++ [read 1 (0,1),read 1 (0,0)])
+
+/-- For each of two keys, omit the write or write one of three values in its own session. -/
+def optionalWrites : List (List (Arrival ℕ ℕ)) :=
+  let choices (k : ℕ) : List (List (Arrival ℕ ℕ)) :=
+    [] :: (List.range 3).map fun v => [⟨k, ⟨[.write k v]⟩⟩]
+  (choices 0).flatMap fun l => (choices 1).map fun r => l ++ r
+
+#guard [0,1].all fun d => optionalWrites.all fun l =>
+  decide (SI.Within d 2 3 2 l) && checkPrefixes allDepthChecker d l
+#guard (optionalWrites.map (checker 0).run).toFinset.card = 1
+#guard (optionalWrites.map (checker 1).run).toFinset.card = 16
+#guard [0,1].all fun d => (optionalWrites.map (allDepthChecker d).run).toFinset.card == 1
 
 /-! ### Direct counts with all versions in the windows -/
 
