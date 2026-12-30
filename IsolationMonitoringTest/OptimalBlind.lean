@@ -265,4 +265,40 @@ def oneChoice (b : Bool) : Lag.Choices.Bits 0 0 1 3 :=
     Reference.search .ser (ofTrace u)) &&
   decide ((Lag.checker 2 .ser).run l ≠ (Lag.checker 2 .ser).run r)
 
+def narrowFalse : Fin 1 → Bool := fun _ => false
+def narrowTrue : Fin 1 → Bool := fun _ => true
+def narrowTwoFalse : Fin 2 → Bool := fun _ => false
+def narrowTwoTrue : Fin 2 → Bool := fun _ => true
+
+example : Admissible.stale 2
+    (Narrow.input narrowFalse ++ Narrow.probe narrowFalse) :=
+  Narrow.stale_probe (by decide) narrowFalse narrowFalse
+
+#guard decide (Admissible.stale 2
+  (Narrow.input narrowFalse ++ Narrow.probe narrowFalse))
+#guard decide (Reference.search .si
+  (ofTrace (Narrow.input narrowFalse ++ Narrow.probe narrowFalse)))
+#guard decide (Reference.search .ser
+  (ofTrace (Narrow.input narrowFalse ++ Narrow.probe narrowFalse)))
+#guard decide (Admissible.stale 2
+  (Narrow.input narrowFalse ++ Narrow.probe narrowTrue))
+#guard !decide (Reference.search .si
+  (ofTrace (Narrow.input narrowFalse ++ Narrow.probe narrowTrue)))
+#guard !decide (Reference.search .ser
+  (ofTrace (Narrow.input narrowFalse ++ Narrow.probe narrowTrue)))
+#guard decide (Reference.search .si
+  (ofTrace (Narrow.input narrowTwoFalse ++ Narrow.probe narrowTwoFalse)))
+#guard decide (Reference.search .ser
+  (ofTrace (Narrow.input narrowTwoFalse ++ Narrow.probe narrowTwoFalse)))
+#guard !decide (Reference.search .si
+  (ofTrace (Narrow.input narrowTwoFalse ++ Narrow.probe narrowTwoTrue)))
+#guard !decide (Reference.search .ser
+  (ofTrace (Narrow.input narrowTwoFalse ++ Narrow.probe narrowTwoTrue)))
+example : ofTrace (Narrow.input narrowFalse ++ Narrow.probe narrowFalse) ⊨ .si ↔
+    narrowFalse = narrowFalse :=
+  Narrow.probe_iff (by decide) (by decide) narrowFalse narrowFalse
+example : ofTrace (Narrow.input narrowTwoFalse ++ Narrow.probe narrowTwoTrue) ⊨ .ser ↔
+    narrowTwoFalse = narrowTwoTrue :=
+  Narrow.probe_iff (by decide) (by decide) narrowTwoFalse narrowTwoTrue
+
 end IsolationMonitoring.Optimal.Blind

@@ -139,6 +139,7 @@ The suffix `*` selects all modules with the given prefix.
 | `Blind/Slots` | Inputs with one bit per gap between writers and a probe for all gaps |
 | `Blind/Lag`, `Blind/LagBits` | An SI and SER checker with lags and a code linear in `V` |
 | `Blind/Wide`, `Blind/Schedule` | SI and SER lower bounds that grow with the keys |
+| `Blind/Narrow` | An SI and SER lower bound linear in `V` with three keys |
 | `Blind/LagLower` | A lower bound for the states of the checker with lags |
 | `Blind/Canonical` | Factor 362 at SI and SER for the checker of `Canonical` |
 
@@ -470,6 +471,10 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | States for bit vectors of equal length at `d ≥ 2` | `Optimal.Blind.Slots.states` |
 | SI and SER slot bound: `d≥2`, `K≥4`, `V≥1`, `S≥1` | `Optimal.Blind.needsBits_slots` |
 | No logarithmic code in `V` for fixed `K ≥ 4`, `d ≥ 2`, `S ≥ 1` | `Optimal.Blind.slots_gap` |
+| Input with three keys | `Optimal.Blind.Narrow.input`, `Optimal.Blind.Narrow.input_spec` |
+| Its probe at depth two | `Optimal.Blind.Narrow.probe`, `Optimal.Blind.Narrow.stale_probe` |
+| SI or SER holds exactly for equal bit vectors | `Optimal.Blind.Narrow.probe_iff` |
+| Bound `V-1`: `d≥2`, `K≥3`, `V≥2`, `S≥2` | `Optimal.Blind.Narrow.needsBits_narrow` |
 | SI and SER checker with lags in place of values | `Optimal.Blind.Lag.checker` |
 | Its tables as a renaming of the tables with values | `Optimal.Blind.Lag.run_spec` |
 | Its correctness on `stale d` | `Optimal.Blind.Lag.monitors` |
@@ -1379,6 +1384,8 @@ all of `updateStale 2`.
   comparison as `TightBits` over the limits `V ≥ 2`. For `K ≥ 5` and `V ≥ 4`, the factor
   between a code and a lower bound is `15 * S * K * d * (13 + 4 * Nat.clog 2 (3 * d + 1))`
   (`Optimal.Blind.Lag.schedule_bounds`). It depends on `d`, `K` and `S`, not on `V`.
+  For `K ≥ 3`, `S ≥ 2` and `V ≥ 2`, `Optimal.Blind.Narrow.needsBits_narrow` gives the lower
+  bound `V - 1`.
   No theorem gives one constant factor for all limits to an executable checker.
   `Optimal.Blind.Canonical.withinFactor` gives factor 362 for `K ≥ 4` to the checker
   `Optimal.Canonical.checker`, which is not executable.
@@ -2298,12 +2305,34 @@ lower bound is at least `V - 1`.
 The factor between the code and the lower bound depends on `d`, `K` and `S`.
 For `K ≥ 5` and `V ≥ 4`, `Lag.schedule_bounds` gives a code and a lower bound with the
 factor `15 * S * K * d * (13 + 4 * Nat.clog 2 (3 * d + 1))`.
-For fixed `d ≥ 2`, `1 ≤ K ≤ 3` and `S ≥ 1`, the window term in `lower` grows as
-`Nat.clog 2 (V + 1)`. The lag code is linear in `V`. No theorem gives matching bounds in
-this range.
+For `d ≥ 2`, `K ≥ 3`, `S ≥ 2` and `V ≥ 2`, `Narrow.needsBits_narrow` gives the lower bound
+`V - 1` (see the paragraph on three keys). For `K = 3`, no theorem states the comparison
+with the lag code as `TightBits`.
+For fixed `d ≥ 2`, the other limits are `K ≤ 2` with `S ≥ 1`, and `K = 3` with `S = 1`.
+There the window term in `lower` grows as `Nat.clog 2 (V + 1)`. The lag code is linear in
+`V`. No theorem gives matching bounds in this range.
 For `1 ≤ K` and `V ≥ 2`, `Lag.table_bits` with `q = 1` and `m = K - 1` shows that
 each code of the lag checker has at least `(V - 1) * (K - 1 + S)` bits there.
 Neither checker has a bound on the time or work space of a step or verdict.
+
+**A linear lower bound with three keys.** `Narrow.input f` uses the keys 0, 1 and 2.
+Session 0 writes value 0 to the three keys. Session 1 then reads value 0 of key 0.
+The `n` rows of session 0 follow: they are the rows of `Slots.input f` without the write
+to key 3. The input belongs to `stale 1`, has `Optimal.NamesBelow 2 3 (n + 1)` and
+satisfies SER (`Narrow.input_spec`).
+
+Let `c` be the key of the last gap of `g`. `Narrow.probe g` starts with a transaction of
+session 0 that reads the last value of `c` and writes a new value to `c`. Then, for each
+`i < n`, session 1 writes a new value to the key of gap `i` of `g`. After each of these
+writes except the last, session 0 reads the value that it wrote to `c` last and writes a
+new value to `c`. At the end, session 1 reads the last value that session 0 wrote to `c`.
+The values of the probe are above the name limit of the input. Let `n ≥ 1`. The
+extension belongs to `stale 2` (`Narrow.stale_probe`). For SI and SER, it then satisfies
+the level exactly when `f = g` (`Narrow.probe_iff`).
+
+For SI and SER, let `2 ≤ d`, `3 ≤ K`, `2 ≤ V` and `2 ≤ S`. By `Narrow.needsBits_narrow`,
+each checker correct on all of `stale d` needs at least `V - 1` bits on the inputs of
+`stale d` with `Optimal.NamesBelow S K V`.
 
 **A checker that is not executable.** `Optimal.Canonical.Rel I A l r` says that `l` and
 `r` admit the same continuations under `A` and that each such continuation gives the
@@ -2329,8 +2358,9 @@ term zero for `Optimal.Canonical.checker I (Admissible.stale d)` on `stale d` wi
 compare these bits with the code of a correct checker.
 Thus for four or more keys a checker exists whose code is within one constant factor of
 the code of each correct checker, for all limits. No theorem gives an executable
-checker with this property. For `K ≤ 3`, no theorem compares the `K * V` bits of the
-label with the code of a correct checker.
+checker with this property. For `K ≤ 3`, no theorem states this comparison. For `K = 3`
+and `S ≥ 2`, `Narrow.needsBits_narrow` gives the lower bound `V - 1` for a correct
+checker; the comparison for `Optimal.Canonical.checker` is not stated as a theorem.
 
 On `Admissible.updateStale d`, fix `K ≥ 1`, `S ≥ 1` and `d ≥ 2`.
 The SI and SER bounds for `V ≥ 2` grow as `log log V` at depth two and as `log V` at greater
