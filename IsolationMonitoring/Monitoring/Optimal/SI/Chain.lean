@@ -61,7 +61,11 @@ structure Core (ν : Type) where
   pairs : Finset (ν × ν)
   /-- Each session with a current version maps to its entry. -/
   sessions : Finmap (fun _ : ℕ => ν × ℕ)
-  deriving DecidableEq
+
+/-- Compare the versions, chain ends, pairs and session maps of two states. -/
+instance instDecidableEqCore [DecidableEq ν] : DecidableEq (Core ν)
+  | ⟨v, e, p, s⟩, ⟨w, f, q, t⟩ =>
+    decidable_of_iff (v = w ∧ e = f ∧ p = q ∧ s = t) (by simp only [Core.mk.injEq])
 
 namespace Core
 

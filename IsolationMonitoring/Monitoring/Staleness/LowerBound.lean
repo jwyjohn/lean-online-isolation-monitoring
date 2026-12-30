@@ -212,11 +212,7 @@ theorem stale_raCont_iff (π : Equiv.Perm (Fin N)) (x y : Fin N) (c : ℕ) :
 theorem raCont_two_writers :
     Admissible.stale 2 (writes [0, 1] ++ raCont 0 1 2) ∧
     ¬ Admissible.stale 2 (writes [1, 0] ++ raCont 0 1 2) := by
-  constructor
-  · exact (stale_raCont_iff (d := 2) (Equiv.refl (Fin 2)) 0 1 2).mpr (by decide)
-  · intro h
-    exact absurd ((stale_raCont_iff (d := 2) (Equiv.swap (0 : Fin 2) 1) 0 1 2).mp h)
-      (by decide)
+  decide +kernel
 
 /-- Let `2 ≤ N`. The bound `N ≤ d` is necessary and sufficient for this statement: for all writer
 orders and all `x ≠ y`, the input with the RC probe has arrival staleness `d`. -/

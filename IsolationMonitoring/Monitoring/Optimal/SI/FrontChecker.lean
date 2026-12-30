@@ -33,7 +33,11 @@ structure Core (κ ν : Type) where
   /-- One minimum lag per valid role and key with a path from a writer
   whose parent is in the window. -/
   lags : Finmap (fun _ : Role κ × κ => ℕ)
-deriving DecidableEq
+
+/-- Compare the windows and the maps of minimum lags of two states. -/
+instance instDecidableEqCore [DecidableEq κ] [DecidableEq ν] : DecidableEq (Core κ ν)
+  | ⟨w, l⟩, ⟨v, m⟩ =>
+    decidable_of_iff (w = v ∧ l = m) (by simp only [Core.mk.injEq])
 
 /-- The lag of a valid version role is below `d`. All other roles are valid. -/
 def Role.valid (d : ℕ) : Role κ → Bool

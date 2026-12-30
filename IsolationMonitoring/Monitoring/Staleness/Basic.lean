@@ -1,5 +1,6 @@
 module
 
+public import IsolationMonitoring.Foundations.ListOrder
 public import IsolationMonitoring.Monitoring.Trace
 
 /-!
@@ -70,6 +71,14 @@ reader.
 def Fresh (d : ℕ) (l : List (Arrival κ ν)) : Prop :=
   ∀ (p : List (Arrival κ ν)) (a : Arrival κ ν), p ++ [a] <+: l →
     ∀ kv ∈ a.txn.extReads, kv.2 ∈ (versions p kv.1).take d
+
+/-- Test the external reads of the last arrival of each nonempty prefix. -/
+instance instDecidableFresh [DecidableEq ν] (d : ℕ) (l : List (Arrival κ ν)) :
+    Decidable (Fresh d l) :=
+  decidable_of_iff (∀ q ∈ l.inits, ∀ a ∈ q.getLast?,
+    ∀ kv ∈ a.txn.extReads, kv.2 ∈ (versions q.dropLast kv.1).take d)
+    (List.forall_prefix_concat_iff (P := fun (p : List (Arrival κ ν)) (a : Arrival κ ν) =>
+      ∀ kv ∈ a.txn.extReads, kv.2 ∈ (versions p kv.1).take d)).symm
 
 variable {d d' : ℕ} {l p : List (Arrival κ ν)} {a : Arrival κ ν} {k : κ} {v : ν}
 
@@ -212,6 +221,10 @@ internally consistent and has the staleness bound `d`. The bound gives the earli
 theorem stale_iff : stale d l ↔
     (ofTrace l).Differentiated ∧ (ofTrace l).IntConsistent ∧ Staleness.Fresh d l :=
   ⟨fun h => ⟨h.1.1, h.1.2.1, h.2⟩, fun h => ⟨h.2.2.writerFirst h.1 h.2.1, h.2.2⟩⟩
+
+/-- Test differentiation, internal consistency and the staleness bound. -/
+instance instDecidableStale (d : ℕ) (l : List (Arrival κ ν)) : Decidable (stale d l) :=
+  decidable_of_iff _ stale_iff.symm
 
 /--
 With a staleness bound, the assumptions `prefixResolved` and `writerFirst` agree. The bound gives

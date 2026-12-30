@@ -45,7 +45,11 @@ structure Core where
   parents : Finset Version
   /-- Paths from children to sources. -/
   paths : Finset (Version × Src)
-deriving DecidableEq
+
+/-- Compare the versions, parents and paths of two states. -/
+instance instDecidableEqCore : DecidableEq Core
+  | ⟨v, p, r⟩, ⟨w, q, s⟩ =>
+    decidable_of_iff (v = w ∧ p = q ∧ r = s) (by simp only [Core.mk.injEq])
 
 namespace Core
 

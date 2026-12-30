@@ -153,8 +153,8 @@ theorem versions_run (h : ((staleChecker I d).run l).broken = false) (k : κ) :
       | succ d => simp [List.take_take]
 
 /--
-**The checker decides `Fresh d`.** After an input, the flag `broken` is `false` if and only if the
-input satisfies `Fresh d`. The input and the level are arbitrary.
+**Boolean test for `Fresh d`.** For each input and level, the flag `broken` is `false` after the
+input if and only if the input satisfies `Fresh d`.
 -/
 theorem broken_run_eq_false_iff : ((staleChecker I d).run l).broken = false ↔ Fresh d l := by
   induction l using List.reverseRecOn with

@@ -45,7 +45,11 @@ def Port.keep (closed : Finset Version) : Port → Bool
   known : Finset Version
   /-- Paths of length zero or more from children to ports. -/
   paths : Finset (Version × Port)
-deriving DecidableEq
+
+/-- Compare the known versions and the paths of two states. -/
+instance instDecidableEqCore : DecidableEq Core
+  | ⟨v, p⟩, ⟨w, q⟩ =>
+    decidable_of_iff (v = w ∧ p = q) (by simp only [Core.mk.injEq])
 
 /-- The data that one step uses from an arrival. -/
 structure Event where

@@ -41,7 +41,8 @@ time and space complexity. The monitoring modules state and prove results about 
 - Start each test module with `module`, imports, and a module docstring. A test module has no
   public section. Test definitions are private by default.
 - Mark a test definition `public` only if a different test module uses it. The shared public
-  helpers are `agreeAt`, `isStale` and `longInputs` in `IsolationMonitoringTest/Staleness.lean`.
+  helpers are `agreeAt`, `isStale` and `longInputs` in `IsolationMonitoringTest/Staleness.lean`
+  and the inputs of the namespace `OrderInputs` in `IsolationMonitoringTest/OptimalSIMany.lean`.
 - Use the `IsolationMonitoring` namespace for project declarations.
 - Describe the main definitions and statements in the module docstring.
 - Do not use `sorry`. Do not add an `axiom`. The permitted axioms are `propext`,

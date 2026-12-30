@@ -1,6 +1,7 @@
 module
 
 public import IsolationMonitoring
+import IsolationMonitoringTest.OptimalSIMany
 meta import IsolationMonitoring
 
 /-!
@@ -9,6 +10,7 @@ meta import IsolationMonitoring
 `agrees` compares the port checker with the search checker on every prefix.
 The examples include write skew, a fork, a read without a writer and a cycle with three keys.
 Two pairs of inputs test the probes for versions and groups of writers and readers.
+The kernel compares states after two orders of arrivals and two orders of writes.
 `repeatedReads` tests state equality after repeated reads. `chain` tests 60 updates.
 -/
 
@@ -16,6 +18,31 @@ namespace IsolationMonitoring.OptimalSER
 
 open History Admissible Optimal.SER
 open Probes (read update)
+
+/-! ### State equality and a read of the old version in session 1 -/
+
+section
+
+open OrderInputs
+
+example : serChecker.run [seed 0, seed 1] = serChecker.run [seed 1, seed 0] := by decide +kernel
+example : serChecker.run [both 0 1] = serChecker.run [both 1 0] := by decide +kernel
+example : serChecker.run (twoUpdates 0 1) = serChecker.run (twoUpdates 1 0) := by decide +kernel
+example : serChecker.run (updated 0) ≠ serChecker.run (updated 1) := by decide +kernel
+example : serChecker.verdictAfter (updated 0 ++ [read 1 (0, 0)]) = true := by decide +kernel
+example : serChecker.verdictAfter (updated 1 ++ [read 1 (0, 0)]) = false := by decide +kernel
+example : serChecker.run (updated 0 ++ [read 1 (0, 0)]) = serChecker.run (updated 0) := by
+  decide +kernel
+example : serChecker.run (updated 0 ++ [read 1 (0, 1)]) ≠ serChecker.run (updated 0) := by
+  decide +kernel
+
+example : serChecker.run [seed 0, seed 1] = serChecker.run [seed 1, seed 0] ∧
+    serChecker.run [both 0 1] = serChecker.run [both 1 0] := by decide
+example : (serChecker.run (updated 0) : Option Core).map (fun c =>
+    c.fromNew (read 1 (0, 0)) (.sess 0) && c.joins (read 1 (0, 0)) (.rg (0, 0))) =
+    some true := by decide +kernel
+
+end
 
 /-- Each prefix satisfies the promise and gives the same verdict for both checkers. -/
 def agrees (l : List (Arrival ℕ ℕ)) : Bool :=

@@ -557,35 +557,27 @@ theorem not_exact_writerFirst (I : Level) {C : OnlineChecker ℕ ℕ}
 /-! ### Inputs with arrival staleness `d` -/
 
 theorem stale_twoWrites_zero_one (d : ℕ) : Admissible.stale d (twoWrites 0 1) :=
-  Admissible.stale_iff.mpr ⟨by decide +kernel, by decide +kernel,
-    fresh_of_extReads_eq_nil (by decide)⟩
+  Admissible.stale.mono (Nat.zero_le d) (by decide)
 
 theorem stale_twoWrites_one_zero (d : ℕ) : Admissible.stale d (twoWrites 1 0) :=
-  Admissible.stale_iff.mpr ⟨by decide +kernel, by decide +kernel,
-    fresh_of_extReads_eq_nil (by decide)⟩
+  Admissible.stale.mono (Nat.zero_le d) (by decide)
 
 /-- The two orders of the writes `0` and `1` are distinguishable on the inputs with arrival
 staleness `d`, for `2 ≤ d` and each level from Read Atomic to Serializability. The continuation
 is one read of the value `0` in session `0`. -/
 theorem distinguishable_twoWrites_stale {d : ℕ} (hd : 2 ≤ d) (hI : .ra ≤ I) :
     Distinguishable I (Admissible.stale d) (twoWrites 0 1) (twoWrites 1 0) := by
-  refine ⟨[⟨0, ⟨[.read 0 0]⟩⟩], ?_, ?_, fun h => ?_⟩
-  · exact stale_append_read_iff.mpr ⟨stale_twoWrites_zero_one d,
-      List.take_subset_take_left _ hd (by decide)⟩
-  · exact stale_append_read_iff.mpr ⟨stale_twoWrites_one_zero d,
-      List.take_subset_take_left _ hd (by decide)⟩
-  · exact (by decide +kernel : ¬ ofTrace (twoWrites 0 1 ++ [⟨0, ⟨[.read 0 0]⟩⟩]) ⊨ .ra)
-      ((h.mpr (Sat.mono (Level.le_ser I) (by decide +kernel))).mono hI)
+  refine ⟨[⟨0, ⟨[.read 0 0]⟩⟩], Admissible.stale.mono hd (by decide +kernel),
+    Admissible.stale.mono hd (by decide +kernel), fun h => ?_⟩
+  exact (by decide +kernel : ¬ ofTrace (twoWrites 0 1 ++ [⟨0, ⟨[.read 0 0]⟩⟩]) ⊨ .ra)
+    ((h.mpr (Sat.mono (Level.le_ser I) (by decide +kernel))).mono hI)
 
 /-- For Read Committed and arrival staleness at least two, two reads in one transaction
 distinguish the two orders of the writes. -/
 theorem distinguishable_twoWrites_stale_rc {d : ℕ} (hd : 2 ≤ d) :
-    Distinguishable .rc (Admissible.stale d) (twoWrites 0 1) (twoWrites 1 0) := by
-  refine ⟨[⟨0, ⟨[.read 0 0, .read 0 1]⟩⟩], Admissible.stale.mono hd ?_,
-    Admissible.stale.mono hd ?_, ?_⟩
-  · exact ⟨by decide +kernel, fresh_concat.mpr ⟨(stale_twoWrites_zero_one 2).2, by decide⟩⟩
-  · exact ⟨by decide +kernel, fresh_concat.mpr ⟨(stale_twoWrites_one_zero 2).2, by decide⟩⟩
-  · decide +kernel
+    Distinguishable .rc (Admissible.stale d) (twoWrites 0 1) (twoWrites 1 0) :=
+  ⟨[⟨0, ⟨[.read 0 0, .read 0 1]⟩⟩], Admissible.stale.mono hd (by decide +kernel),
+    Admissible.stale.mono hd (by decide +kernel), by decide +kernel⟩
 
 /--
 For each level and `2 ≤ d`, no checker correct on `Admissible.stale d` is exact on a class

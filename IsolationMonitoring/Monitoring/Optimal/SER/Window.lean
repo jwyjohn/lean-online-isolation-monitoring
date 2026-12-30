@@ -30,7 +30,11 @@ structure State where
   slots : Finset (Version × ℕ)
   /-- Paths from children of retained versions to retained sources. -/
   paths : Finset (Version × Src)
-  deriving DecidableEq
+
+/-- Compare the window entries and the paths of two states. -/
+instance instDecidableEqState : DecidableEq State
+  | ⟨s, p⟩, ⟨t, q⟩ =>
+    decidable_of_iff (s = t ∧ p = q) (by simp only [State.mk.injEq])
 
 /-- A session is always available. A writer or group needs a retained version. -/
 def active (vs : Finset Version) : Src → Bool

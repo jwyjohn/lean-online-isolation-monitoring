@@ -1,12 +1,15 @@
 module
 
 public import IsolationMonitoring
+import IsolationMonitoringTest.OptimalSIMany
 meta import IsolationMonitoring
 
 /-!
-# Long inputs and probes for the SI front checker
+# State equality, long inputs and probes for the SI front checker
 
-Each window holds two versions. `longInput` updates both keys three times. Session 1 reads
+The kernel tests compare states at depths one and two. The other tests use depth two,
+with one check of the empty window at depth zero.
+`longInput` updates both keys three times. Session 1 reads
 the two newest values after each update. `boundedRun` checks the number of entries after
 each arrival. The equality checks compare the finite maps after repeated reads.
 The probes test window order and paths to sessions and versions.
@@ -17,6 +20,51 @@ With two values on two keys, both read orders give different states and the same
 namespace IsolationMonitoring.OptimalSIFront
 
 open SI.Front
+
+/-! ### Orders of arrivals and writes, and the session of an update -/
+
+section
+
+open OrderInputs Probes
+
+example : (checker ℕ ℕ 1).run [seed 0, seed 1] = (checker ℕ ℕ 1).run [seed 1, seed 0] := by
+  decide +kernel
+example : (checker ℕ ℕ 1).run [both 0 1] = (checker ℕ ℕ 1).run [both 1 0] := by decide +kernel
+example : (checker ℕ ℕ 1).run [seed 0] ≠ (checker ℕ ℕ 1).run (updated 0) := by decide +kernel
+example : (checker ℕ ℕ 1).verdictAfter (updated 0 ++ [read 1 (0, 1)]) = true := by
+  decide +kernel
+
+-- At depth one every admissible input satisfies SI.
+example (l : List (Arrival ℕ ℕ)) (hl : Admissible.updateStale 1 l) :
+    (checker ℕ ℕ 1).verdictAfter l = true :=
+  (monitors_updateStale 1 l hl).mpr (sat_small .si le_rfl hl)
+
+example : (checker ℕ ℕ 2).run [seed 0, seed 1] = (checker ℕ ℕ 2).run [seed 1, seed 0] := by
+  decide +kernel
+example : (checker ℕ ℕ 2).run [both 0 1] = (checker ℕ ℕ 2).run [both 1 0] := by decide +kernel
+example : (checker ℕ ℕ 2).run (twoUpdates 0 1) = (checker ℕ ℕ 2).run (twoUpdates 1 0) := by
+  decide +kernel
+example : (checker ℕ ℕ 2).run (updated 0) ≠ (checker ℕ ℕ 2).run (updated 1) := by
+  decide +kernel
+example : (checker ℕ ℕ 2).verdictAfter (updated 0 ++ [read 1 (0, 0)]) = true := by
+  decide +kernel
+example : (checker ℕ ℕ 2).verdictAfter (updated 1 ++ [read 1 (0, 0)]) = false := by
+  decide +kernel
+example : (checker ℕ ℕ 2).run (updated 0 ++ [read 1 (0, 0)]) =
+    (checker ℕ ℕ 2).run (updated 0) := by decide +kernel
+example : (checker ℕ ℕ 2).run (updated 0 ++ [read 1 (0, 1)]) ≠
+    (checker ℕ ℕ 2).run (updated 0) := by decide +kernel
+
+example : (checker ℕ ℕ 1).run [seed 0, seed 1] = (checker ℕ ℕ 1).run [seed 1, seed 0] := by
+  decide
+example : (checker ℕ ℕ 1).run [both 0 1] = (checker ℕ ℕ 1).run [both 1 0] := by decide
+example : (checker ℕ ℕ 2).run [seed 0, seed 1] = (checker ℕ ℕ 2).run [seed 1, seed 0] := by
+  decide
+example : (checker ℕ ℕ 2).run [both 0 1] = (checker ℕ ℕ 2).run [both 1 0] := by decide
+
+end
+
+/-! ### Two keys and long inputs -/
 
 /-- Write the first version of both keys. -/
 def initial : Arrival ℕ ℕ := ⟨0, ⟨[.write 0 0, .write 1 0]⟩⟩

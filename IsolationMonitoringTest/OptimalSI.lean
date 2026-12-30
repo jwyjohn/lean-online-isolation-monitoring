@@ -30,6 +30,7 @@ decision procedures of the input conditions. A wrong result makes `lake test` fa
 
 * The one-key checker and the search checker agree on each input of a small family.
 * Equal query answers give equal states. Repeated reads give the same state as one read.
+* The kernel compares states after two orders of independent arrivals or of internal writes.
 * Probes test for a version and for membership of two versions in one chain.
 * Lost update with one key: Causal Consistency and Prefix Consistency hold. Snapshot Isolation
   and Serializability do not hold, and the one-key checker reports a violation.
@@ -130,6 +131,39 @@ def repeatedReads (n : ℕ) : List (Arrival Unit ℕ) :=
 #guard decide ((checker ℕ).run (repeatedReads 200) =
   (checker ℕ).run (repeatedReads 1))
 
+/-! ### State equality and an old read after an update -/
+
+/-- The last of the two writes determines the version. -/
+def writePair (i j : ℕ) : Arrival Unit ℕ := ⟨0, ⟨[.write () i, .write () j]⟩⟩
+
+/-- The first two writes can change order. The last write determines the version. -/
+def writeThree (i j : ℕ) : Arrival Unit ℕ :=
+  ⟨0, ⟨[.write () i, .write () j, .write () 2]⟩⟩
+
+/-- Session 0 orders two chains. Session `s` adds a child to the second chain. -/
+def orderedUpdate (s : ℕ) : List (Arrival Unit ℕ) := [wr1 0 2, wr1 0 0, upd s 0 1]
+
+example : Admissible.noLateWriter [wr1 0 0, wr1 1 1] ∧
+    Admissible.noLateWriter [wr1 1 1, wr1 0 0] ∧ Admissible.noLateWriter [writeThree 0 1] ∧
+    Admissible.noLateWriter [writeThree 1 0] := by decide +kernel
+example : Admissible.noLateWriter [writePair 0 1] ∧ Admissible.noLateWriter [writePair 1 0] := by
+  decide
+
+example : (checker ℕ).run [wr1 0 0, wr1 1 1] = (checker ℕ).run [wr1 1 1, wr1 0 0] := by
+  decide +kernel
+example : (checker ℕ).run [writeThree 0 1] = (checker ℕ).run [writeThree 1 0] := by
+  decide +kernel
+example : (checker ℕ).run [writePair 0 1] ≠ (checker ℕ).run [writePair 1 0] := by decide +kernel
+example : (checker ℕ).run [wr1 0 0, wr1 1 1] = (checker ℕ).run [wr1 1 1, wr1 0 0] ∧
+    (checker ℕ).run [writeThree 0 1] = (checker ℕ).run [writeThree 1 0] := by decide
+
+example : (checker ℕ).run (orderedUpdate 0) ≠ (checker ℕ).run (orderedUpdate 1) := by
+  decide +kernel
+example : Admissible.noLateWriter (orderedUpdate 0 ++ [rd1 1 0]) ∧
+    chain (orderedUpdate 0 ++ [rd1 1 0]) = true := by decide +kernel
+example : Admissible.noLateWriter (orderedUpdate 1 ++ [rd1 1 0]) ∧
+    chain (orderedUpdate 1 ++ [rd1 1 0]) = false := by decide +kernel
+
 /-! ### Two chains -/
 
 /-- Sessions 2 and 3 see two chains in different orders. -/
@@ -141,6 +175,11 @@ def crossedChains : List (Arrival Unit ℕ) :=
 #guard verdicts crossedChains = [true, true, false, false, false, false]
 #guard chain crossedChains.dropLast
 #guard verdicts crossedChains.dropLast = [true, true, true, true, true, true]
+
+example : chain crossedChains = false := by decide +kernel
+example : ((checker ℕ).run crossedChains.dropLast : Option (Core ℕ)).map
+    (fun c => c.before 1 2 && c.link 2 3 1 3 && c.join 3 3 1 3) = some true := by
+  decide +kernel
 
 /-! ### A read of a value without a writer has no effect -/
 

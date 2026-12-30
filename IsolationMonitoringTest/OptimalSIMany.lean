@@ -11,12 +11,65 @@ The inputs include lost update, write skew, long fork, reads without writers and
 transactions that read an old version before or after its child arrives.
 The probes distinguish inputs that differ in their known versions or in one path.
 Long inputs test the number of state entries and state equality after repeated reads.
+`OrderInputs` supplies the kernel tests of the SI and SER checkers for many keys.
+The tests compare states after different orders of arrivals and writes.
 -/
+
+namespace IsolationMonitoring.OrderInputs
+
+/-- Session `k` writes value 0 to key `k`. -/
+@[expose] public def seed (k : ℕ) : Arrival ℕ ℕ := ⟨k, ⟨[.write k 0]⟩⟩
+
+/-- Write value 0 to keys `i` and `j` in one transaction, in that order. -/
+@[expose] public def both (i j : ℕ) : Arrival ℕ ℕ := ⟨0, ⟨[.write i 0, .write j 0]⟩⟩
+
+/-- Session `s` updates key 0 after the first write in session 0. -/
+@[expose] public def updated (s : ℕ) : List (Arrival ℕ ℕ) :=
+  [seed 0, SI.Front.updateProbe s 0 0 1]
+
+/-- Read the first versions of keys 0 and 1. Then write value 1 to keys `i` and `j`. -/
+@[expose] public def twoUpdates (i j : ℕ) : List (Arrival ℕ ℕ) :=
+  [both 0 1, ⟨1, ⟨[.read 0 0, .read 1 0, .write i 1, .write j 1]⟩⟩]
+
+open Admissible Probes
+
+example : updateStale 1 [seed 0, seed 1] ∧ updateStale 1 [seed 1, seed 0] ∧
+    updateStale 1 [both 0 1] ∧ updateStale 1 [both 1 0] := by decide +kernel
+
+example : updateStale 1 (twoUpdates 0 1) ∧ updateStale 1 (twoUpdates 1 0) := by decide +kernel
+
+example : updateStale 1 (updated 0 ++ [read 1 (0, 1)]) ∧
+    updateStale 2 (updated 0 ++ [read 1 (0, 0)]) ∧
+    updateStale 2 (updated 1 ++ [read 1 (0, 0)]) := by decide +kernel
+
+example : ¬ updateStale 1 (updated 0 ++ [read 1 (0, 0)]) ∧
+    ¬ updateStale 1 (updated 1 ++ [read 1 (0, 0)]) := by decide
+
+end IsolationMonitoring.OrderInputs
 
 namespace IsolationMonitoring.OptimalSIMany
 
 open Admissible History Optimal.SI.Many
 open Probes (read update)
+
+/-! ### State equality and a read of the old version in session 1 -/
+
+open OrderInputs
+
+example : siChecker.run [seed 0, seed 1] = siChecker.run [seed 1, seed 0] := by decide +kernel
+example : siChecker.run [both 0 1] = siChecker.run [both 1 0] := by decide +kernel
+example : siChecker.run (twoUpdates 0 1) = siChecker.run (twoUpdates 1 0) := by decide +kernel
+example : siChecker.run (updated 0) ≠ siChecker.run (updated 1) := by decide +kernel
+example : siChecker.verdictAfter (updated 0 ++ [read 1 (0, 0)]) = true := by decide +kernel
+example : siChecker.verdictAfter (updated 1 ++ [read 1 (0, 0)]) = false := by decide +kernel
+
+example : siChecker.run (updated 0 ++ [read 1 (0, 0)]) = siChecker.run (updated 0) := by
+  decide +kernel
+example : siChecker.run (updated 0 ++ [read 1 (0, 1)]) ≠ siChecker.run (updated 0) := by
+  decide +kernel
+
+example : siChecker.run [seed 0, seed 1] = siChecker.run [seed 1, seed 0] ∧
+    siChecker.run [both 0 1] = siChecker.run [both 1 0] := by decide
 
 /-- Each prefix is in `resolvedUpdate` and gives equal verdicts. -/
 def agrees (l : List (Arrival ℕ ℕ)) : Bool :=

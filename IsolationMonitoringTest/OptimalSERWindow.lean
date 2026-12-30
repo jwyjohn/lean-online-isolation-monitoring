@@ -1,6 +1,7 @@
 module
 
 public import IsolationMonitoring
+import IsolationMonitoringTest.OptimalSIMany
 meta import IsolationMonitoring
 
 /-!
@@ -12,6 +13,7 @@ expired versions. Write skew separates the SER window checker from the SI front 
 The code test checks the window values and the minimum lags for three sessions.
 `separates` checks the probes of session, writer and reader group entries.
 Two other inputs have the same retained versions in opposite orders.
+The kernel compares states after two orders of arrivals and writes at depths one and two.
 
 `repeated` extends the input with a read in each transaction. `within` uses the staleness
 test to check for earlier writers. `withinSize` tests the two table sizes after each arrival.
@@ -54,6 +56,43 @@ def agrees (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool := checkPrefixes checke
 
 /-- Session `s` replaces version `v` of key `k` with version `v + 1`. -/
 def change (s k v : ℕ) : Arrival ℕ ℕ := ⟨s, ⟨[.read k v, .write k (v + 1)]⟩⟩
+
+/-! ### Orders of arrivals and writes, and the session of an update -/
+
+section
+
+open OrderInputs
+
+example : (checker 1).run [seed 0, seed 1] = (checker 1).run [seed 1, seed 0] := by
+  decide +kernel
+example : (checker 1).run [both 0 1] = (checker 1).run [both 1 0] := by decide +kernel
+example : (checker 1).run [seed 0] ≠ (checker 1).run (updated 0) := by decide +kernel
+example : (checker 1).verdictAfter (updated 0 ++ [read 1 (0, 1)]) = true := by decide +kernel
+
+-- At depth one every admissible input satisfies SER.
+example (l : List (Arrival ℕ ℕ)) (hl : updateStale 1 l) :
+    (checker 1).verdictAfter l = true :=
+  (monitors 1 l hl).mpr (SI.Front.sat_small .ser le_rfl hl)
+
+example : (checker 2).run [seed 0, seed 1] = (checker 2).run [seed 1, seed 0] := by
+  decide +kernel
+example : (checker 2).run [both 0 1] = (checker 2).run [both 1 0] := by decide +kernel
+example : (checker 2).run (twoUpdates 0 1) = (checker 2).run (twoUpdates 1 0) := by
+  decide +kernel
+example : (checker 2).run (updated 0) ≠ (checker 2).run (updated 1) := by decide +kernel
+example : (checker 2).verdictAfter (updated 0 ++ [read 1 (0, 0)]) = true := by decide +kernel
+example : (checker 2).verdictAfter (updated 1 ++ [read 1 (0, 0)]) = false := by decide +kernel
+example : (checker 2).run (updated 0 ++ [read 1 (0, 0)]) = (checker 2).run (updated 0) := by
+  decide +kernel
+example : (checker 2).run (updated 0 ++ [read 1 (0, 1)]) ≠ (checker 2).run (updated 0) := by
+  decide +kernel
+
+example : (checker 1).run [seed 0, seed 1] = (checker 1).run [seed 1, seed 0] ∧
+    (checker 1).run [both 0 1] = (checker 1).run [both 1 0] := by decide
+example : (checker 2).run [seed 0, seed 1] = (checker 2).run [seed 1, seed 0] ∧
+    (checker 2).run [both 0 1] = (checker 2).run [both 1 0] := by decide
+
+end
 
 /-! ### Write skew separates SI and SER -/
 

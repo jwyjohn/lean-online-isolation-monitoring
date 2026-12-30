@@ -13,7 +13,9 @@ module.
 
 ## Main definitions
 
-* `isStale d l`: a decision procedure for `Admissible.stale d l`. It does not use the checker.
+* `isStale d l`: a Boolean test for `Admissible.stale d l`. It does not use the checker.
+* `decisionsAgree d l`: compare the decisions for `Fresh` and `Admissible.stale` with the
+  Boolean tests `isFresh` and `isStale`.
 * `agreeAt I d l`: the checker and the reference checker give the same verdicts for the level `I`.
   The comparison examines each prefix of the input `l`.
 * `agree d l`: the same comparison for RC, RA, and CC.
@@ -64,6 +66,10 @@ public def isStale (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
   decide (History.ofTrace l).Differentiated && decide (History.ofTrace l).IntConsistent &&
     isFresh d l
 
+/-- Both decisions agree with the tests that use the index of each arrival. -/
+def decisionsAgree (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
+  (decide (Fresh d l) == isFresh d l) && (decide (Admissible.stale d l) == isStale d l)
+
 /-! ### Inputs that a person wrote. The keys are `0` and `1`. -/
 
 /-- The reader sees the write of key 1, and it reads an old version of key 0. -/
@@ -96,6 +102,9 @@ def selfRead : List (Arrival ℕ ℕ) := [⟨0, ⟨[.read 0 1, .write 0 1]⟩⟩
 /-- A transaction whose internal read does not return its last write. -/
 def inconsistent : List (Arrival ℕ ℕ) := [⟨0, ⟨[.write 0 1, .read 0 2]⟩⟩]
 
+/-- Two transactions write the same value to the same key. -/
+def duplicate : List (Arrival ℕ ℕ) := [⟨0, ⟨[.write 0 1]⟩⟩, ⟨1, ⟨[.write 0 1]⟩⟩]
+
 #guard staleVerdicts 2 causal = [true, true, false]
 #guard staleVerdicts 2 fractured = [true, false, false]
 #guard staleVerdicts 2 nonMonotonic = [false, false, false]
@@ -103,6 +112,19 @@ def inconsistent : List (Arrival ℕ ℕ) := [⟨0, ⟨[.write 0 1, .read 0 2]�
 #guard [causal, fractured, nonMonotonic, internal].all (agree 2)
 
 example : (staleChecker .cc 2).verdictAfter causal = false := by decide +kernel
+
+/-! ### Decisions for the two staleness conditions -/
+
+example : Fresh 2 fractured ∧ ¬ Fresh 1 fractured := by decide
+example : Fresh 2 fractured ∧ ¬ Fresh 1 fractured := by decide +kernel
+example : Admissible.stale 2 fractured ∧ ¬ Admissible.stale 1 fractured := by decide
+example : Admissible.stale 2 fractured ∧ ¬ Admissible.stale 1 fractured := by decide +kernel
+example : Fresh 1 inconsistent ∧ ¬ Admissible.stale 1 inconsistent := by decide +kernel
+example : Fresh 1 duplicate ∧ ¬ Admissible.stale 1 duplicate := by decide +kernel
+
+#guard [0, 1, 2, 5].all fun d =>
+  [[], causal, fractured, nonMonotonic, internal, intermediate, selfRead, inconsistent, duplicate,
+    nonMonotonic ++ [⟨2, ⟨[.read 0 7]⟩⟩]].all (decisionsAgree d)
 
 /-! ### Reads outside the staleness bound -/
 
@@ -124,7 +146,7 @@ example : (staleChecker .cc 2).verdictAfter causal = false := by decide +kernel
 #guard isFresh 1 inconsistent
 #guard decide (History.ofTrace inconsistent).Differentiated
 example : SatWith .ser (History.ofTrace inconsistent).toAbs (ltOf (arrivalIds inconsistent)) :=
-  satWith_ser_arrivalIds (by decide) ((broken_run_eq_false_iff (I := .cc)).mp (by decide))
+  satWith_ser_arrivalIds (by decide) (by decide)
 example : ¬ (History.ofTrace inconsistent).SerialOrder (arrivalIds inconsistent) :=
   fun h => absurd h.2.2 (by decide)
 
@@ -184,8 +206,10 @@ public def longInputs (n m seeds : ℕ) : List (List (Arrival ℕ ℕ)) :=
 
 -- the inputs have arrival staleness `d`, and the flag `broken` agrees with this
 #guard (randomInputs 8 4).all fun (_, _, d, l) => isStale d l && !(stateAfter .cc d l).broken
+#guard (randomInputs 8 4 ++ randomInputs 60 1).all fun (_, _, d, l) => decisionsAgree d l
 -- the generator also accepts the value 0 for each parameter
-#guard [randomInput 0 0 0 0 4 7, randomInput 0 2 1 3 4 7, randomInput 2 0 0 3 4 7].all (isStale 1)
+#guard [randomInput 0 0 0 0 4 7, randomInput 0 2 1 3 4 7, randomInput 2 0 0 3 4 7].all
+  fun l => isStale 1 l && decisionsAgree 1 l
 
 -- the inputs contain violations and satisfied histories
 #guard (randomInputs 8 4).any fun (_, _, _, l) => referenceVerdicts l = [true, true, true]
