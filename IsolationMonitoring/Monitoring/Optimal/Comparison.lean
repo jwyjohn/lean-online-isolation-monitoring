@@ -4,7 +4,12 @@ public import IsolationMonitoring.Monitoring.Optimal.Bridge
 public import Mathlib.Data.Fintype.Prod
 
 /-!
-# Bit comparisons from labels of inputs
+# Direct comparisons of bit counts
+
+`WithinFactor` compares a checker with each correct checker on a family of
+classes. `TightBits.withinFactor` retains the factor and the additive term
+of a comparison with a lower bound. `WithinFactor.exists_least` gives the
+comparison with the least code size when one correct checker has a code.
 
 Choose one input for each state that a checker reaches on a class.
 Give the input a label and the code of its state in a correct checker.
@@ -23,6 +28,51 @@ namespace IsolationMonitoring.OnlineChecker
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {C D : OnlineChecker κ ν}
   {I : Level} {A P Q : List (Arrival κ ν) → Prop} {b f L M : ℕ}
+
+/-- On each `P i`, a code of `b` bits for any checker that monitors `I` on `A`
+gives a code of `c * b + c'` bits for `C`. This counts reached states. It gives
+no formula for the least number of bits and no bound on step time or work space.
+It does not require correctness of `C` or the existence of a finite code. -/
+def WithinFactor (C : OnlineChecker κ ν) (I : Level) (A : List (Arrival κ ν) → Prop)
+    {ι : Type*} (P : ι → List (Arrival κ ν) → Prop) (c c' : ℕ) : Prop :=
+  ∀ i (D : OnlineChecker κ ν), D.Monitors I A → ∀ b, D.UsesBits (P i) b →
+    C.UsesBits (P i) (c * b + c')
+
+section
+
+variable {ι : Type*} {P : ι → List (Arrival κ ν) → Prop} {c c' : ℕ}
+
+/-- A `TightBits` comparison gives the direct comparison on the same family
+with the same factor and additive term. -/
+theorem TightBits.withinFactor {L : ι → ℕ} (h : C.TightBits I A P L c c') :
+    C.WithinFactor I A P c c' :=
+  fun _ _ hm _ hb => h.usesBits hm hb
+
+/-- Increasing the factor or the additive term preserves the direct comparison. -/
+theorem WithinFactor.mono {k k' : ℕ} (h : C.WithinFactor I A P c c')
+    (hc : c ≤ k) (hc' : c' ≤ k') : C.WithinFactor I A P k k' :=
+  fun i D hm b hb => (h i D hm b hb).mono_bits (Nat.add_le_add (Nat.mul_le_mul_right b hc) hc')
+
+/-- Any selection of indices from the family keeps the factor and the additive term.
+Each selected class stays unchanged. -/
+theorem WithinFactor.reindex {ι' : Type*} (h : C.WithinFactor I A P c c') (e : ι' → ι) :
+    C.WithinFactor I A (fun j => P (e j)) c c' :=
+  fun j => h (e j)
+
+/-- Assume the direct comparison on `P`. If a checker correct for `I` on `A` has a
+code on `P i`, the correct checkers have a least code size `m` there. The states
+of `C` on `P i` have a code of `c * m + c'` bits. -/
+theorem WithinFactor.exists_least (h : C.WithinFactor I A P c c') {i : ι}
+    (hm : D.Monitors I A) (hb : D.UsesBits (P i) b) :
+    ∃ m, IsLeast {n | ∃ E : OnlineChecker κ ν, E.Monitors I A ∧ E.UsesBits (P i) n} m ∧
+      C.UsesBits (P i) (c * m + c') := by
+  classical
+  have he : ∃ n, ∃ E : OnlineChecker κ ν, E.Monitors I A ∧ E.UsesBits (P i) n :=
+    ⟨b, D, hm, hb⟩
+  obtain ⟨E, hE, hc⟩ := Nat.find_spec he
+  exact ⟨Nat.find he, ⟨⟨E, hE, hc⟩, fun _ hn => Nat.find_min' he hn⟩, h i E hE _ hc⟩
+
+end
 
 /-- Let `D` monitor `I` on `A` and use `b` bits on `Q`. Give inputs labels of `f` bits.
 Suppose different states of `C` on equally labelled inputs in `Q` imply distinguishability.

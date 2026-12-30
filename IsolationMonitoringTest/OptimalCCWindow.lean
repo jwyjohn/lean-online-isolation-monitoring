@@ -40,6 +40,26 @@ namespace IsolationMonitoring.Optimal.CC.Window
 
 open History ManyKeys
 
+example : (queryChecker 2).WithinFactor .cc (Admissible.stale 2)
+    (fun p : ℕ × ℕ × ℕ => All.Within 2 p.1 p.2.1 p.2.2) 135 1 :=
+  (query_guarantees_withinFactor 2).2.2
+
+example : (IsolationMonitoring.SI.Front.allDepthChecker 2).WithinFactor .si
+    (Admissible.updateStale 2)
+    (fun p : IsolationMonitoring.SI.Front.RangeLimits =>
+      SI.Within 2 p.val.2.1 p.val.2.2 p.val.1) 2160 0 :=
+  IsolationMonitoring.SI.Front.withinFactor_all 2
+
+example : (IsolationMonitoring.Optimal.SER.Window.allDepthChecker 2).WithinFactor .ser
+    (Admissible.updateStale 2)
+    (fun p : IsolationMonitoring.SI.Front.RangeLimits =>
+      SI.Within 2 p.val.2.1 p.val.2.2 p.val.1) 2160 0 :=
+  IsolationMonitoring.Optimal.SER.Window.withinFactor_all 2
+
+example : (windowChecker 2).WithinFactor .cc (Admissible.stale 2)
+    (fun p : All.Limits 2 => All.Within 2 p.val.2.1 p.val.2.2 p.val.1) 450000 0 :=
+  All.withinFactor_all 2 (by decide)
+
 /-- Each prefix is admissible and gives the same verdict as reference saturation. -/
 def agrees (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
   l.inits.all fun p => Staleness.isStale d p &&

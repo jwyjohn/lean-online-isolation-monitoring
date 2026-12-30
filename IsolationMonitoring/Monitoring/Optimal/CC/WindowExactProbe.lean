@@ -2,7 +2,6 @@ module
 
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactFutures
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactWrite
-import all IsolationMonitoring.Monitoring.Optimal.CC.WindowObserve
 
 /-!
 # Common probes for requests on CC windows

@@ -163,6 +163,7 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowBits
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowChecker
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCode
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCompact
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowComparison
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCorrect
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCover
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactAdvance

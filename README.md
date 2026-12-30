@@ -72,7 +72,7 @@ The suffix `*` selects all modules with the given prefix.
 |---|---|
 | `Basic`, `SI/FrontClass`, `SER/WindowClass` | Lower bounds from one `SameFutures` class |
 | `Versions` | The value limit bounds the number of versions per key in a differentiated history |
-| `Comparison` | A code from labels of inputs and the code of a correct checker |
+| `Comparison` | `WithinFactor`; a code from labels of inputs and a correct checker's code |
 | `NoBlindOverwrite` | `Admissible.updateStale` and its conditions at depths zero and one |
 | `Bridge` | Read and update probes, written values and equal admissible continuations |
 | `LowerBound` | `SI.Within`, `SI.Front.RangeLimits`, zero bits for `d ≤ 1` and lower bounds |
@@ -107,6 +107,7 @@ The suffix `*` selects all modules with the given prefix.
 | `CC/WindowObserve`, `CC/WindowShieldIsolated` | Visible marks and `ExactRel` for isolated keys |
 | `CC/WindowShieldLimit`, `CC/WindowShieldComposition` | Limits of the restrictions at depth two |
 | `CC/WindowExact*` | CC query checker with exactness, bit bounds and checker comparisons |
+| `CC/WindowComparison` | `WithinFactor` for the CC, SI and SER window checkers |
 | `SI/FrontCount*` | SI codes and bounds in the session, key, window and value limits |
 | `SI/FrontRange*` | SI schedules, chains of writers and bounds for value names |
 | `SI/FrontRangeCover`, `SI/FrontRangeProjection` | Imports for covers and table projections |
@@ -207,6 +208,9 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | Bit bound for an injective code of the states reached on `P` | `OnlineChecker.UsesBits` |
 | Each checker correct for `I` on `A` needs at least `b` bits on `P` | `OnlineChecker.NeedsBits` |
 | Lower bound `L n` and code of `c * L n + c'` bits on each `P n` | `OnlineChecker.TightBits` |
+| Code of `c * b + c'` bits if a correct checker has `b` bits | `OnlineChecker.WithinFactor` |
+| `WithinFactor` from `TightBits` | `OnlineChecker.TightBits.withinFactor` |
+| `WithinFactor` with the least correct code size | `OnlineChecker.WithinFactor.exists_least` |
 | Sum of the numbers of distinct keys that each arrival writes | `Optimal.numVersions` |
 | Session indices below `S`, keys below `K` and values below `V` | `Optimal.NamesBelow S K V` |
 | At most `V` versions per key with differentiation | `Optimal.NamesBelow.length_versions_le` |
@@ -309,6 +313,10 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | Ten `TightBits` comparisons for the query checker | `Optimal.CC.Window.Query.Bounds` |
 | Proof of the comparisons under their conditions | `Optimal.CC.Window.query_bounds` |
 | Correctness, `ExactRel` and the ten comparisons | `Optimal.CC.Window.query_guarantees` |
+| Correctness, `ExactRel` and factor 135 | `Optimal.CC.Window.query_guarantees_withinFactor` |
+| `WithinFactor` 450000 for the CC window checker | `Optimal.CC.Window.All.withinFactor_all` |
+| `WithinFactor` 2160 for the SI checker at every depth | `SI.Front.withinFactor_all` |
+| `WithinFactor` 2160 for the SER checker at every depth | `Optimal.SER.Window.withinFactor_all` |
 | Code from input labels and a correct checker's code | `OnlineChecker.usesBits_add_of_labels` |
 | Code from `ExactRel` and labels of continuations | `OnlineChecker.ExactRel.usesBits_add` |
 | Equal lists of the last `d` versions of each key | `Optimal.CC.Window.SameWindow` |
@@ -1658,6 +1666,24 @@ Thus the query checker is within factor 135 of each correct checker for all limi
 extra bit only for `2 ≤ d ∧ K = 1 ∧ V = 1 ∧ S = 1`. The statements compare codes of reached
 states. They give no formula for the least number of bits. They give no bound on the stored
 tree, the time or the work space of a step.
+
+`OnlineChecker.WithinFactor C I A P c c'` is the name of this form of comparison for a
+family of classes `P`. Let `D` be a checker correct for `I` on `A`. If `D` has a code of
+`b` bits on a class `P i`, then `C` has a code of `c * b + c'` bits on `P i`.
+The definition does not require that `C` is correct or that a code exists.
+`TightBits.withinFactor` gives `WithinFactor` from each `TightBits` comparison, with the
+same factor and additive term. If one correct checker has a code on `P i`,
+`WithinFactor.exists_least` gives the least code size `m` of the correct checkers there
+and a code of `c * m + c'` bits for `C`.
+
+- `query_guarantees_withinFactor d` gives correctness, `ExactRel` and `WithinFactor` with
+  factor 135 and additive term 1 for `queryChecker d` on the classes `All.Within d K V S`,
+  for all `K`, `V` and `S`.
+- For `2 ≤ d`, `All.withinFactor_all d` gives factor 450000 and additive term zero for
+  `windowChecker d` on the limits in `All.Limits d`.
+- `SI.Front.withinFactor_all d` and `Optimal.SER.Window.withinFactor_all d` give factor
+  2160 and additive term zero for the two checkers `allDepthChecker d` on `updateStale d`,
+  for the limits in `SI.Front.RangeLimits`.
 
 `SameWindow d l r` says that `l` and `r` have the same list of the last `d` versions for
 each key. Two inputs in `stale d` admit the same continuations exactly when they have

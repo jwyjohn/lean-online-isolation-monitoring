@@ -164,7 +164,11 @@ private theorem copy (hl : Tags.Good d l g) (hs : g.sess s = ∅)
   | inl u => exact (hl.live.inv.sess u).closed hl.live.inv
   | inr u => exact (hl.live.inv.past u).closed hl.live.inv
 
-private theorem row (hl : Tags.Good (d + 1) l g) (hr : Tags.Good (d + 1) r h)
+/-- Take two successful full runs on `Admissible.stale (d + 1)` with the same
+recent cells. Suppose no common admissible continuation separates the CC verdicts.
+For a session row or a live version row and a live source, the two frontiers agree
+on the conflict mark. They also agree on each key tag if the source has room. -/
+theorem row (hl : Tags.Good (d + 1) l g) (hr : Tags.Good (d + 1) r h)
     (hn : ¬ Distinguishable .cc (Admissible.stale (d + 1)) l r)
     (hc : Recent (d + 1) l C) (hd : Recent (d + 1) r C)
     (hi : keep (C.image Prod.fst) i = true) (hx : x ∈ C.image Prod.fst)
