@@ -27,6 +27,8 @@ lake test
 - `lake exe cache get` gets the Mathlib build cache. Do this one time.
 - `lake build` builds the framework.
 - `lake test` builds the tests. The tests contain the executable checks and the axiom audit.
+  The tests use `decide` and `decide +kernel` for staleness predicates and for equalities of
+  states of the SI and SER checkers on closed inputs.
 
 ## Layout
 
@@ -104,7 +106,7 @@ The suffix `*` selects all modules with the given prefix.
 | `CC/WindowOrigins`, `CC/WindowShield*` | The CC checker that removes covered key tags |
 | `CC/WindowObserve`, `CC/WindowShieldIsolated` | Visible marks and `ExactRel` for isolated keys |
 | `CC/WindowShieldLimit`, `CC/WindowShieldComposition` | Limits of the restrictions at depth two |
-| `CC/WindowExact*` | CC query checker: `ExactRel`, bit bounds, comparison with each checker |
+| `CC/WindowExact*` | CC query checker with exactness, bit bounds and checker comparisons |
 | `SI/FrontCount*` | SI codes and bounds in the session, key, window and value limits |
 | `SI/FrontRange*` | SI schedules, chains of writers and bounds for value names |
 | `SI/FrontRangeCover`, `SI/FrontRangeProjection` | Imports for covers and table projections |
@@ -295,6 +297,9 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | No such checker for `project 2 ∘ shield 2` | `Optimal.CC.Window.not_project_after_shield` |
 | CC window cells and tree of responses | `Optimal.CC.Window.Query.record` |
 | Agreement on finite tests and indistinguishability | `Optimal.CC.Window.Query.tests_iff` |
+| The same for equal ordered windows | `Optimal.CC.Window.Query.tests_iff_of_window` |
+| Equal answers to requests for the same continuations | `Optimal.CC.Window.Query.agree` |
+| Equal answers for equal ordered windows | `Optimal.CC.Window.Query.agree_of_window` |
 | CC checker with window cells and a response tree | `Optimal.CC.Window.queryChecker` |
 | Query state from the original CC window state | `Optimal.CC.Window.run_query` |
 | Correctness of the query checker | `Optimal.CC.Window.monitors_query` |
@@ -304,16 +309,26 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | Ten `TightBits` comparisons for the query checker | `Optimal.CC.Window.Query.Bounds` |
 | Proof of the comparisons under their conditions | `Optimal.CC.Window.query_bounds` |
 | Correctness, `ExactRel` and the ten comparisons | `Optimal.CC.Window.query_guarantees` |
-| Code from labels of inputs and a correct checker's code | `OnlineChecker.usesBits_add_of_labels` |
-| The same from `ExactRel` and labels of the continuations | `OnlineChecker.ExactRel.usesBits_add` |
+| Code from input labels and a correct checker's code | `OnlineChecker.usesBits_add_of_labels` |
+| Code from `ExactRel` and labels of continuations | `OnlineChecker.ExactRel.usesBits_add` |
 | Equal lists of the last `d` versions of each key | `Optimal.CC.Window.SameWindow` |
 | Same continuations from windows and version sets | `Optimal.CC.Window.sameFutures_stale_iff` |
 | Equal query states for equal windows | `Optimal.CC.Window.run_query_eq_iff_of_window` |
+| Cost of a label of the ordered windows | `Optimal.CC.Window.Query.windowBits` |
+| Labels that determine the ordered windows | `Optimal.CC.Window.Query.window_labels` |
 | Query code: window cost plus each correct CC code | `Optimal.CC.Window.usesBits_query_window` |
 | Window cost at most 134 times each correct CC code | `Optimal.CC.Window.windowBits_le` |
-| Query code within factor 135 of each correct CC code | `Optimal.CC.Window.usesBits_query_all` |
-| Correct CC checker with one state on `All.Within d 1 1 1` | `Optimal.CC.Window.omitChecker` |
-| Two query states on that class | `Optimal.CC.Window.query_single_bit` |
+| Query code with factor 135 and one special-case bit | `Optimal.CC.Window.usesBits_query_all` |
+| CC checker that skips initial arrivals with all names zero | `Optimal.CC.Window.omitChecker` |
+| Its correctness on all writer-first inputs | `Optimal.CC.Window.monitors_omit` |
+| Its code of zero bits on `All.Within d 1 1 1` | `Optimal.CC.Window.usesBits_omit` |
+| Exactly one bit for the query checker on that class | `Optimal.CC.Window.query_single_bit` |
+| CC checker that can omit a first single write | `Optimal.CC.Window.nameChecker` |
+| Its correctness on all writer-first inputs | `Optimal.CC.Window.monitors_name` |
+| Its code of zero bits on single writes | `Optimal.CC.Window.usesBits_name` |
+| Query codes on single writes need `Nat.clog 2 V` bits | `Optimal.CC.Window.single_write_le` |
+| Query code within factor two at depth two | `Optimal.CC.Window.usesBits_query_two` |
+| Limits outside `All.Covered` for each `K ≥ 51` | `Optimal.CC.Window.outside_two` |
 | Source position with key below `K` and lag below `d - 1` | `SI.Front.Source d K` |
 | Optional triple of a source, a key and a set of keys | `SI.Front.SessionCode` |
 | SI code with a shared table of ranks and one code per session | `SI.Front.CountCode` |
@@ -331,7 +346,7 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | Lower bound from blocks of keys that share sessions | `SI.Front.needsBits_blocks` |
 | Maximum of these bounds and the order bound for versions | `SI.Front.fewBits` |
 | Code with chains of writers and its size in bits | `SI.Front.ChainCode`, `SI.Front.chainBits` |
-| SI bounds for `2 ≤ d ≤ V` and `1 ≤ S ≤ K` | `SI.Front.needsBits_few`, `SI.Front.usesBits_few` |
+| SI few-session bounds | `SI.Front.needsBits_few`, `SI.Front.usesBits_few` |
 | Limits on sessions, keys, values and the cost of one value | `SI.Front.FewLimits` |
 | SI bounds for the front checker on these limits | `SI.Front.tightBits_few` |
 | Count for two successive codes of a table | `SI.Front.two_codes` |
@@ -465,7 +480,7 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | The serial database provides SER | `serialDb_provides_ser` |
 | Search decides all six levels | `Reference.search_decides` |
 | Saturation decides RC, RA and CC | `Reference.saturation_decides` |
-| Satisfaction is decidable if key and value equality is decidable | instance `Decidable (H ⊨ I)` |
+| Decidable satisfaction from key and value equality | `Decidable (H ⊨ I)` |
 | Reruns preserve correctness | `OfflineChecker.Decides.rerun_monitors` |
 | Correct online and offline checkers agree | `OnlineChecker.Monitors.verdictAfter_eq_of_decides` |
 | Rerun time sums offline times on nonempty prefixes | `OfflineAlg.rerun_totalTime` |
@@ -953,7 +968,9 @@ the same set.
   A correct exact checker in this group reaches the fewest states
   (`OnlineChecker.Exact.isLeast_ncard`).
 - `ExactRel` requires this implication only for pairs with the same admissible continuations
-  (`SameFutures`). The state comparison then applies within each such class.
+  (`SameFutures`). The comparison applies within each such class. The theorem
+  `OnlineChecker.ExactRel.usesBits_add` combines a class label with a correct checker's code
+  when equal labels imply `SameFutures`.
 - With `TightBits`, the checker has a code of `c * L n + c'` bits for its states on each `P n`.
   The lower bound (`NeedsBits`) requires at least `L n` bits there for each checker correct
   for `I` on all of `A`. The factor `c` and the additive term `c'` are constant across the family.
@@ -980,6 +997,20 @@ The window rows use limits `K` on keys, `S` on sessions and `V` on values.
 The last column gives the code size. In the window rows, `tightBits_keys` and
 `tightBits_tags` for CC add one bit. The other `TightBits` comparisons in these rows add zero bits.
 [Window sizes and name limits](#window-sizes-and-name-limits) gives the bounds for each range.
+
+The strongest comparisons in this section are these.
+
+- For CC, `usesBits_query_all` puts the query checker within factor 135 and one special-case
+  bit of each correct checker on `All.Within d K V S`, for every `d`, `K`, `V` and `S`.
+  For `2 ≤ d`, `All.monitors_extended` gives `windowChecker d` factor 450000 against the
+  explicit lower bound `All.extendedLower d K V S` on the union `All.Extended`.
+- For SI and SER on `updateStale d`, `monitors_tightBits_all` gives `allDepthChecker d`
+  factor 2160 against `allDepthLower d K V S` for `1 ≤ K`, `1 ≤ S` and `2 ≤ V`.
+- For SI and SER on `stale d`, `Lag.linear_bounds` gives a code of `Lag.bits d K V S` bits
+  and a lower bound of `max (lower d K V S) (V - 1)` bits for fixed `d ≥ 2`, `K ≥ 4`,
+  `S ≥ 1` and `V ≥ 2`. For `K ≥ 5` and `V ≥ 4`, `Lag.schedule_bounds` gives a code and a
+  lower bound with the factor `15 * S * K * d * (13 + 4 * Nat.clog 2 (3 * d + 1))`.
+  No theorem gives one factor for all limits.
 
 - For CC, let `m = K / 3`, `a = m * (d - 1)` and `W = a + a * m`.
   Let `U = valueWriters d K V = a + min V a * m`.
@@ -1079,8 +1110,9 @@ and <code>Nat.clog 2 (V + 1) ≤ m * (S - W)</code>. Here <code>L = tagBits d K 
 <td>CC, query</td>
 <td><code>Optimal.CC.Window.queryChecker d</code><br><code>WindowExact*</code><br>
 <code>usesBits_query</code> and <code>tightBits_query</code> transfer the bit bounds.<br>
-<code>usesBits_query_all</code>: for all limits, at most <code>135 * b + 1</code> bits if a
-checker correct for CC on all of <code>stale d</code> uses <code>b</code> bits.</td>
+<code>usesBits_query_all</code> gives <code>135 * b</code> bits, plus one bit only when
+<code>2 ≤ d ∧ K = 1 ∧ V = 1 ∧ S = 1</code>, if a checker correct for CC on all of
+<code>stale d</code> uses <code>b</code> bits.</td>
 <td><code>Admissible.stale d</code><br><code>monitors_query</code></td>
 <td><code>exactRel_query</code> gives <code>ExactRel</code> on all of
 <code>Admissible.stale d</code> at every depth.</td>
@@ -1107,12 +1139,15 @@ Bit tests for <code>d = 2</code> (<code>Pair.pairChecker</code>)<br>
 Front checker for <code>3 ≤ d</code> (<code>SI.Front.checker</code>)<br>
 <code>Front*</code></td>
 <td><code>Admissible.updateStale d</code></td>
-<td><code>exactRel</code> for the front checker</td>
-<td><code>monitors_tightBits_all</code> gives correctness at every depth.
-For <code>1 ≤ K</code>, <code>1 ≤ S</code> and <code>2 ≤ V</code>, it gives lower bound
-<code>L</code> and a code of at most <code>2160 * L</code> bits on <code>SI.Within d K V S</code>.
-The additive term is zero.
-<code>growth_spec_all</code> gives the bounds in terms of the growth formula.</td>
+<td><code>exactRel</code> for the front checker. At depth two, the bit-test checker has
+correctness from <code>Pair.monitors</code>.</td>
+<td><code>Pair.tightBits_pair</code> gives factor <code>1880</code> for <code>d = 2</code>.
+<code>SI.Front.tightBits_all</code> gives factor <code>2160</code> for <code>3 ≤ d</code>.
+Both have additive term zero and use positive <code>K</code>, positive <code>S</code> and
+<code>V ≥ 2</code>.
+<code>monitors_tightBits_all</code> gives the selected checker at every depth with
+<code>allDepthLower d K V S</code> as the lower bound and factor <code>2160</code>.
+<code>growth_spec_all</code> gives the formula form.</td>
 </tr>
 <tr>
 <td>SER, one key</td>
@@ -1136,12 +1171,15 @@ Bit tests for <code>d = 2</code> (<code>Pair.pairChecker</code>)<br>
 Window checker for <code>3 ≤ d</code> (<code>Optimal.SER.Window.checker</code>)<br>
 <code>Window*</code></td>
 <td><code>Admissible.updateStale d</code></td>
-<td><code>exactRel</code> for the original window checker</td>
-<td><code>monitors_tightBits_all</code> gives correctness at every depth.
-For <code>1 ≤ K</code>, <code>1 ≤ S</code> and <code>2 ≤ V</code>, it gives lower bound
-<code>L</code> and a code of at most <code>2160 * L</code> bits on <code>SI.Within d K V S</code>.
-The additive term is zero.
-<code>growth_spec_all</code> gives the bounds in terms of the growth formula.</td>
+<td><code>exactRel</code> for the original window checker. At depth two, the bit-test checker
+has correctness from <code>Pair.monitors</code>.</td>
+<td><code>Pair.tightBits_pair</code> gives factor <code>1880</code> for <code>d = 2</code>.
+<code>Optimal.SER.Window.tightBits_all</code> gives factor <code>2160</code> for
+<code>3 ≤ d</code>. Both have additive term zero and use positive <code>K</code>, positive
+<code>S</code> and <code>V ≥ 2</code>.
+<code>monitors_tightBits_all</code> gives the selected checker at every depth with
+<code>allDepthLower d K V S</code> as the lower bound and factor <code>2160</code>.
+<code>growth_spec_all</code> gives the formula form.</td>
 </tr>
 <tr>
 <td>SI and SER, blind overwrites</td>
@@ -1201,10 +1239,14 @@ all of `updateStale 2`.
 - Let `2 ≤ d`. Suppose two inputs in `stale d` admit the same continuations
   and both original window runs succeed. By `Query.tests_iff`, the responses to all tests in
   `Query.probes` agree exactly when no common admissible continuation gives different CC verdicts.
+  `Query.tests_iff_of_window` and `Query.agree_of_window` give the corresponding statements
+  from equal ordered windows. They permit different sets of older versions. `Query.agree`
+  uses `SameFutures` through `sameFutures_stale_iff`.
 - For every `d`, `monitors_query` proves correctness for CC on all of `Admissible.stale d`.
-  On this set, `exactRel_query` gives `ExactRel`. It compares only inputs with the same
-  admissible continuations. On each subset of `stale d`, `usesBits_query` transfers every
-  `UsesBits` bound from `windowChecker d`.
+  On this set, `exactRel_query` gives `ExactRel`. Its equal-state criterion uses
+  `run_query_eq_iff_of_window`, and `sameFutures_stale_iff` supplies equal windows for
+  pairs with the same admissible continuations. On each subset of `stale d`,
+  `usesBits_query` transfers every `UsesBits` bound from `windowChecker d`.
 - `tightBits_query` transfers each `TightBits` comparison for CC on `stale d` from
   `windowChecker d` if each class lies in `stale d`. The lower bound, factor and additive
   term stay the same.
@@ -1226,8 +1268,9 @@ all of `updateStale 2`.
   On each subset of `stale d`, `usesBits_project` transfers every `UsesBits` bound
   from `windowChecker d` to `projectChecker d`.
 - For `d ≤ 1`, `exactRel_project_small` gives `ExactRel` on `stale d`.
-  Two inputs in `stale d` with equal version lists for each key admit the same continuations
-  (`sameFutures_of_versions`). At depth two, the inputs in `Cover.pair` have this property.
+  `sameFutures_of_versions` gives the same continuations when the complete version lists
+  agree. The full criterion `sameFutures_stale_iff` also requires equal ordered windows.
+  At depth two, the inputs in `Cover.pair` have equal version lists and this property.
   They reach different projected states, and no common admissible continuation separates them at CC.
   Thus `projectChecker 2` fails `ExactRel` on `stale 2` (`not_exactRel_project_two`).
 - `Optimal.CC.Window.shieldChecker` applies `shield` after each successful step.
@@ -1283,10 +1326,11 @@ all of `updateStale 2`.
   that these checkers reach on this class.
 - `Admissible.stale d` permits [blind overwrites](#blind-overwrites). For SI and SER,
   `Optimal.Blind.checker I` and `Optimal.Blind.Lag.checker d I` are correct on this set at
-  every depth. Fix `d ≥ 2`, `K ≥ 4` and `S ≥ 1`. For `V ≥ 2`, the lag code and lower bound
-  grow linearly in `V` (`Optimal.Blind.Lag.linear_bounds`). `Lag.monitors_tightBits` states
-  this as `TightBits` over the limits `V ≥ 2`. For `K ≥ 5` and `V ≥ 4`, the factor between
-  a code and a lower bound is `15 * S * K * d * (13 + 4 * Nat.clog 2 (3 * d + 1))`
+  every depth. Fix `d ≥ 2`, `K ≥ 4` and `S ≥ 1`. For `V ≥ 2`,
+  `Optimal.Blind.Lag.linear_bounds` gives code `Lag.bits d K V S` and lower bound
+  `max (lower d K V S) (V - 1)`. `Optimal.Blind.Lag.monitors_tightBits` states the
+  comparison as `TightBits` over the limits `V ≥ 2`. For `K ≥ 5` and `V ≥ 4`, the factor
+  between a code and a lower bound is `15 * S * K * d * (13 + 4 * Nat.clog 2 (3 * d + 1))`
   (`Optimal.Blind.Lag.schedule_bounds`). It depends on `d`, `K` and `S`, not on `V`.
   No theorem gives one constant factor for all limits.
 - For the SI front checker and the SER window checker, let `Q` be a subset of `updateStale d`.
@@ -1295,9 +1339,18 @@ all of `updateStale 2`.
   The window checker for that level reaches at most as many states there
   (`ncard_le_sameFutures` for SI and `ncard_le` for SER).
   For SER, `isLeast_ncard` states the minimum when the window checker has finite image on `Q`.
-  Across classes, `OnlineChecker.ExactRel.usesBits_add` adds the bits of a label that
-  determines the class. The library applies this comparison to the CC query checker only.
+  `OnlineChecker.ExactRel.usesBits_add` combines a class label with a correct checker's code
+  when equal labels imply `SameFutures`. The library applies this comparison to the CC query
+  checker only.
   No theorem gives a general minimum on `SI.Within d K V S`.
+- On `updateStale d`, `monitors_tightBits_all` gives factor 2160 against
+  `allDepthLower d K V S` for SI and SER at every depth with `1 ≤ K`, `1 ≤ S` and `2 ≤ V`.
+  At depth two, `Pair.tightBits_pair` gives factor 1880 for the two checkers with bit tests.
+  At depths at least three, the SI front checker has factor 2160 on all positive `K` and `S`.
+  Its `tightBits_range` component requires `S ≤ K`; the `K < S` component uses `manyBits`.
+  The original SI front checker at depth two has no constant-factor comparison over all
+  `V ≥ 2` (`SI.Front.not_tightBits_two`). The corresponding SER limit stays in
+  `Optimal.SER.Window.not_tightBits_two`.
 - The `exactRel` theorems for the SI front checker and the SER window checker use natural
   number keys and values.
   `OnlineChecker.ExactRel.mono` permits name limits on the prefixes.
@@ -1332,7 +1385,9 @@ Then `OnlineChecker.ExactRel.needsBits` gives a lower bound of `Nat.clog 2 N` bi
 for each checker correct for `I` on `A`.
 
 For the CC query checker, `exactRel_query` permits `P = A = Admissible.stale d`.
-The set `Q` must still lie in one `SameFutures` class.
+For `ExactRel.needsBits`, the set `Q` must still lie in one `SameFutures` class.
+The all-limit query comparison combines classes with labels through
+`OnlineChecker.ExactRel.usesBits_add`.
 
 For the SI front checker and the SER window checker, let `Q` be a subset of `SI.Within d K V S`.
 Each input in `Q` must admit the same continuations under `updateStale d` as one fixed input.
@@ -1340,8 +1395,8 @@ Let `N` count the states that the window checker reaches on `Q`.
 Then `needsBits_sameFutures` gives a lower bound of `Nat.clog 2 N` bits on all of
 `SI.Within d K V S` for each checker correct on `updateStale d` at that level.
 
-The largest state count in one class gives the strongest such bound.
-The proof gives no sum across classes. The largest count can be less than the number of
+The largest state count in one class gives the strongest lower bound from this theorem.
+The theorem gives no sum across classes. The largest count can be less than the number of
 states that the window checker reaches on the whole set.
 
 #### CC
@@ -1398,11 +1453,13 @@ For `3 ≤ K`, `2 ≤ d ≤ V` and `2 * U ≤ S`, the following bounds hold.
 - For fixed `d ≥ 2`, `tightBits_values_fixed` gives `TightBits` with the same constants.
   `ValueLimits d` contains the triples `K`, `V`, `S` with `3 ≤ K`, `d ≤ V` and `2 * U ≤ S`.
 
-The formula `valueRate d K V S` adds the tag cost `K * min V (K * d) * S` and the name cost `N`.
+The formula `valueRate d K V S` is the sum of the tag term
+`K * min V (K * d) * S` and the name term `K * d * Nat.clog 2 (V + 1)`.
 For `3 ≤ K`, `2 ≤ d` and `2 * U ≤ S`, the next three statements apply even when `V < d`.
 
 - `valueTags_scale` gives `3 * T ≤ K * min V (K * d) * S ≤ 100 * T`.
-- `valueBits_scale` gives `valueBits d K V S ≤ valueRate d K V S ≤ 200 * valueBits d K V S`.
+- `valueBits_scale` gives `valueBits d K V S ≤ valueRate d K V S ≤ 200 * valueBits d K V S`
+  under these same conditions.
 - `valueBits_eq_tags` gives `valueBits d K V S = T` if `V ≤ K * d` or
   `Nat.clog 2 (V + 1) ≤ K * S`.
 
@@ -1501,8 +1558,8 @@ states on `All.Within d K V S`. Each has its own conditions.
   `n + 1 ≤ d`, `w ≤ B * n`, `4 * (B * m) ≤ K`, `max n (w * m) ≤ V` and `2 * m ≤ S`.
   Each writer selects a prefix of the readers for each target key.
 
-For `2 ≤ d`, `2 ≤ V`, `1 ≤ K` and `1 ≤ S`, `All.growth_bounds` compares the sum of costs with
-the lower bound. It gives
+For `2 ≤ d`, `2 ≤ V`, `1 ≤ K` and `1 ≤ S`, `All.growth_bounds` compares the sum of costs
+with the lower bound. It gives
 `All.lowerBits d K V S ≤ All.growth d K V S ≤ 196 * All.lowerBits d K V S`.
 
 **One factor on a union of ranges.** Let `D = min d V`. Then `All.Covered D K V S` holds
@@ -1536,6 +1593,7 @@ For `K = 1`, `All.usesBits_one` gives `(d + S) * Nat.clog 2 (V + 1) + d * V + 1`
 
 At `D = 2`, the triples `(K, V, S) = (51, 307, 51)` and `(33, 65, 67)` lie outside the union.
 `All.tightBits_scale` covers the first triple with `M = 4`.
+For both triples, `usesBits_query_two` gives factor two for `queryChecker 2`.
 
 **A larger union with three more lower bounds.** Each bound below counts states on
 `All.Within d K V S` for each checker correct for CC on all of `stale d`.
@@ -1593,18 +1651,21 @@ below have no condition on `d`, `K`, `V` or `S`.
 
 - `usesBits_query_window` gives `queryChecker d` a code of `Query.windowBits d K V + b`
   bits on this class. `Query.windowBits d K V` is `K * min d V * Nat.clog 2 (V + 1)`.
-- `usesBits_query_all` gives `queryChecker d` a code of `135 * b` bits on this class,
-  with one more bit if `2 ≤ d` and `K = V = S = 1`.
+- `usesBits_query_all` gives `queryChecker d` a code of
+  `135 * b + (if 2 ≤ d ∧ K = 1 ∧ V = 1 ∧ S = 1 then 1 else 0)` bits on this class.
 
-Thus the query checker is within factor 135 and one bit of each correct checker, for all
-limits. The statements compare codes of reached states. They give no formula for the least
-number of bits. They give no bound on the stored tree, the time or the work space of a step.
+Thus the query checker is within factor 135 of each correct checker for all limits, with one
+extra bit only for `2 ≤ d ∧ K = 1 ∧ V = 1 ∧ S = 1`. The statements compare codes of reached
+states. They give no formula for the least number of bits. They give no bound on the stored
+tree, the time or the work space of a step.
 
 `SameWindow d l r` says that `l` and `r` have the same list of the last `d` versions for
 each key. Two inputs in `stale d` admit the same continuations exactly when they have
 `SameWindow` and the same set of versions for each key (`sameFutures_stale_iff`).
 For two inputs in `stale d` with `SameWindow`, `run_query_eq_iff_of_window` gives equal
-query states exactly when no common admissible continuation separates them at CC.
+query states exactly when no common admissible continuation separates them at CC, at every
+depth. `not_distinguishable_of_disjoint` shows that disjoint ordered windows give no
+distinguishing continuation when both inputs satisfy the level.
 The sets of older versions can differ. `Query.window_labels` gives labels of
 `Query.windowBits d K V` bits that determine the windows on `All.Within d K V S`.
 `OnlineChecker.usesBits_add_of_labels` combines such a label with the code of `C`.
@@ -1784,7 +1845,8 @@ the orders of versions give four lower bounds.
 | `needsBits_groups` | Reader groups | `S * (K / 2) * Nat.log 2 (K / (2 * S) + 1)` |
 
 `needsBits_few` gives their maximum, `fewBits d K S`. Let `D = min d V`.
-For `2 ≤ d`, `2 ≤ V` and `1 ≤ S ≤ K`, `needsBits_few_min` gives the lower bound `fewBits D K S`.
+For `2 ≤ d`, `2 ≤ V` and `1 ≤ S ≤ K`, `needsBits_few_min` gives the lower bound
+`fewBits D K S`.
 
 **Chains of writers.** Let `0 < L` and `K * d ≤ S * L`.
 For inputs with `Optimal.NamesBelow S K V`, `SI.Front.exists_placed` assigns the writers of
@@ -1810,7 +1872,8 @@ For `M ≥ 1`, the condition on the cost holds for every `2 ≤ V ≤ d`.
 
 ##### Depth three or more
 
-**Value names.** For `3 ≤ d ≤ V` and `1 ≤ S`, the cost of the names grows as `K * d * log V`.
+**Value names.** For `3 ≤ d ≤ V` and `1 ≤ S`, `needsBits_letters` and `usesBits_code`
+show that the name cost grows as `K * d * log V`.
 The proof uses one session to write rows of values before and after a common row.
 Two reads in an unused session test the order of a value and the value in the common row.
 `SI.Front.two_codes` bounds the number of tables from two successive codes.
@@ -1843,9 +1906,13 @@ Both lower bounds include `letterBits D K V`.
 
 `frontLower d K V S` selects `rangeBits d K V S` for `S ≤ K` and `manyBits d K V S` for `K < S`.
 At these depths, `lowerBits d K V S` equals `frontLower d K V S`.
-For each original checker, `tightBits_all` gives this lower bound, factor 2160 and
-additive term zero on all of `SI.Front.RangeLimits`.
-The ratios of `K` to `S` and of `V - 1` to `d - 1` can both grow without a fixed upper bound.
+`tightBits_all` combines the two ranges and gives the front checker factor 2160 with
+additive term zero for every `1 ≤ K`, `1 ≤ S` and `2 ≤ V`.
+The earlier joint comparisons give factor 61 when `V = d` and `K ≤ S`, and factor
+`valueFactor M * 61` when `V - 1 ≤ M * (d - 1)` and `K ≤ S`.
+`tightBits_proportional` extends the latter to `K ≤ C * S` with factor
+`C ^ 2 * (valueFactor M * 61)`. The ratio of `V - 1` to `d - 1` is unrestricted by
+`tightBits_all` at depths at least three.
 
 ##### Depth two
 
@@ -1868,7 +1935,8 @@ tests (`Optimal.SER.Window.Pair.run`). Both run equalities preserve rejection.
 On `SI.Within 2 K V S`, `Optimal.SER.Window.Pair.usesBits_of_pair` transfers each
 `UsesBits` bound from the SI checker with bit tests to the SER checker with bit tests.
 
-For `1 ≤ S` and `2 ≤ V`, the cost of the values grows as `K * log log V`.
+For `1 ≤ S` and `2 ≤ V`, `Pair.needsBits_tags` and `Pair.usesBits` show that the value
+cost grows as `K * log log V`.
 The lower bound uses pairs of transactions in session 0.
 In `SI.Front.Pair.duo i x y`, the first writes `x` to key `i`. The second reads `x`
 and writes `y` to that key. The set `SI.Front.Pair.tails V i n` contains all lists of
@@ -1891,10 +1959,16 @@ It applies to each checker correct for the level on all of `updateStale 2`.
 `lowerBits 2 K V S` equals `SI.Front.Pair.lowerBits K V S`. It takes the maximum of
 `SI.Front.Pair.tagBits K V` and a bound that depends on `S`. That bound is `fewBits 2 K S`
 for `S ≤ K` and `jointBits 2 K S` for `K < S`.
-Both theorems `Pair.tightBits_pair` use the triples `(S, K, V)` in `SI.Front.RangeLimits`.
+`Pair.tightBits_pair` compares `Pair.pairChecker` on the triples `(S, K, V)` in
+`SI.Front.RangeLimits`. The theorem leaves `SI.Front.checker` outside this comparison.
 For `1 ≤ S`, `1 ≤ K` and `2 ≤ V`, each gives this lower bound on `SI.Within 2 K V S`.
 Its `Pair.pairChecker` has a code of at most `1880 * SI.Front.Pair.lowerBits K V S` bits
 on that class. The additive term is zero.
+For fixed positive `K` and `S`, `SI.Front.not_tightBits_two` excludes every constant
+factor and additive term for the original front checker as `V` ranges over `V ≥ 2`.
+The corresponding SER theorem is `Optimal.SER.Window.not_tightBits_two` for its original
+window checker. `Optimal.SER.Window.Pair.tightBits_pair` gives factor 1880 for the SER
+checker with bit tests.
 
 **Cost of keeping the names.** Both original checkers keep the value names.
 For `1 ≤ d` and `1 ≤ S`, one transaction can write any row of `K` values below `V`.
@@ -2145,7 +2219,8 @@ or SER holds for the extension exactly when `f = g` (`Schedule.probe_iff`).
   with `Optimal.NamesBelow S K V` has at least `q * (V - 1) * (m + S)` bits.
   This result is not a lower bound for other correct checkers.
 
-Thus for fixed `d ≥ 2`, `K ≥ 4` and `S ≥ 1`, the code and lower bound grow linearly in `V`.
+Thus for fixed `d ≥ 2`, `K ≥ 4` and `S ≥ 1`, the code formula is linear in `V` and the
+lower bound is at least `V - 1`.
 The factor between the code and the lower bound depends on `d`, `K` and `S`.
 For `K ≥ 5` and `V ≥ 4`, `Lag.schedule_bounds` gives a code and a lower bound with the
 factor `15 * S * K * d * (13 + 4 * Nat.clog 2 (3 * d + 1))`.
