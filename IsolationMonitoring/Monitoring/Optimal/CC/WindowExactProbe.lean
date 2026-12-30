@@ -1,6 +1,8 @@
 module
 
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactFutures
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactWrite
+import all IsolationMonitoring.Monitoring.Optimal.CC.WindowObserve
 
 /-!
 # Common probes for requests on CC windows
@@ -8,7 +10,7 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactWrite
 Two successful prefixes can use the same fresh names for a request.
 The probe uses two reads for a version row. For a session row, it first
 writes on an unselected key.
-`agree` proves that on prefixes with the same futures and no separation, every
+`agree_of_window` proves that on prefixes with equal windows and no separation, every
 list of selected requests gives the same success bit and, on success, the
 same selected marks of sources with room.
 -/
@@ -91,25 +93,32 @@ def Agree (F : Scope) (d : ℕ) : Option Table → Option Table → Prop
   | _, _ => False
 
 private theorem agree_nil (p : Reach F d l B σ) (q : Reach F d r D τ)
-    (hf : SameFutures (Admissible.stale d) l r)
+    (hw : SameWindow d l r)
     (hn : ¬ Distinguishable .cc (Admissible.stale d) l r) :
     Agree F d (some B) (some D) := by
-  obtain ⟨_,hv⟩ := visible_marks p.adm q.adm hf hn p.run q.run
+  obtain ⟨_, hg, hc, hp⟩ := Observe.graph p.depth p.adm p.run
+  obtain ⟨_, hh, he, hq⟩ := Observe.graph q.depth q.adm q.run
+  have eq := (sameWindow_iff_cells hc he).mp hw
+  rw [← eq] at he hq
   intro i hi a ha t ht
-  obtain ⟨ha,c,hc,e,h⟩ := Finset.mem_filter.mp ha
-  rw [p.rows i hi a ha t ht,q.rows i hi a ha t ht]
-  exact hv i a t (.inr ⟨c,p.cells hc,e,h⟩)
+  obtain ⟨ha,c,hm,e,h⟩ := Finset.mem_filter.mp ha
+  rw [p.rows i hi a ha t ht, q.rows i hi a ha t ht, hp, hq]
+  refine and_congr_right fun hrow => and_congr_right fun hsrc => ?_
+  cases d with
+  | zero => exact False.elim (Nat.not_succ_le_zero _ p.depth)
+  | succ d => exact Observe.row hg hh hn hc he hrow hsrc (.inr ⟨c,p.cells hm,e,h⟩)
 
-/-- If the two prefixes have the same admissible futures and no separation,
-each list of requests on selected rows and live targets gives equal success
-bits and equal selected marks of sources with room on success. -/
-theorem agree (p : Reach F d l B σ) (q : Reach F d r D τ)
-    (hf : SameFutures (Admissible.stale d) l r)
+/-- Let two successful prefixes match their tables on the same scope at depth at least
+two. Assume equal ordered windows and no distinguishing continuation. Requests on selected
+rows and live targets give equal success bits and, on success, equal selected marks
+of sources with room. -/
+theorem agree_of_window (p : Reach F d l B σ) (q : Reach F d r D τ)
+    (hw : SameWindow d l r)
     (hn : ¬ Distinguishable .cc (Admissible.stale d) l r)
     (he : ∀ e ∈ es, F.row e.1 ∧ e.2 ∈ live F.cells) :
     Agree F d (applyRows (live F.cells) B es) (applyRows (live F.cells) D es) := by
   induction es generalizing B D l r σ τ with
-  | nil => exact agree_nil p q hf hn
+  | nil => exact agree_nil p q hw hn
   | cons e es ih =>
     obtain ⟨hi,hx⟩ := he e List.mem_cons_self
     obtain ⟨w,_,ha,hb⟩ := probe p q hi hx
@@ -131,6 +140,16 @@ theorem agree (p : Reach F d l B σ) (q : Reach F d r D τ)
       simp at hv
     obtain ⟨_,p'⟩ := ha.2
     obtain ⟨_,q'⟩ := hb.2
-    exact ih p' q' (hf.append w) hm (fun e m => he e (List.mem_cons_of_mem _ m))
+    exact ih p' q' (hw.append w) hm (fun e m => he e (List.mem_cons_of_mem _ m))
+
+/-- If the two prefixes have the same admissible futures and no separation,
+each list of requests on selected rows and live targets gives equal success
+bits and equal selected marks of sources with room on success. -/
+theorem agree (p : Reach F d l B σ) (q : Reach F d r D τ)
+    (hf : SameFutures (Admissible.stale d) l r)
+    (hn : ¬ Distinguishable .cc (Admissible.stale d) l r)
+    (he : ∀ e ∈ es, F.row e.1 ∧ e.2 ∈ live F.cells) :
+    Agree F d (applyRows (live F.cells) B es) (applyRows (live F.cells) D es) :=
+  agree_of_window p q ((sameFutures_stale_iff p.adm q.adm).mp hf).1 hn he
 
 end IsolationMonitoring.Optimal.CC.Window.Query

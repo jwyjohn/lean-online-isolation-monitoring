@@ -31,6 +31,9 @@ and rejection after a read.
 `twoRequests` tests a difference that needs two requests.
 In `crossed` a third key prevents isolation. The window states differ by one tag.
 The query states agree.
+`limits` compares both label costs with the joint lower bound outside `All.Covered`.
+`earlier` tests a separating read when the sets of earlier versions differ.
+`omissions` compares both checkers that omit initial data with saturation.
 -/
 
 namespace IsolationMonitoring.Optimal.CC.Window
@@ -453,5 +456,53 @@ def crossed (s v : ℕ) :=
   checkQuery 2 l && checkQuery 2 r && Reference.saturation .cc (ofTrace l) &&
     decide ((windowChecker 2).run l ≠ (windowChecker 2).run r) &&
     decide ((queryChecker 2).run l = (queryChecker 2).run r)
+
+/-- Check the two label costs and the joint lower bound outside the six ranges. -/
+def limits (d K V S F W L : ℕ) : Bool :=
+  !decide (All.Covered (min d V) K V S) && All.lowerBits d K V S == L &&
+    Query.futuresBits d K V == F && Query.windowBits d K V == W
+
+#guard limits 2 51 307 51 16575 918 2450
+#guard limits 2 33 199 34 7095 528 1024
+#guard limits 2 33 65 67 2607 462 2080
+#guard limits 33 1 33 7 231 198 122
+#guard limits 2 51 1000000 51 51002040 2040 2450
+
+/-- A read separates two prefixes with the same ordered window. Only the longer
+prefix has used value 2. A write of that value is admissible only after the other prefix. -/
+def earlier : Bool :=
+  let l := [writeAt 0 (0, 2)] ++ Forget.twoWrites 0 1
+  let r := [writeAt 0 (0, 0), writeAt 1 (0, 1)]
+  let w := [Probes.read 0 (0, 0)]
+  let z := [writeAt 2 (0, 2)]
+  (Staleness.versions l 0).take 2 == (Staleness.versions r 0).take 2 &&
+    !Staleness.isStale 2 (l ++ z) && Staleness.isStale 2 (r ++ z) &&
+    decide ((queryChecker 2).run l ≠ (queryChecker 2).run r) &&
+    checkQuery 2 (l ++ w) && checkQuery 2 (r ++ w) &&
+    !(queryChecker 2).verdictAfter (l ++ w) && (queryChecker 2).verdictAfter (r ++ w)
+
+#guard earlier
+
+/-- Both checkers that skip initial data agree with saturation on each prefix. -/
+def omissions (l : List (Arrival ℕ ℕ)) : Bool :=
+  l.inits.all fun w =>
+    let ok := Reference.saturation .cc (ofTrace w)
+    Staleness.isStale 2 w && omitChecker.verdictAfter w == ok &&
+      (nameChecker 0 0).verdictAfter w == ok
+
+#guard [causal, expired, across, opposite, oldRead,
+  [writeAt 1 (1, 0), writeAt 0 (0, 0), Probes.read 1 (0, 0)],
+  [writeAt 0 (0, 7), writeAt 0 (0, 8), Probes.read 0 (0, 7)]].all omissions
+#guard (small 2 [writeAt 0 (0, 0), writeAt 0 (0, 1), writeAt 1 (0, 0),
+  Probes.read 0 (0, 0), Probes.read 1 (0, 1)] 4).all omissions
+
+example : omitChecker.run [] = omitChecker.run (Omit.seed ++ [Probes.read 0 (0, 0)]) := by
+  decide +kernel
+
+example : (nameChecker 0 0).run Omit.seed = (nameChecker 0 0).run [writeAt 0 (0, 7)] := by
+  decide +kernel
+
+example : (queryChecker 2).run Omit.seed ≠ (queryChecker 2).run [writeAt 0 (0, 7)] := by
+  decide +kernel
 
 end IsolationMonitoring.Optimal.CC.Window
