@@ -111,6 +111,39 @@ theorem sameFutures_writerFirst_iff (h₁ : writerFirst l₁) (h₂ : writerFirs
       ∀ k v, (∃ b ∈ l₁, b.txn.lastWrite k = some v) ↔ ∃ b ∈ l₂, b.txn.lastWrite k = some v :=
   ⟨fun h k v => h.exists_lastWrite_iff h₁ h₂ k v, sameFutures_writerFirst_of_lastWrite h₁ h₂⟩
 
+omit [DecidableEq κ] [DecidableEq ν] in
+/-- Suppose two inputs have the same continuations for `A` and both satisfy `P`.
+Let `R` relate these inputs. If each common next arrival preserves `R` and agreement
+on `P`, then the two inputs have the same continuations for the conjunction. -/
+theorem SameFutures.and_of_step {A P : List (Arrival κ ν) → Prop}
+    (h : SameFutures A l₁ l₂) (h₁ : P l₁) (h₂ : P l₂)
+    (R : List (Arrival κ ν) → List (Arrival κ ν) → Prop) (hr : R l₁ l₂)
+    (step : ∀ p q a, R p q → (P p ↔ P q) →
+      R (p ++ [a]) (q ++ [a]) ∧ (P (p ++ [a]) ↔ P (q ++ [a]))) :
+    SameFutures (fun l => A l ∧ P l) l₁ l₂ := by
+  intro w
+  refine and_congr (h w) ?_
+  suffices R (l₁ ++ w) (l₂ ++ w) ∧ (P (l₁ ++ w) ↔ P (l₂ ++ w)) from this.2
+  induction w using List.reverseRecOn with
+  | nil => simpa using And.intro hr (iff_of_true h₁ h₂)
+  | append_singleton w a ih =>
+    rw [← List.append_assoc, ← List.append_assoc]
+    exact step _ _ a ih.1 ih.2
+
+omit [DecidableEq κ] [DecidableEq ν] in
+/-- For each state reached on `P`, choose an input in `P` that gives this state.
+The function can return any input for the other states. -/
+theorem exists_run_repr (D : OnlineChecker κ ν) (P : List (Arrival κ ν) → Prop) :
+    ∃ rep : D.State → List (Arrival κ ν), ∀ l, P l →
+      P (rep (D.run l)) ∧ D.run (rep (D.run l)) = D.run l := by
+  classical
+  refine ⟨fun s => if h : ∃ l, P l ∧ D.run l = s then h.choose else [], ?_⟩
+  intro l hl
+  dsimp only
+  split
+  next h => exact h.choose_spec
+  next h => exact (h ⟨l, hl, rfl⟩).elim
+
 /--
 Let two writer-first inputs have the same last writes. If they are distinguishable with inputs
 without a late writer, they are distinguishable with writer-first inputs. The new continuation is

@@ -126,8 +126,10 @@ private theorem spread_trim (h : Closed C B A) (hx : x ∈ C.image Prod.fst)
     have hx' := h.next hl hx hg (.inl hu)
     exact .inr ⟨(he _).mpr ⟨ha, hu⟩, k, mem_trim.mpr ⟨hk, .inl hx'⟩, ht⟩
 
-/-- With a closed set of sources and a table that tracks the order, both scans fail
-together or give tables related by the same restriction. The set stays closed. -/
+/-- Assume a valid graph, an extension of its order and a tracking table.
+The graph contains the live versions, which include both lists of reads.
+For a closed set of sources, both scans fail together or give tables related
+by the same restriction. The set stays closed after a successful scan. -/
 theorem scan_trim (hg : Inv H g) (hr : Extends g r)
     (hl : C.image Prod.fst ⊆ g.vers) (hrs : ∀ x ∈ rs, x ∈ C.image Prod.fst)
     (s : ℕ) (xs : List Version) (hs : ∀ x ∈ xs, x ∈ C.image Prod.fst)

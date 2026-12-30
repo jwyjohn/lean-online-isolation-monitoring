@@ -1,6 +1,7 @@
 module
 
 public import IsolationMonitoring.Monitoring.Optimal.Basic
+public import IsolationMonitoring.Monitoring.Optimal.Bridge
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCode
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Option
@@ -80,14 +81,8 @@ theorem usesBits_of_window {d b : ℕ} {P : List (Arrival ℕ ℕ) → Prop}
     {C : OnlineChecker ℕ ℕ} (f : Option State → C.State)
     (hr : ∀ l, P l → C.run l = f ((windowChecker d).run l))
     (hb : (windowChecker d).UsesBits P b) : C.UsesBits P b := by
-  classical
   obtain ⟨enc, he⟩ := hb
-  let repr := fun s : C.State => if h : ∃ l, P l ∧ C.run l = s then h.choose else []
-  have spec (l) (hl : P l) : P (repr (C.run l)) ∧ C.run (repr (C.run l)) = C.run l := by
-    unfold repr
-    split
-    next h => exact h.choose_spec
-    next h => exact (h ⟨l, hl, rfl⟩).elim
+  obtain ⟨repr, spec⟩ := C.exists_run_repr P
   refine ⟨fun s => enc ((windowChecker d).run (repr s)), ?_⟩
   intro l r hl hr' h
   obtain ⟨hl', el⟩ := spec l hl

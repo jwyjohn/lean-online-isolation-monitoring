@@ -53,7 +53,7 @@ theorem run_project {d : ℕ} {l : List (Arrival ℕ ℕ)} (hw : Admissible.stal
       simpa only [windowChecker, ite_eq_right hd, Option.map_some, Option.bind_some] using
         (step_project (by omega) hw hs).symm
 
-/-- The projected checker monitors CC on all inputs with arrival staleness `d`. -/
+/-- The projected checker monitors CC on all inputs in `Admissible.stale d`. -/
 theorem monitors_project (d : ℕ) : (projectChecker d).Monitors .cc (Admissible.stale d) := by
   intro l hw
   rw [← monitors d l hw, verdictAfter, verdictAfter, run_project hw]

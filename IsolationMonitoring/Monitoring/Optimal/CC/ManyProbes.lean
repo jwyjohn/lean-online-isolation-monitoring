@@ -41,11 +41,17 @@ def Unused (l : List (Arrival ℕ ℕ)) (c : Version) : Prop :=
 variable {l : List (Arrival ℕ ℕ)} {g : Graph} {s t : ℕ} {x y z c : Version}
   {H : History ℕ ℕ}
 
-@[simp] theorem reads_read (s : ℕ) (x : Version) : (Probes.read s x).txn.extReads = [x] := rfl
+/-- The read of `x` is the only external read. -/
+theorem reads_read (s : ℕ) (x : Version) : (Probes.read s x).txn.extReads = [x] :=
+  Probes.reads_read s x
 
-@[simp] theorem sid_read (s : ℕ) (x : Version) : (Probes.read s x).sid = s := rfl
+/-- The probe runs in session `s`. -/
+theorem sid_read (s : ℕ) (x : Version) : (Probes.read s x).sid = s :=
+  Probes.sid_read s x
 
-@[simp] theorem writes_read (s : ℕ) (x : Version) : (Probes.read s x).txn.writes = ∅ := rfl
+/-- A read probe has no last writes. -/
+theorem writes_read (s : ℕ) (x : Version) : (Probes.read s x).txn.writes = ∅ :=
+  Probes.writes_read s x
 
 @[simp] theorem reads_writeAt (s : ℕ) (c : Version) : (writeAt s c).txn.extReads = [] := rfl
 

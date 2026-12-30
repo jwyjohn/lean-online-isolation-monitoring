@@ -5,9 +5,9 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCorrect
 /-!
 # Remove key tags of sources in the last window position
 
-Keep each source that has room for another write of its key. A read of a version
-`x` can give a source `a` a new path to `x` only if some row permits the read
-and gives a path from `a` to the key of `x`. This condition defines `CanAdd`.
+Keep each source that has room for another write of its key.
+`CanAdd B a x` requires the row of `x` to lack the tag for source `a` and key `x.1`.
+Some row must have this tag and lack the conflict mark for `x`.
 
 `retained` computes the greatest set of live versions in which each version either
 has room or can gain a new path from a member of the set. `project` keeps the cells,
@@ -31,7 +31,8 @@ instance (d : ℕ) (C : Finset Cell) (x : Version) : Decidable (Room d C x) := b
   unfold Room
   infer_instance
 
-/-- Some row permits a read of `x` that gives `a` a new path to the writer of `x`. -/
+/-- The row of `x` lacks the tag for `a` and key `x.1`.
+Some row has that tag and no conflict mark for `x`. -/
 def CanAdd (B : Table) (a x : Version) : Prop :=
   (.inr x, a, some x.1) ∉ B ∧
     ∃ p ∈ B, p.2 = (a, some x.1) ∧ (p.1, x, none) ∉ B
@@ -55,7 +56,7 @@ theorem canAdd_iff : CanAdd B a x ↔ (.inr x, a, some x.1) ∉ B ∧
 def pass (d : ℕ) (C : Finset Cell) (B : Table) (A : Finset Version) : Finset Version :=
   A.filter fun x => Room d C x ∨ ∃ a ∈ A, CanAdd B a x
 
-/-- Stop at a fixed point. Each strict decrease removes at least one version. -/
+/-- Stop at a fixed point or after `n` passes. A budget of `A.card` passes suffices. -/
 def prune (d : ℕ) (C : Finset Cell) (B : Table) :
     ℕ → Finset Version → Finset Version
   | 0, A => A

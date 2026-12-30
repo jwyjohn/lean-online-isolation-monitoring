@@ -171,8 +171,9 @@ private theorem project_store (h : Closed C B A) (hb : Bounded C B)
     exact .inr ⟨ht.resolve_left (by simp [ha]), (no_room hx ha.2 (mt (hr a) ha.1)).2⟩
   · simp only [store, mem_replaceRows, hx, false_and, and_false]
 
-/-- At a successful prefix, the live versions belong to the full graph.
-They include all external reads of the next admissible arrival and none of its writes. -/
+/-- Assume `2 ≤ d` and a successful prefix with an extension in `Admissible.stale d`.
+The full graph contains the live versions. These versions include each external
+read of the next arrival and exclude its last write of each key. -/
 theorem tracked {l : List (Arrival ℕ ℕ)} {a : Arrival ℕ ℕ} {σ : State}
     (hd : 2 ≤ d) (hw : Admissible.stale d (l ++ [a]))
     (hs : (windowChecker d).run l = some σ) :

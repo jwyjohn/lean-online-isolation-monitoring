@@ -12,9 +12,9 @@ Every row with another source that reaches key 0 already records a conflict for 
 older version. With this property, the proof ignores the key tags of the older
 version until the next write of key 0. The write removes the older version from the window.
 
-`sameFutures_of_versions` gives equal admissible continuations for two inputs
-with identical version lists. `not_exactRel_two` excludes relative exactness of
-the CC window checker at size two.
+For two inputs in `Admissible.stale d` with identical version lists,
+`sameFutures_of_versions` gives equal admissible continuations.
+`not_exactRel_two` excludes relative exactness of the CC window checker at size two.
 -/
 
 @[expose] public section
@@ -34,18 +34,12 @@ theorem sameFutures_of_versions {d : ℕ} {l r : List (Arrival ℕ ℕ)}
     apply sameFutures_writerFirst_of_lastWrite hl.1 hr.1
     intro k v
     rw [← mem_versions, ← mem_versions, he]
-  have hv (w : List (Arrival ℕ ℕ)) (k : ℕ) :
-      versions (l ++ w) k = versions (r ++ w) k := by
-    induction w using List.reverseRecOn with
-    | nil => simpa using he k
-    | append_singleton w a ih =>
-      rw [← List.append_assoc, ← List.append_assoc, versions_concat, versions_concat, ih]
-  intro w
-  refine and_congr (hw w) ?_
-  induction w using List.reverseRecOn with
-  | nil => simpa using iff_of_true hl.2 hr.2
-  | append_singleton w a ih =>
-    rw [← List.append_assoc, ← List.append_assoc, fresh_concat, fresh_concat, ih]
+  refine hw.and_of_step hl.2 hr.2 (fun p q => ∀ k, versions p k = versions q k) he ?_
+  intro p q a hv hf
+  constructor
+  · intro k
+    rw [versions_concat, versions_concat, hv]
+  · rw [fresh_concat, fresh_concat, hf]
     simp only [hv]
 
 /-- The table after insertion of the writes and removal of expired versions. -/

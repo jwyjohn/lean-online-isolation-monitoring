@@ -19,6 +19,15 @@ open History
 /-- A read of one value. -/
 def read (s : ℕ) (x : ℕ × ℕ) : Arrival ℕ ℕ := ⟨s, ⟨[.read x.1 x.2]⟩⟩
 
+/-- The read of `x` is the only external read. -/
+@[simp] theorem reads_read (s : ℕ) (x : ℕ × ℕ) : (read s x).txn.extReads = [x] := rfl
+
+/-- The probe runs in session `s`. -/
+@[simp] theorem sid_read (s : ℕ) (x : ℕ × ℕ) : (read s x).sid = s := rfl
+
+/-- A read probe has no last writes. -/
+@[simp] theorem writes_read (s : ℕ) (x : ℕ × ℕ) : (read s x).txn.writes = ∅ := rfl
+
 /-- Read the candidate values `v` and `w` of key `k`, then write `z`. -/
 def update (s k v w z : ℕ) : Arrival ℕ ℕ :=
   ⟨s, ⟨[.read k v, .read k w, .write k z]⟩⟩
