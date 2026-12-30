@@ -25,7 +25,7 @@ checkers correct on all of `Admissible.updateStale 2`.
 namespace IsolationMonitoring.Optimal.SER.Window
 
 open History Staleness OnlineChecker
-open SI.Front (letterBits)
+open SI.Front (letterBits singleRow one_row tags_lt)
 open SI.Front.Pair (pairBits)
 
 variable {d K V S b : ℕ}
@@ -34,34 +34,19 @@ variable {d K V S b : ℕ}
 states on `SI.Within d K V S` has at least `V^K` possible code words. -/
 theorem front_values_card (hd : 1 ≤ d) (hs : 1 ≤ S)
     (hh : (checker d).UsesBits (SI.Within d K V S) b) : V^K ≤ 2^b := by
-  let row (x : Fin K → Fin V) := SI.Front.Rows.trace [fun k => (x k).val]
-  have one (x : Fin K → Fin V) : SI.Within 1 K V 1 (row x) := by
-    apply SI.Front.Rows.within _ (by simp)
-    intro r hr k
-    obtain rfl := List.mem_singleton.mp hr
-    exact (x k).isLt
-  have hw (x : Fin K → Fin V) : SI.Within d K V S (row x) := by
-    obtain ⟨⟨ha,hf⟩,hn⟩ := one x
-    exact ⟨⟨ha,hf.mono hd⟩,hn.mono hs le_rfl le_rfl⟩
-  obtain ⟨enc,henc⟩ := hh
-  let f (x : Fin K → Fin V) := enc ((checker d).run (row x))
-  have inj : Function.Injective f := by
-    intro x y e
-    have he := henc _ _ (hw x) (hw y) e
-    have ha : ((checker d).run (row x) : Option State).isSome :=
-      (monitors d _ (hw x).1).mpr
-        (sat_of_fresh_one .ser (one x).1.1.writerFirst.1 (one x).1.2)
-    obtain ⟨σ,hσ⟩ := Option.isSome_iff_exists.mp ha
-    obtain ⟨_,hx⟩ := inv_run (hw x).1 hσ
-    obtain ⟨_,hy⟩ := inv_run (hw y).1 (he.symm.trans hσ)
-    funext k
-    have hslot : ((k.val,(x k).val),0) ∈ σ.slots := (hx.slots _ _).mpr ⟨hd,by
-      change (versions (row x) k.val)[0]? = some (x k).val
-      simp [row,SI.Front.Rows.versions_trace]⟩
-    have hval : (versions (row y) k.val)[0]? = some (x k).val := ((hy.slots _ _).mp hslot).2
-    apply Fin.ext
-    simpa [row,SI.Front.Rows.versions_trace] using hval.symm
-  simpa only [Fintype.card_fun,Fintype.card_fin] using Fintype.card_le_of_injective f inj
+  refine SI.Front.card_of_row hd hs hh fun x y hw hw' he => ?_
+  have ha : ((checker d).run (singleRow x) : Option State).isSome :=
+    (monitors d _ hw.1).mpr (SI.Front.sat_small .ser le_rfl (one_row x).1)
+  obtain ⟨σ,hσ⟩ := Option.isSome_iff_exists.mp ha
+  obtain ⟨_,hx⟩ := inv_run hw.1 hσ
+  obtain ⟨_,hy⟩ := inv_run hw'.1 (he.symm.trans hσ)
+  funext k
+  have hslot : ((k.val,(x k).val),0) ∈ σ.slots := (hx.slots _ _).mpr ⟨hd,by
+    change (versions (singleRow x) k.val)[0]? = some (x k).val
+    simp [singleRow,SI.Front.Rows.versions_trace]⟩
+  have hval : (versions (singleRow y) k.val)[0]? = some (x k).val := ((hy.slots _ _).mp hslot).2
+  apply Fin.ext
+  simpa [singleRow,SI.Front.Rows.versions_trace] using hval.symm
 
 /-- On `SI.Within 2 K V S` no bound above `pairBits K V S` holds for every SER
 checker correct on `Admissible.updateStale 2`. -/
@@ -69,33 +54,15 @@ theorem Pair.not_needsBits (h : pairBits K V S < b) :
     ¬ NeedsBits .ser (Admissible.updateStale 2) (SI.Within 2 K V S) b :=
   fun hn => h.not_ge (hn _ Pair.monitors _ (Pair.usesBits K V S))
 
--- The SI gap and the SI array code imply a bound on the cost of value names.
--- Use one more session so the SI gap also applies when S is zero.
-private theorem tags_lt (hk : 1 ≤ K) (S c c' : ℕ) :
-    ∃ N, ∀ V ≥ N, c * pairBits K V S + c' < Nat.clog 2 (V+1) := by
-  let a := (S+1+(K*2+K)) * K * Nat.clog 2 2 + 1
-  obtain ⟨N,hN⟩ := SI.Front.front_gap hk (Nat.succ_pos S) (K*2*c) (K*2*c'+a)
-  refine ⟨N,fun V hv => lt_of_not_ge fun h => hN V hv ?_⟩
-  have hm : pairBits K V S ≤ pairBits K V (S+1) := by
-    unfold pairBits
-    exact Nat.add_le_add_right (Nat.add_le_add_left
-      (Nat.mul_le_mul_right _ (Nat.add_le_add_right (Nat.le_succ S) _)) _) _
-  have hb := h.trans (Nat.add_le_add_right (Nat.mul_le_mul_left c hm) c')
-  apply (SI.Front.usesBits_code 2 K V (S+1)).mono_bits
-  refine le_trans (Nat.add_le_add_right (Nat.add_le_add_right
-    (Nat.mul_le_mul_left (K*2) hb) _) _) ?_
-  unfold a
-  exact le_of_eq (by ring)
-
 /-- With `1 ≤ K` and any session limit, for all sufficiently large `V` the bound
 `letterBits 2 K V` fails on `SI.Within 2 K V S` for the class of SER checkers
 correct on `Admissible.updateStale 2`. -/
 theorem not_needsBits_letters_two (hk : 1 ≤ K) (S : ℕ) :
     ∃ N, ∀ V ≥ N, ¬ NeedsBits .ser (Admissible.updateStale 2)
       (SI.Within 2 K V S) (letterBits 2 K V) := by
-  obtain ⟨N,hN⟩ := tags_lt hk S 353 0
+  obtain ⟨N,hN⟩ := tags_lt K S 353 0
   refine ⟨N,fun V hv => Pair.not_needsBits ?_⟩
-  have h := hN V hv
+  have h := (hN V hv).trans_le (Nat.clog_mono_right 2 (show V ≤ V+1 from Nat.le_succ V))
   have he := Nat.mul_le_mul_right (Nat.clog 2 (V+1)) (show 1 ≤ K*2 by omega)
   rw [Nat.one_mul] at he
   unfold letterBits
@@ -106,19 +73,8 @@ the SER window states on `SI.Within 2 K V S` have no code of
 `c * pairBits K V S + c'` bits. -/
 theorem front_gap (hk : 1 ≤ K) (hs : 1 ≤ S) (c c' : ℕ) :
     ∃ N, ∀ V ≥ N, ¬ (checker 2).UsesBits (SI.Within 2 K V S)
-      (c * pairBits K V S + c') := by
-  obtain ⟨N,hN⟩ := tags_lt hk S c (c'+1)
-  refine ⟨N,fun V hV hh => ?_⟩
-  have hv : V ≤ V^K := by
-    rcases Nat.eq_zero_or_pos V with rfl | hp
-    · exact Nat.zero_le _
-    · simpa using Nat.pow_le_pow_right hp hk
-  have hb := hv.trans (front_values_card (by decide : 1 ≤ 2) hs hh)
-  apply (hN V hV).not_ge
-  apply Nat.clog_le_of_le_pow
-  rw [← Nat.add_assoc,Nat.pow_succ]
-  have := Nat.two_pow_pos (c * pairBits K V S + c')
-  omega
+      (c * pairBits K V S + c') :=
+  SI.Front.front_gap_of hk (front_values_card (by decide : 1 ≤ 2) hs) c c'
 
 /-- Fix positive `K` and `S`. Let the value limit `V` range over all `V ≥ 2`.
 At depth two, no constants `c` and `c'` give the SER window checker a tight bound

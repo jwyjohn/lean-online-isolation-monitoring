@@ -34,14 +34,6 @@ def groupSchedule (d : ℕ) (F : Cuts B m S) : Schedule d (B*S+m) S (B+2) where
   pos k v := if k < B*S then ⟨k/B, if v = 0 then 0 else k%B+2⟩ else ⟨0,0⟩
   extra := cutRead F
 
-private theorem cut_extra {F : Cuts B m S} {t : TxnId} {k v : ℕ} (h : cutRead F t k v = true) :
-    B*S ≤ k ∧ v = 0 ∧ 0 < t.idx := by
-  unfold cutRead at h
-  split at h
-  · rw [decide_eq_true_eq] at h
-    omega
-  · contradiction
-
 /-- With `2 ≤ d` and `1 ≤ S`, each table of cuts gives a valid group schedule. -/
 theorem group_valid (F : Cuts B m S) (hd : 2 ≤ d) (hs : 1 ≤ S) :
     (groupSchedule d F).Valid := by
@@ -68,12 +60,6 @@ theorem group_valid (F : Cuts B m S) (hd : 2 ≤ d) (hs : 1 ≤ S) :
   · intro t k v _ _ he
     obtain ⟨hk,_,ht⟩ := cut_extra he
     simp [groupSchedule,Nat.not_lt.mpr hk,Schedule.Precedes,ht]
-
-private theorem cut_lt (s : Fin S) (i : Fin B) : cutKey s i < B*S := by
-  have h := Nat.mul_le_mul_left B s.isLt
-  rw [Nat.mul_succ] at h
-  unfold cutKey
-  omega
 
 private theorem group_path {F : Cuts B m S} (h : (groupSchedule d F).Valid)
     {x y : TxnId} (hx : 0 < x.idx)
@@ -177,12 +163,8 @@ theorem distinguishable_cuts (hd : 2 ≤ d) {F G : Cuts B m S} (hne : F ≠ G) :
 theorem needsBits_groups (d B m K V S : ℕ) (hd : 2 ≤ d) (hk : B*S+m ≤ K)
     (hs : 1 ≤ S) (hv : d ≤ V) :
     NeedsBits .ser (Admissible.updateStale d) (SI.Within d K V S)
-      (S*m*Nat.log 2 (B+1)) := by
-  apply NeedsBits.of_distinguishable_card (fun F : Cuts B m S => (groupSchedule d F).trace)
-  · exact fun F => ⟨(group_valid F hd hs).within.1,(groupSchedule d F).names.mono le_rfl hk hv⟩
-  · exact fun _ _ => distinguishable_cuts hd
-  · simp only [Cuts,Fintype.card_fun,Fintype.card_fin]
-    rw [← Nat.pow_mul,Nat.mul_comm (S*m),Nat.mul_comm m,Nat.pow_mul]
-    exact Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (Nat.succ_ne_zero B)) _
+      (S*m*Nat.log 2 (B+1)) :=
+  needsBits_groups_of hk hv (groupSchedule d) (fun F => group_valid F hd hs)
+    (distinguishable_cuts hd)
 
 end IsolationMonitoring.Optimal.SER.Window

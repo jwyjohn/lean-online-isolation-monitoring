@@ -25,7 +25,7 @@ namespace IsolationMonitoring.SI.Front
 
 open History Staleness Optimal OnlineChecker
 
-variable {q a K V S d : ℕ}
+variable {q a K V S d : ℕ} {I : Level}
 
 namespace Rows
 
@@ -80,7 +80,9 @@ private theorem pack_mem {f : Coord K q → ℕ} {k : Fin K} {v : ℕ}
 
 variable {x w y z : Table (Coord K q) a} {s : Finset (Coord K q)}
 
-private theorem within_one (ha : Avoids s x y) (hv : q*(a+2) < V) :
+/-- With distinct letters at each selected coordinate and `q*(a+2) < V`, both
+tables together satisfy the depth one promise and the name limits in one session. -/
+theorem within_one (ha : Avoids s x y) (hv : q*(a+2) < V) :
     SI.Within 1 K V 1 (trace (both x s y)) := by
   apply within
   · intro k
@@ -122,17 +124,26 @@ private theorem within_first (x : Table (Coord K q) a) (hv : q*(a+2) < V) (hs : 
     | nil => exact List.prefix_refl _
     | cons r rs ih => exact ih.trans (List.prefix_append _ _)
   have h := hp (freshRows ∅ x)
-  obtain ⟨⟨ha,hf⟩,hn⟩ := within_both (x := x) (y := x) (s := ∅) (by simp [Avoids]) hv hs hd
-  exact ⟨⟨ha.of_prefix h,hf.of_prefix h⟩,hn.of_prefix h⟩
+  exact (within_both (x := x) (y := x) (s := ∅) (by simp [Avoids]) hv hs hd).of_prefix h
 
 private theorem packed_get (f : Coord K q → ℕ) (k : Fin K) (i : Fin q) :
     ((pack f).map fun r => r k)[i.val]? = some (letter i (f (k,i))) := by
   rw [pack,List.map_ofFn,List.getElem?_eq_getElem (by simp)]
   simp
 
-private theorem separate (ha : Avoids s x y) (hb : Avoids s w z) (hv : q*(a+2) < V)
+/-- After a serializable input in `updateStale d` that leaves session 1 unused,
+two reads there at lags `j` and `i+1` are admissible and satisfy `I` exactly if `i < j`. -/
+def LagTest (I : Level) (d : ℕ) : Prop :=
+  ∀ {l : List (Arrival ℕ ℕ)} {i j k v b : ℕ},
+    Admissible.updateStale d l → ofTrace l ⊨ .ser → (∀ c ∈ l, c.sid ≠ 1) →
+    ((versions l k).take d)[j]? = some b → ((versions l k).take d)[i+1]? = some v →
+    let w := [readProbe 1 k b,readProbe 1 k v]
+    Admissible.updateStale d (l ++ w) ∧ (ofTrace (l ++ w) ⊨ I ↔ i < j)
+
+private theorem separate (lag : LagTest I d)
+    (ha : Avoids s x y) (hb : Avoids s w z) (hv : q*(a+2) < V)
     (hd : 2*q+1 ≤ d) {j : Coord K q} (hj : j ∈ s) (he : w j = y j) :
-    Distinguishable .si (Admissible.updateStale d)
+    Distinguishable I (Admissible.updateStale d)
       (trace (both x s y)) (trace (both w s z)) := by
   obtain ⟨k,i⟩ := j
   let v := letter i (y (k,i)).val
@@ -140,13 +151,13 @@ private theorem separate (ha : Avoids s x y) (hb : Avoids s w z) (hv : q*(a+2) <
   have test {x y : Table (Coord K q) a} (h : Avoids s x y) (b : ℕ)
       (hget : ((both x s y).map fun r => r k)[b]? = some v) :
       Admissible.updateStale d (trace (both x s y) ++ probe) ∧
-        (ofTrace (trace (both x s y) ++ probe) ⊨ .si ↔ q-1 < b) := by
+        (ofTrace (trace (both x s y) ++ probe) ⊨ I ↔ q-1 < b) := by
     obtain ⟨⟨hl,hf⟩,hn⟩ := within_one h hv
     have hl' : Admissible.updateStale d (trace (both x s y)) := ⟨hl,hf.mono (by omega)⟩
     have hlen : ((both x s y).map fun r => r k).length ≤ d := by
       simp [both,freshRows,firstRows,pack]
       omega
-    apply lag_probe hl' (sat_of_fresh_one _ hl.1.1 hf) (fun c hc => (hn c hc).1.ne)
+    apply lag hl' (sat_of_fresh_one _ hl.1.1 hf) (fun c hc => (hn c hc).1.ne)
       (i := q-1) (j := b)
     · rwa [versions_trace,List.take_of_length_le hlen]
     · have hq := i.isLt
@@ -166,8 +177,11 @@ private theorem separate (ha : Avoids s x y) (hb : Avoids s w z) (hv : q*(a+2) <
   exact ⟨probe,ha',hb',fun eq => (show ¬ q-1 < i.val by omega)
     (ht.mp (eq.mpr (hu.mpr (by omega))))⟩
 
-/-- A code of the measured states supplies two codes for the old and new tables. -/
-private theorem bound (C : OnlineChecker ℕ ℕ) (hc : C.Monitors .si (Admissible.updateStale d))
+/-- Assume the lag test for level `I`, `q*(a+2) < V`, `2*q+1 ≤ d` and `1 ≤ S`.
+Each code on `SI.Within d K V S` of a checker correct for `I` on `updateStale d`
+gives this bound on the number of tables. -/
+theorem bound (lag : LagTest I d) (C : OnlineChecker ℕ ℕ)
+    (hc : C.Monitors I (Admissible.updateStale d))
     {b : ℕ} (hh : C.UsesBits (SI.Within d K V S) b)
     (hv : q*(a+2) < V) (hd : 2*q+1 ≤ d) (hs : 1 ≤ S) :
     (a+1)^(K*q) ≤ (2^b * (K*q+1)^(K*q)) * 2^b := by
@@ -185,7 +199,7 @@ private theorem bound (C : OnlineChecker ℕ ℕ) (hc : C.Monitors .si (Admissib
       Avoids s w y := by
     intro j hj hj'
     exact hc.not_distinguishable_of_run_eq (henc _ _ (h₂ ha) (h₂ hb) he)
-      (separate ha hb hv hd hj hj')
+      (separate lag ha hb hv hd hj hj')
   simpa [Coord] using two_codes f g step sep
 
 end Rows
@@ -197,6 +211,6 @@ theorem values_card (C : OnlineChecker ℕ ℕ) (hc : C.Monitors .si (Admissible
     {b : ℕ} (hh : C.UsesBits (SI.Within d K V S) b)
     (hv : q*(a+2) < V) (hd : 2*q+1 ≤ d) (hs : 1 ≤ S) :
     (a+1)^(K*q) ≤ (2^b * (K*q+1)^(K*q)) * 2^b :=
-  Rows.bound C hc hh hv hd hs
+  Rows.bound (fun h sat => lag_probe h (sat.mono (Level.le_ser .si))) C hc hh hv hd hs
 
 end IsolationMonitoring.SI.Front

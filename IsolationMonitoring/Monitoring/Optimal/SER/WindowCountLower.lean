@@ -31,40 +31,15 @@ open History Staleness Relation OnlineChecker Admissible SI.Front
 
 variable {I : Level} {d m K V S k v : ℕ} {F : Choices d m} {x y : TxnId}
 
-/-- A path must advance the round or follow one selected read. -/
-private def Later (F : Choices d m) (x y : TxnId) : Prop :=
-  x.idx < y.idx ∨ (x.idx = y.idx ∧ selected F y.sid y.idx x.sid = true)
-
-private theorem rounds_edge (h : (ofTrace (rounds F d)).toAbs.serGraph x y) : Later F x y := by
-  rcases h with (hs | hw) | ⟨u, a, hr, hc, hn⟩
-  · exact .inl hs.2.1
-  · obtain ⟨_, hk⟩ := AbsHistory.wr_iff.mp hw
-    rcases (rounds_wr hk).2 with ⟨_, hr⟩ | ⟨ht, hr⟩
-    · exact .inl (by omega)
-    · exact .inr ⟨hr, ht⟩
-  · obtain ⟨hk, hy⟩ := rounds_child hc
-    obtain ⟨he, ⟨hs, hx⟩ | ⟨_, hx⟩⟩ := rounds_wr hr
-    · exact (hn (congrArg₂ TxnId.mk (hk.symm.trans (he.trans hs)) (hy.trans hx.symm))).elim
-    · exact .inl (by omega)
-
-private theorem rounds_path (p : TransGen (ofTrace (rounds F d)).toAbs.serGraph x y) :
-    Later F x y := by
-  induction p with
-  | single h => exact rounds_edge h
-  | tail _ h ih =>
-    rcases ih with hu | ⟨hu, hs⟩ <;> rcases rounds_edge h with hv | ⟨hv, ht⟩
-    · exact .inl (by omega)
-    · exact .inl (by omega)
-    · exact .inl (by omega)
-    · have := selected_bounds hs
-      have := selected_bounds ht
-      omega
+private theorem rounds_edge (h : (ofTrace (rounds F d)).toAbs.serGraph x y) :
+    RoundOrder F x y :=
+  h.elim rounds_rel (fun ha => Or.inl (rounds_anti ha))
 
 /-- All choices of the reads in the rounds satisfy SER. -/
 theorem sat_rounds (F : Choices d m) : ofTrace (rounds F d) ⊨ .ser := by
   apply (noBlind_rounds F d).sat_ser_iff.mpr
   refine ⟨fun x hp => ?_⟩
-  rcases rounds_path hp with h | ⟨_, hs⟩
+  rcases RoundOrder.path rounds_edge hp with h | ⟨_, hs⟩
   · exact Nat.lt_irrefl _ h
   · have := selected_bounds hs
     omega
@@ -98,7 +73,7 @@ private theorem probe_ser (F : Choices d m) (t : Fin (d - 1)) (i j : Fin m) :
   change u.idx = t.val + 1 at hu₂
   rcases reflTransGen_iff_eq_or_transGen.mp path with rfl | p
   · omega
-  rcases rounds_path p with hlt | ⟨_, hs⟩
+  rcases RoundOrder.path rounds_edge p with hlt | ⟨_, hs⟩
   · omega
   rw [← hk, ← hv, ← hu₁, selected_bit, hb] at hs
   contradiction

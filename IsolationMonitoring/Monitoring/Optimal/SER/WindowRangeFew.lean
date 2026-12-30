@@ -43,12 +43,8 @@ on `SI.Within d K V S` to each checker correct for SER on `Admissible.updateStal
 theorem needsBits_few_min (d K V S : ℕ) (hd : 2 ≤ d) (hv : 2 ≤ V)
     (hs : 1 ≤ S) (hk : S ≤ K) :
     NeedsBits .ser (Admissible.updateStale d) (SI.Within d K V S)
-      (fewBits (min d V) K S) := by
-  intro C hc b hb
-  have ha : ∀ l : List (Arrival ℕ ℕ), Admissible.updateStale (min d V) l →
-      Admissible.updateStale d l := fun _ h => ⟨h.1,h.2.mono (min_le_left _ _)⟩
-  exact needsBits_few _ _ _ _ (le_min hd hv) (min_le_right _ _) hs hk C (hc.mono ha)
-    b (hb.mono fun l h => ⟨ha l h.1,h.2⟩)
+      (fewBits (min d V) K S) :=
+  SI.Front.needsBits_of_min (needsBits_few _ _ _ _ (le_min hd hv) (min_le_right _ _) hs hk)
 
 /-- Assume `2 ≤ d` and take a triple in `FewLimits d M`. The SER window states
 on `SI.Within d K V S` have a code of at most `(1807 + 69*M) * fewBits (min d V) K S` bits.

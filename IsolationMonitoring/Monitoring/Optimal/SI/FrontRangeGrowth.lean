@@ -170,6 +170,24 @@ theorem growth_bounds (hd : 2 ≤ d) (hk : 1 ≤ K) (hs : 1 ≤ S) (hv : 2 ≤ V
     pathCost D K S + nameCost d K V ≤ 563 * max U T
   omega
 
+/-- For `d,V ≥ 2` and positive key and session limits, convert the factor 2160
+comparison with `lowerBits` to bounds in terms of `growth`. The lower bound on
+`SI.Within d K V S` covers every checker correct for `I` on `updateStale d`. -/
+theorem growth_spec_of {C : OnlineChecker ℕ ℕ} {I : Level} (hd : 2 ≤ d)
+    (hk : 1 ≤ K) (hs : 1 ≤ S) (hv : 2 ≤ V)
+    (h : C.Monitors I (Admissible.updateStale d) ∧ C.TightBits I (Admissible.updateStale d)
+      (fun p : RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1)
+      (fun p => lowerBits d p.val.2.1 p.val.2.2 p.val.1) 2160 0) :
+    C.Monitors I (Admissible.updateStale d) ∧
+    C.UsesBits (SI.Within d K V S) (2160 * growth d K V S) ∧
+    NeedsBits I (Admissible.updateStale d) (SI.Within d K V S) ((growth d K V S+562)/563) := by
+  let p : RangeLimits := ⟨(S,K,V),hs,hk,hv⟩
+  obtain ⟨hm,hu,hl⟩ := h
+  obtain ⟨h₁,h₂⟩ := growth_bounds hd hk hs hv
+  refine ⟨hm,(hu p).mono_bits (Nat.mul_le_mul_left 2160 h₁),fun C hc b hh => ?_⟩
+  have h : lowerBits d K V S ≤ b := hl p C hc b hh
+  omega
+
 /-- For every `d ≥ 2`, `K ≥ 1`, `S ≥ 1` and `V ≥ 2`, the selected checker is correct
 for SI on `Admissible.updateStale d`. Its states on `SI.Within d K V S` have a code
 of at most 2160 times the growth formula in bits. Every checker correct for SI
@@ -177,12 +195,7 @@ on the full promise needs at least the formula divided by 563, rounded up. -/
 theorem growth_spec (hd : 2 ≤ d) (hk : 1 ≤ K) (hs : 1 ≤ S) (hv : 2 ≤ V) :
     (rangeChecker d).Monitors .si (Admissible.updateStale d) ∧
     (rangeChecker d).UsesBits (SI.Within d K V S) (2160 * growth d K V S) ∧
-    NeedsBits .si (Admissible.updateStale d) (SI.Within d K V S) ((growth d K V S+562)/563) := by
-  let p : RangeLimits := ⟨(S,K,V),hs,hk,hv⟩
-  obtain ⟨hm,hu,hl⟩ := monitors_tightBits d hd
-  obtain ⟨h₁,h₂⟩ := growth_bounds hd hk hs hv
-  refine ⟨hm,(hu p).mono_bits (Nat.mul_le_mul_left 2160 h₁),fun C hc b hh => ?_⟩
-  have h : lowerBits d K V S ≤ b := hl p C hc b hh
-  omega
+    NeedsBits .si (Admissible.updateStale d) (SI.Within d K V S) ((growth d K V S+562)/563) :=
+  growth_spec_of hd hk hs hv (monitors_tightBits d hd)
 
 end IsolationMonitoring.SI.Front

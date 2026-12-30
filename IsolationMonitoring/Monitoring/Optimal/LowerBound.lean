@@ -24,6 +24,9 @@ For CC through SER, let the checker be correct on all of `A`. A code for its sta
 in `A` that satisfy `Bounded n` requires at least `(n / 2) ^ 2` bits.
 
 The set `Admissible.updateStale d` limits the age of each version that an external read returns.
+For `d ≤ 1`, `SI.Front.sat_small` gives satisfaction at every level.
+The checker with one state needs zero bits. The theorem `SI.Front.needsBits_small_iff`
+excludes every positive bit lower bound on any class of inputs at these depths.
 In `Sessions.input`, session 0 writes a chain of `d` versions. Each other session reads one of
 these versions. For CC through SER, let the checker be correct on `updateStale d`.
 Assume `1 ≤ K` and `d ≤ V`. On `SI.Within d K V S`, `pow_le_two_pow_updateStale` requires
@@ -576,28 +579,6 @@ end IsolationMonitoring.Optimal.LowerBound
 
 namespace IsolationMonitoring
 
-namespace Admissible
-
-variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν]
-
-/-- Inputs without a blind overwrite and with arrival staleness `d`. -/
-def updateStale (d : ℕ) (l : List (Arrival κ ν)) : Prop :=
-  noBlindOverwrite l ∧ Staleness.Fresh d l
-
-instance (d : ℕ) (l : List (Arrival κ ν)) : Decidable (updateStale d l) :=
-  decidable_of_iff (noBlindOverwrite l ∧ ∀ q ∈ l.inits, ∀ a ∈ q.getLast?,
-    ∀ kv ∈ a.txn.extReads, kv.2 ∈ (Staleness.versions q.dropLast kv.1).take d)
-    (and_congr_right fun _ => (List.forall_prefix_concat_iff
-      (P := fun (p : List (Arrival κ ν)) (a : Arrival κ ν) =>
-        ∀ kv ∈ a.txn.extReads, kv.2 ∈ (Staleness.versions p kv.1).take d)).symm)
-
-/-- The two conditions hold at each prefix. -/
-theorem updateStale.of_prefix {d : ℕ} {l p : List (Arrival κ ν)}
-    (h : updateStale d l) (hp : p <+: l) : updateStale d p :=
-  ⟨h.1.of_prefix hp, h.2.of_prefix hp⟩
-
-end Admissible
-
 /-- Inputs in `updateStale d` with keys below `K`, values below `V` and sessions below `S`. -/
 def SI.Within (d K V S : ℕ) (l : List (Arrival ℕ ℕ)) : Prop :=
   Admissible.updateStale d l ∧ Optimal.NamesBelow S K V l
@@ -609,6 +590,50 @@ instance (d K V S : ℕ) (l : List (Arrival ℕ ℕ)) : Decidable (SI.Within d K
 theorem SI.Within.of_prefix {d K V S : ℕ} {l p : List (Arrival ℕ ℕ)}
     (h : SI.Within d K V S l) (hp : p <+: l) : SI.Within d K V S p :=
   ⟨h.1.of_prefix hp, h.2.of_prefix hp⟩
+
+namespace SI.Front
+
+open History Staleness Admissible OnlineChecker
+
+/-- Triples `(S,K,V)` with positive session and key limits and at least two values. -/
+abbrev RangeLimits := {p : ℕ × ℕ × ℕ // 1 ≤ p.1 ∧ 1 ≤ p.2.1 ∧ 2 ≤ p.2.2}
+
+/-- The empty input satisfies the promise and all name limits. -/
+theorem within_nil (d K V S : ℕ) : SI.Within d K V S [] :=
+  ⟨⟨noBlindOverwrite_nil, fresh_nil _⟩, Optimal.namesBelow_nil⟩
+
+variable {κ ν : Type} {d : ℕ}
+
+/-- The only state has a code of zero bits on every class of inputs. -/
+theorem usesBits_unit (P : List (Arrival κ ν) → Prop) : (unitChecker κ ν).UsesBits P 0 :=
+  ⟨fun _ => ⟨0, Nat.two_pow_pos _⟩, fun _ _ _ _ _ => rfl⟩
+
+variable [DecidableEq κ] [DecidableEq ν] {l : List (Arrival κ ν)}
+
+/-- Each input in `updateStale d` with `d ≤ 1` satisfies each isolation level. -/
+theorem sat_small (I : Level) (hd : d ≤ 1) (hl : updateStale d l) : ofTrace l ⊨ I :=
+  sat_of_fresh_one I hl.1.writerFirst.1 (hl.2.mono hd)
+
+/-- At depth zero or one the checker with one state is correct for each level
+on all of `updateStale d`. -/
+theorem monitors_unit (I : Level) (hd : d ≤ 1) :
+    (unitChecker κ ν).Monitors I (updateStale d) :=
+  fun _ hl => ⟨fun _ => sat_small I hd hl, fun _ => rfl⟩
+
+/-- At depth zero or one no continuation admissible under `updateStale d`
+after both inputs gives different verdicts at level `I`. -/
+theorem not_distinguishable_small (I : Level) (hd : d ≤ 1) (l r : List (Arrival κ ν)) :
+    ¬ Distinguishable I (updateStale d) l r :=
+  (monitors_unit I hd).not_distinguishable_of_run_eq rfl
+
+/-- At depth zero or one, zero is the only bit lower bound on any class `P`
+for all checkers correct at level `I` on `updateStale d`. -/
+theorem needsBits_small_iff (I : Level) (hd : d ≤ 1) {P : List (Arrival κ ν) → Prop}
+    {b : ℕ} : NeedsBits I (updateStale d) P b ↔ b = 0 :=
+  ⟨fun h => Nat.eq_zero_of_le_zero (h _ (monitors_unit I hd) _ (usesBits_unit P)),
+    fun h _ _ _ _ => h.symm ▸ Nat.zero_le _⟩
+
+end SI.Front
 
 namespace Optimal.LowerBound
 

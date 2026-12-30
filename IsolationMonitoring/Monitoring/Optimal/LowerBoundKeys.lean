@@ -1063,10 +1063,7 @@ accepts is correct on all of `Admissible.updateStale 1` for every level.
 -/
 theorem not_needsBits_one (I : Level) (K V S : ℕ) :
     ¬ NeedsBits I (Admissible.updateStale 1) (SI.Within 1 K V S) 1 := by
-  intro h
-  have hc := (trivial_monitors_stale_one (κ := ℕ) (ν := ℕ) I).mono
-    (A' := Admissible.updateStale 1) (fun _ hl => ⟨hl.1.1, hl.2⟩)
-  have hle := h _ hc 0 ⟨fun _ => 0, fun _ _ _ _ _ => Subsingleton.elim _ _⟩
-  omega
+  rw [SI.Front.needsBits_small_iff I le_rfl]
+  exact Nat.one_ne_zero
 
 end IsolationMonitoring.Optimal.LowerBound

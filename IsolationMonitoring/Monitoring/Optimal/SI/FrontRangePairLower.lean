@@ -5,17 +5,17 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontRangePairBits
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeRows
 
 /-!
-# Information about a pair of values at each key
+# A count at depth two for levels from SI to SER
 
-Session 0 writes two distinct values at each successive key. A read in session 0
-still distinguishes the two values after the writes to later keys. Consider
-the sets of states reachable after the two writes to a fixed key. If all these
-sets occupy at least a fraction `1/R` of the available states, a small set meets
-each of them. The verdicts at this small set give an injective code for the values.
+Session zero writes two distinct values at each successive key. All these
+inputs satisfy SER. At each later state, a read in that session must give
+different verdicts for the two values of each earlier key. A read of the
+old value violates SI. A read of the new value preserves SER.
 
-`pair_card` applies this argument at each key. For `1 ≤ S` it bounds the size
-of a code space on `SI.Within 2 K V S` from below for every checker correct for
-SI on `Admissible.updateStale 2`.
+The theorem `pair_card_of_le` applies the count by sets of later states to each
+checker correct at its level on all of `Admissible.updateStale 2`. It counts
+bits for codes of the states reached on `SI.Within 2 K V S`. The theorem
+`pair_card` gives the SI case.
 -/
 
 @[expose] public section
@@ -24,9 +24,10 @@ namespace IsolationMonitoring.SI.Front.Pair
 
 open History Staleness Optimal OnlineChecker Finset
 
-variable {K V S i n x y b R : ℕ} {l w : List (Arrival ℕ ℕ)}
+variable {I : Level} {K V S i n x y b R : ℕ} {l w : List (Arrival ℕ ℕ)}
 
-private def duo (i x y : ℕ) : List (Arrival ℕ ℕ) :=
+/-- Session zero writes the first value at key `i` and updates it to the second value. -/
+def duo (i x y : ℕ) : List (Arrival ℕ ℕ) :=
   [⟨0,⟨[.write i x]⟩⟩,updateProbe 0 i x y]
 
 private theorem extend (hl : SI.Within 1 i V 1 l) {x y : Fin V} (hne : x ≠ y) :
@@ -63,7 +64,8 @@ private theorem extend (hl : SI.Within 1 i V 1 l) {x y : Fin V} (hne : x ≠ y) 
       Txn.lastWrite_eq_none.mpr h₂]
     rfl
 
-private theorem separate (C : OnlineChecker ℕ ℕ) (hc : C.Monitors .si (Admissible.updateStale 2))
+private theorem separate (hi : Level.si ≤ I) (C : OnlineChecker ℕ ℕ)
+    (hc : C.Monitors I (Admissible.updateStale 2))
     (hl : SI.Within 1 K V 1 l) (hv : versions l i = [y,x]) :
     C.verdict (C.step (C.run l) (readProbe 0 i x)) ≠
       C.verdict (C.step (C.run l) (readProbe 0 i y)) := by
@@ -71,29 +73,30 @@ private theorem separate (C : OnlineChecker ℕ ℕ) (hc : C.Monitors .si (Admis
   have hy : Admissible.updateStale 1 (l ++ [readProbe 0 i y]) :=
     (admissible_read hl.1).mpr (by simp [hv])
   have ht := (hc _ ⟨hy.1,hy.2.mono (by decide)⟩).mpr
-    (sat_of_fresh_one _ hy.1.writerFirst.1 hy.2)
+    (sat_of_fresh_one I hy.1.writerFirst.1 hy.2)
   simp only [verdictAfter,run_concat] at ht
-  have h := run_spec ha.1 ha.2
-  cases he : (checker ℕ ℕ 2).run l with
+  have h := SI.Front.run_spec ha.1 ha.2
+  cases he : (SI.Front.checker ℕ ℕ 2).run l with
   | none =>
     rw [he] at h
-    exact (h (sat_of_fresh_one _ ha.1.writerFirst.1 hl.1.2)).elim
+    exact (h (sat_of_fresh_one .si ha.1.writerFirst.1 hl.1.2)).elim
   | some σ =>
     rw [he] at h
-    change Inv 2 l σ at h
+    change SI.Front.Inv 2 l σ at h
     obtain ⟨hx,hp⟩ := h.read_parent (i := 0) (v := x) (k := i) ha (by simp [hv]) 0
-    obtain ⟨t,hw⟩ := writer_of_get (show (versions l i)[0]? = some y by simp [hv])
+    obtain ⟨t,hw⟩ := SI.Front.writer_of_get (show (versions l i)[0]? = some y by simp [hv])
     obtain ⟨a,ha',hs,_⟩ := exists_arrival_of_mem_ofTrace hw.mem
     have := (hl.2 a ha').1
     intro e
-    apply hp.mp ((hc _ hx).mp (by simpa only [verdictAfter,run_concat] using e.trans ht))
+    have bad := (hc _ hx).mp (by simpa only [verdictAfter,run_concat] using e.trans ht)
+    apply hp.mp (bad.mono hi)
     exact (h.covers hw (by simp [hv]) rfl).mpr ⟨t,.refl,hw.mem,by omega⟩
 
-private noncomputable def tails (V i : ℕ) : ℕ → Finset (List (Arrival ℕ ℕ))
+/-- Concatenate zero to `n` inputs of the form `duo k x y` for consecutive keys
+starting at `i`. For each key, choose distinct values `x` and `y` below `V`. -/
+def tails (V i : ℕ) : ℕ → Finset (List (Arrival ℕ ℕ))
   | 0 => {[]}
-  | n+1 => by
-    classical
-    exact insert [] (((univ : Finset (Fin V × Fin V)).filter fun z => z.1 ≠ z.2).biUnion
+  | n+1 => insert [] (((univ : Finset (Fin V × Fin V)).filter fun z => z.1 ≠ z.2).biUnion
       fun p => (tails V (i+1) n).image (duo i p.1 p.2 ++ ·))
 
 private theorem empty_mem : [] ∈ tails V i n := by
@@ -101,14 +104,14 @@ private theorem empty_mem : [] ∈ tails V i n := by
 
 private theorem tail_mem {x y : Fin V} (hne : x ≠ y) (hw : w ∈ tails V (i+1) n) :
     duo i x y ++ w ∈ tails V i (n+1) := by
-  classical
   rw [tails]
   exact mem_insert_of_mem (mem_biUnion.mpr
     ⟨(x,y),mem_filter.mpr ⟨mem_univ _,hne⟩,mem_image.mpr ⟨w,hw,rfl⟩⟩)
 
-private theorem tail_spec (hl : SI.Within 1 i V 1 l) (hw : w ∈ tails V i n) :
+/-- After an input in `SI.Within 1 i V 1`, a tail with at most `n` pairs
+satisfies the limits for `i+n` keys and preserves the versions of all keys below `i`. -/
+theorem tail_spec (hl : SI.Within 1 i V 1 l) (hw : w ∈ tails V i n) :
     SI.Within 1 (i+n) V 1 (l ++ w) ∧ ∀ k < i, versions (l ++ w) k = versions l k := by
-  classical
   induction n generalizing l i w with
   | zero =>
     rw [tails,mem_singleton] at hw
@@ -127,25 +130,26 @@ private theorem tail_spec (hl : SI.Within 1 i V 1 l) (hw : w ∈ tails V i n) :
 
 variable (C : OnlineChecker ℕ ℕ)
 
-private theorem colors (hc : C.Monitors .si (Admissible.updateStale 2))
+private theorem colors (hi : Level.si ≤ I) (hc : C.Monitors I (Admissible.updateStale 2))
     (hl : SI.Within 1 i V 1 l) (u : Finset C.State)
     (hu : ∀ x y : Fin V, x ≠ y → ∃ z ∈ u, ∃ w ∈ tails V (i+1) n,
       w.foldl C.step (C.run (l ++ duo i x y)) = z) : V ≤ 2 ^ u.card := by
   classical
   let color (x : Fin V) (z : ↥u) := C.verdict (C.step z.val (readProbe 0 i x.val))
-  have hi : Function.Injective color := by
+  have inj : Function.Injective color := by
     intro x y he
     by_contra hne
     obtain ⟨z,hz,w,hw,rfl⟩ := hu x y hne
     obtain ⟨ha,hv,_⟩ := extend hl hne
     obtain ⟨ht,hp⟩ := tail_spec ha hw
-    apply separate C hc ht ((hp i (Nat.lt_succ_self _)).trans hv)
+    apply separate hi C hc ht ((hp i (Nat.lt_succ_self _)).trans hv)
     rw [run_append]
     exact congrFun he ⟨_,hz⟩
   simpa only [Fintype.card_fin,Fintype.card_fun,Fintype.card_bool,Fintype.card_coe] using
-    Fintype.card_le_of_injective color hi
+    Fintype.card_le_of_injective color inj
 
-private theorem count [DecidableEq C.State] (hc : C.Monitors .si (Admissible.updateStale 2))
+private theorem count [DecidableEq C.State] (hi : Level.si ≤ I)
+    (hc : C.Monitors I (Admissible.updateStale 2))
     (hh : C.UsesBits (SI.Within 2 K V S) b) (hs : 1 ≤ S) (hr : 0 < R)
     (hv : 2^(R*(b+1)) < V) (hl : SI.Within 1 i V 1 l) (hk : i+n = K) :
     let U := (tails V i n).image fun w => C.run (l ++ w)
@@ -191,21 +195,29 @@ private theorem count [DecidableEq C.State] (hc : C.Monitors .si (Admissible.upd
     have hU : U.Nonempty := ⟨_,mem_image.mpr ⟨[],empty_mem,rfl⟩⟩
     obtain ⟨u,hu,hit⟩ := hit_all hU hr s t ht big
       ((card_le_card (filter_subset _ _)).trans upper)
-    refine hv.not_ge ((colors (n := n) C hc hl u ?_).trans
+    refine hv.not_ge ((colors (n := n) C hi hc hl u ?_).trans
       (Nat.pow_le_pow_right Nat.zero_lt_two hu))
     intro x y hne
     obtain ⟨z,hz,he⟩ := hit _ (mem x y hne)
     exact ⟨z,hz,mem_image.mp he⟩
+
+/-- Let `1 ≤ S` and `0 < R`. At any level from SI to SER, let a checker correct
+on `Admissible.updateStale 2` use `b` bits on `SI.Within 2 K V S`. If
+`2^(R*(b+1)) < V`, the code space contains at least `R^K` elements. -/
+theorem pair_card_of_le (hi : Level.si ≤ I) (hc : C.Monitors I (Admissible.updateStale 2))
+    (hh : C.UsesBits (SI.Within 2 K V S) b) (hs : 1 ≤ S) (hr : 0 < R)
+    (hv : 2^(R*(b+1)) < V) : R^K ≤ 2^b := by
+  classical
+  have h := count (n := K) (i := 0) (l := []) C hi hc hh hs hr hv
+    (within_nil 1 0 V 1) (Nat.zero_add _)
+  exact h.1.trans h.2
 
 /-- At depth two and with at least one session, suppose a checker correct for SI
 on `Admissible.updateStale 2` uses `b` bits on `SI.Within 2 K V S`. For every positive
 `R` with `2^(R*(b+1)) < V`, its code space contains at least `R^K` elements. -/
 theorem pair_card (hc : C.Monitors .si (Admissible.updateStale 2))
     (hh : C.UsesBits (SI.Within 2 K V S) b) (hs : 1 ≤ S) (hr : 0 < R)
-    (hv : 2^(R*(b+1)) < V) : R^K ≤ 2^b := by
-  classical
-  have h := count (n := K) (i := 0) (l := []) C hc hh hs hr hv
-    ⟨⟨Admissible.noBlindOverwrite_nil,fresh_nil _⟩,namesBelow_nil⟩ (Nat.zero_add _)
-  exact h.1.trans h.2
+    (hv : 2^(R*(b+1)) < V) : R^K ≤ 2^b :=
+  pair_card_of_le C le_rfl hc hh hs hr hv
 
 end IsolationMonitoring.SI.Front.Pair

@@ -17,7 +17,7 @@ of reached states. Correctness is on all of `Admissible.updateStale d`.
 namespace IsolationMonitoring.Optimal.SER.Window
 
 open OnlineChecker
-open SI.Front (RangeLimits lowerBits growth growth_bounds)
+open SI.Front (growth)
 
 variable {d K V S : ℕ}
 
@@ -29,13 +29,8 @@ theorem growth_spec (hd : 2 ≤ d) (hk : 1 ≤ K) (hs : 1 ≤ S) (hv : 2 ≤ V) 
     (rangeChecker d).Monitors .ser (Admissible.updateStale d) ∧
     (rangeChecker d).UsesBits (SI.Within d K V S) (2160 * growth d K V S) ∧
     NeedsBits .ser (Admissible.updateStale d) (SI.Within d K V S)
-      ((growth d K V S + 562) / 563) := by
-  let p : RangeLimits := ⟨(S,K,V),hs,hk,hv⟩
-  obtain ⟨hm,hu,hl⟩ := monitors_tightBits d hd
-  obtain ⟨h₁,h₂⟩ := growth_bounds hd hk hs hv
-  refine ⟨hm,(hu p).mono_bits (Nat.mul_le_mul_left 2160 h₁),fun C hc b hh => ?_⟩
-  have h : lowerBits d K V S ≤ b := hl p C hc b hh
-  omega
+      ((growth d K V S + 562) / 563) :=
+  SI.Front.growth_spec_of hd hk hs hv (monitors_tightBits d hd)
 
 /-- Assume `2 ≤ d`, `1 ≤ K`, `1 ≤ S` and `2 ≤ V`. For SI and SER the named checkers
 are correct on `Admissible.updateStale d`. Each has a code of at most

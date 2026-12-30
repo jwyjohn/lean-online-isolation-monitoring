@@ -91,14 +91,17 @@ theorem Valid.direct (h : F.Valid) (he : (ofTrace F.trace).toAbs.rel x y) :
   · exact Or.inl (h.order hk (Nat.lt_succ_self _) hw')
   · exact Or.inr ⟨k,v,hk,hv,rfl,hr⟩
 
-private theorem Valid.anti (h : F.Valid) (he : (ofTrace F.trace).toAbs.anti y z) :
-    y.idx < z.idx ∧ ∃ k v, v+1 < F.count k ∧ F.extra y k v = true := by
+/-- In a valid schedule an anti-dependency leads from an extra read of a key
+below `K` to the writer of its next version in a later round. -/
+theorem Valid.anti (h : F.Valid) (he : (ofTrace F.trace).toAbs.anti y z) :
+    y.idx < z.idx ∧ ∃ k v, k < K ∧ v+1 < F.count k ∧
+      F.extra y k v = true ∧ F.pos k (v+1) = z := by
   obtain ⟨k,x,hw,hc,hne⟩ := he
   obtain ⟨hk,v,hv,rfl,rfl⟩ := h.child.mp hc
   obtain ⟨_,_,w,hw',hp,hr⟩ := h.wr.mp hw
   obtain rfl := h.pos_inj hk hw' (by omega) hp
   have hr := hr.resolve_left (fun he => hne he.2)
-  exact ⟨(h.reads hk hw' hr).2 hv,k,w,hv,hr⟩
+  exact ⟨(h.reads hk hw' hr).2 hv,k,w,hk,hv,hr,rfl⟩
 
 /-- Each SI edge goes to a later round or is an extra read in the same round
 by a session with a larger number. -/
@@ -116,6 +119,24 @@ theorem Valid.edge (h : F.Valid) (he : graph F.trace x y) :
   · have := (h.anti ha).1
     rcases before hr with ht | ⟨ht,_⟩ <;> exact Or.inl (by omega)
 
+/-- In a schedule an edge goes to a later round or follows an extra read within
+the round to a larger session number. -/
+def Edge (F : Schedule d K S n) (x y : TxnId) : Prop :=
+  x.idx < y.idx ∨ (x.idx = y.idx ∧ x.sid < y.sid ∧
+    ∃ k v, k < K ∧ v < F.count k ∧ F.pos k v = x ∧ F.extra y k v = true)
+
+/-- If all edges satisfy the schedule condition, each nonempty path respects
+the order by round and session. -/
+theorem Edge.path {R : TxnId → TxnId → Prop} (edge : ∀ {a b}, R a b → Edge F a b)
+    (hp : TransGen R x y) : Precedes x y := by
+  induction hp with
+  | single e =>
+    rcases edge e with a | ⟨a,b,_⟩
+    · exact Or.inl a
+    · exact Or.inr ⟨a,b⟩
+  | tail _ e ih =>
+    rcases edge e with a | ⟨a,b,_⟩ <;> unfold Precedes at * <;> omega
+
 /-- Every valid schedule satisfies SI. -/
 theorem Valid.sat (h : F.Valid) : ofTrace F.trace ⊨ .si := by
   apply h.noBlind.sat_si_iff.mpr
@@ -125,15 +146,7 @@ theorem Valid.sat (h : F.Valid) : ofTrace F.trace ⊨ .si := by
     obtain ⟨_,w,hw,hp,rfl⟩ := h.child.mp hc
     obtain rfl := h.pos_inj hk (by omega) (by omega) hp
     rfl
-  · have path {a b} (hp : TransGen (graph F.trace) a b) : Precedes a b := by
-      induction hp with
-      | single e =>
-        rcases h.edge e with a | ⟨a,b,_⟩
-        · exact Or.inl a
-        · exact Or.inr ⟨a,b⟩
-      | tail _ e ih =>
-        rcases h.edge e with a | ⟨a,b,_⟩ <;> unfold Precedes at * <;> omega
-    exact ⟨fun x e => by simpa [Precedes] using path e⟩
+  · exact ⟨fun x e => by simpa [Precedes] using Edge.path (F := F) h.edge e⟩
 
 /-- If no extra read has a successor and each extra read reads a writer of round
 zero, a path from a positive round stays in its session. -/
@@ -147,7 +160,7 @@ theorem Valid.local_path (h : F.Valid)
     · rcases h.direct hr with hs | ⟨k,v,_,_,rfl,ht⟩
       · exact hs
       · exact (hx.ne' (ha _ _ _ ht).2).elim
-    · obtain ⟨_,k,v,hv,ht⟩ := h.anti hb
+    · obtain ⟨_,k,v,_,hv,ht,_⟩ := h.anti hb
       exact (hv.not_ge (ha _ _ _ ht).1).elim
   induction hp with
   | single he => exact step hx he
@@ -161,7 +174,9 @@ private theorem Valid.inv (h : F.Valid) : ∃ σ, Inv d F.trace σ := by
   | none => rw [he] at hi; exact (hi h.sat).elim
   | some σ => rw [he] at hi; exact ⟨σ, hi⟩
 
-private theorem Valid.version (h : F.Valid) (hk : k < K) (hv : v < F.count k) :
+/-- In a valid schedule each version of a key below `K` has a lag in the window.
+The writer at that lag has the position specified by the schedule. -/
+theorem Valid.version (h : F.Valid) (hk : k < K) (hv : v < F.count k) :
     ∃ i, ((versions F.trace k).take d)[i]? = some v ∧ Writer F.trace k i (F.pos k v) := by
   have hw := h.writer.mpr ⟨hk,hv,rfl⟩
   have hm : v ∈ versions F.trace k :=

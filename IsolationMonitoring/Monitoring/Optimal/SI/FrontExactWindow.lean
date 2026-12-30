@@ -1,5 +1,6 @@
 module
 
+public import IsolationMonitoring.Monitoring.Optimal.Bridge
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontOptimal
 public import Mathlib.Data.List.Nodup
 
@@ -22,76 +23,8 @@ namespace IsolationMonitoring.SI.Front
 
 open History Staleness Admissible OnlineChecker
 
-variable {κ ν : Type} {d i n s : ℕ} {k : κ} {v z : ν} {l r : List (Arrival κ ν)}
-
-/-- One external read in session `s`. -/
-def readProbe (s : ℕ) (k : κ) (v : ν) : Arrival κ ν := ⟨s, ⟨[.read k v]⟩⟩
-
-/-- Read a version of key `k` and write a new value in the same transaction. -/
-def updateProbe (s : ℕ) (k : κ) (v z : ν) : Arrival κ ν :=
-  ⟨s, ⟨[.read k v, .write k z]⟩⟩
-
-variable [DecidableEq κ]
-
-/-- The update probe writes `z` last on key `k`. -/
-theorem lastWrite_updateProbe : (updateProbe s k v z).txn.lastWrite k = some z := by
-  simp [updateProbe, Txn.lastWrite, Txn.bufAux]
-
-variable [DecidableEq ν]
-
-/-- A read preserves admissibility exactly when its value is in the window. -/
-theorem admissible_read (hl : updateStale d l) :
-    updateStale d (l ++ [readProbe s k v]) ↔ v ∈ (versions l k).take d := by
-  constructor
-  · intro h
-    exact (fresh_concat.mp h.2).2 (k, v) List.mem_cons_self
-  · intro hv
-    have h := (stale_append_read_iff (s := s)).mpr ⟨⟨hl.1.writerFirst, hl.2⟩, hv⟩
-    exact ⟨noBlindOverwrite_concat_iff.mpr ⟨hl.1, h.1, fun _ he => nomatch he⟩, h.2⟩
-
-/-- After an input in `updateStale d`, an update can read a value in the window
-and write an unused value on the same key. -/
-theorem admissible_update (hl : updateStale d l) (hv : v ∈ (versions l k).take d)
-    (hz : z ∉ versions l k) (s : ℕ) : updateStale d (l ++ [updateProbe s k v z]) := by
-  have hf : Fresh d (l ++ [updateProbe s k v z]) := by
-    refine fresh_concat.mpr ⟨hl.2, fun p hp => ?_⟩
-    obtain rfl : p = (k, v) := List.mem_singleton.mp hp
-    exact hv
-  refine ⟨noBlindOverwrite_concat_iff.mpr ⟨hl.1, hf.writerFirst ?_ ?_, ?_⟩, hf⟩
-  · refine differentiated_ofTrace_concat_iff.mpr ⟨hl.1.writerFirst.1, ?_⟩
-    intro b hb u w hw he
-    obtain rfl : u = k := List.mem_singleton.mp (Txn.writes_of_lastWrite he)
-    rw [lastWrite_updateProbe] at he
-    obtain rfl := Option.some.inj he
-    exact hz (mem_versions.mpr ⟨b, hb, hw⟩)
-  · exact intConsistent_ofTrace_concat_iff.mpr ⟨hl.1.writerFirst.2.1, rfl⟩
-  · intro u hu
-    obtain rfl : u = k := List.mem_singleton.mp hu
-    exact Or.inl List.mem_cons_self
-
-private theorem mem_window (hl : updateStale d l) (hr : updateStale d r)
-    (hs : SameFutures (updateStale d) l r) (hv : v ∈ (versions l k).take d) :
-    v ∈ (versions r k).take d := by
-  exact (admissible_read hr).mp ((hs [readProbe 0 k v]).mp ((admissible_read hl).mpr hv))
-
-private theorem written_imp (hd : 0 < d) (hl : updateStale d l) (hr : updateStale d r)
-    (hs : SameFutures (updateStale d) l r) (hz : z ∈ versions l k) : z ∈ versions r k := by
-  have hpos : 0 < ((versions l k).take d).length := by
-    rw [List.length_take]
-    exact lt_min hd (List.length_pos_of_mem hz)
-  have hv := mem_window hl hr hs (List.mem_of_getElem? (List.getElem?_eq_getElem hpos))
-  by_contra hn
-  have ha := (hs _).mpr (admissible_update hr hv hn 0)
-  obtain ⟨a, ha', he⟩ := mem_versions.mp hz
-  exact (differentiated_ofTrace_concat_iff.mp ha.1.writerFirst.1).2 a ha' k z he
-    lastWrite_updateProbe
-
-/-- For positive `d`, admissible inputs with the same admissible continuations agree on the
-existence of a writer of each key and value. This includes versions outside the window. -/
-theorem written_iff (hd : 0 < d) (hl : updateStale d l) (hr : updateStale d r)
-    (hs : SameFutures (updateStale d) l r) (k : κ) (v : ν) :
-    v ∈ versions l k ↔ v ∈ versions r k :=
-  ⟨written_imp hd hl hr hs, written_imp hd hr hl hs.symm⟩
+variable {κ ν : Type} {d i n : ℕ} {k : κ} {v : ν} {l r : List (Arrival κ ν)}
+variable [DecidableEq κ] [DecidableEq ν]
 
 omit [DecidableEq ν] in
 /-- With infinitely many values, the two inputs have a common unused value for this key. -/

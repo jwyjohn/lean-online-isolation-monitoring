@@ -25,13 +25,8 @@ Then `x` has an extra read of version `v` of some key `k < K`.
 In a later round, `y` writes version `v+1` of that key. -/
 theorem schedule_anti (h : F.Valid) (he : (ofTrace F.trace).toAbs.anti x y) :
     x.idx < y.idx ∧ ∃ k v, k < K ∧ v+1 < F.count k ∧
-      F.extra x k v = true ∧ F.pos k (v+1) = y := by
-  obtain ⟨k,_,hw,hc,hne⟩ := he
-  obtain ⟨hk,v,hv,rfl,rfl⟩ := h.child.mp hc
-  obtain ⟨_,_,w,hw',hp,hr⟩ := h.wr.mp hw
-  obtain rfl := h.pos_inj hk hw' (by omega) hp
-  have hr := hr.resolve_left (fun he => hne he.2)
-  exact ⟨(h.reads hk hw' hr).2 hv,k,w,hk,hv,hr,rfl⟩
+      F.extra x k v = true ∧ F.pos k (v+1) = y :=
+  h.anti he
 
 /-- Each SER edge in a valid schedule goes to a later round or to an extra read
 in the same round by a session with a larger number. -/
@@ -44,14 +39,8 @@ theorem schedule_edge (h : F.Valid) (he : (ofTrace F.trace).toAbs.serGraph x y) 
 
 /-- A nonempty SER path in a valid schedule respects the order of rounds and sessions. -/
 theorem schedule_path (h : F.Valid)
-    (hp : TransGen (ofTrace F.trace).toAbs.serGraph x y) : Schedule.Precedes x y := by
-  induction hp with
-  | single e =>
-    rcases schedule_edge h e with a | ⟨a,b,_⟩
-    · exact Or.inl a
-    · exact Or.inr ⟨a,b⟩
-  | tail _ e ih =>
-    rcases schedule_edge h e with a | ⟨a,b,_⟩ <;> unfold Schedule.Precedes at * <;> omega
+    (hp : TransGen (ofTrace F.trace).toAbs.serGraph x y) : Schedule.Precedes x y :=
+  Schedule.Edge.path (F := F) (schedule_edge h) hp
 
 /-- The trace of each valid schedule satisfies SER. -/
 theorem sat_schedule (h : F.Valid) : ofTrace F.trace ⊨ .ser := by
@@ -66,9 +55,8 @@ theorem accepted_of_sat {l : List (Arrival ℕ ℕ)} (hl : updateStale d l)
 /-- Every version of a valid schedule is in the window of its key. -/
 theorem schedule_retained (h : F.Valid) (hk : k < K) (hv : v < F.count k) :
     v ∈ (versions F.trace k).take d := by
-  rw [List.take_of_length_le (length_versions_le h.noBlind.1.1 F.names k)]
-  exact mem_versions.mpr (writer?_ofTrace_isSome_iff.mp
-    (Option.isSome_iff_exists.mpr ⟨_,h.writer.mpr ⟨hk,hv,rfl⟩⟩))
+  obtain ⟨_, hi, _⟩ := h.version hk hv
+  exact List.mem_of_getElem? hi
 
 /-- For a version in a valid schedule, the target port contains exactly the
 writer of the next version, if it exists. -/

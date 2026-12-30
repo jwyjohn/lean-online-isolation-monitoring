@@ -208,8 +208,7 @@ theorem exists_exact_iff (d : ℕ) :
   · rintro ⟨_, hm, he⟩
     exact Nat.le_of_not_lt fun hd => not_exact hd hm he
   · intro hd
-    refine ⟨⟨Unit, (), fun _ _ => (), fun _ => true⟩, fun _ hl => ?_, ?_⟩
-    · exact ⟨fun _ => sat_of_fresh_one .si hl.1.writerFirst.1 (hl.2.mono hd), fun _ => rfl⟩
-    · exact fun _ _ _ _ he => absurd (Subsingleton.elim _ _) he
+    exact ⟨unitChecker ℕ ℕ, monitors_unit .si hd,
+      fun _ _ _ _ he => absurd (Subsingleton.elim (α := Unit) _ _) he⟩
 
 end IsolationMonitoring.SI.Front

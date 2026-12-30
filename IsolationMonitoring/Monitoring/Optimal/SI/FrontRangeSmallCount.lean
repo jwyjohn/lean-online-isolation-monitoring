@@ -53,9 +53,6 @@ theorem run_zero (hl : updateStale 0 l) : (checker ℕ ℕ 0).run l = some Core.
     | none => rfl
     | some i => exact (Nat.not_lt_zero i (stored he hf).2.1).elim
 
-private theorem within_nil (d K V S : ℕ) : SI.Within d K V S [] :=
-  ⟨⟨noBlindOverwrite_nil, fresh_nil _⟩, namesBelow_nil⟩
-
 /-- At depth zero the SI front checker reaches one state for all name limits. -/
 theorem ncard_front_zero (K V S : ℕ) :
     ((checker ℕ ℕ 0).run '' {l | SI.Within 0 K V S l}).ncard = 1 := by

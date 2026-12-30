@@ -41,7 +41,9 @@ def cutSchedule (d : ℕ) (F : Cuts B m S) : Schedule d (B*S+m) S (B+2) where
   pos k v := if k < B*S then ⟨k/B, if v = 0 then 0 else k%B+1⟩ else ⟨0,0⟩
   extra := cutRead F
 
-private theorem cut_extra {F : Cuts B m S} {t : TxnId} {k v : ℕ} (h : cutRead F t k v = true) :
+/-- An extra read in a cut schedule reads version zero of a key at or above
+`B*S` in a positive round. -/
+theorem cut_extra {F : Cuts B m S} {t : TxnId} {k v : ℕ} (h : cutRead F t k v = true) :
     B*S ≤ k ∧ v = 0 ∧ 0 < t.idx := by
   unfold cutRead at h
   split at h
@@ -78,7 +80,8 @@ theorem cut_valid (F : Cuts B m S) (hd : 2 ≤ d) (hs : 1 ≤ S) : (cutSchedule 
 /-- In a block of `B` consecutive keys per session, this is the key at index `i`. -/
 def cutKey (s : Fin S) (i : Fin B) : ℕ := i.val + B*s.val
 
-private theorem cut_lt (s : Fin S) (i : Fin B) : cutKey s i < B*S := by
+/-- Each key of a session block is below `B*S`. -/
+theorem cut_lt (s : Fin S) (i : Fin B) : cutKey s i < B*S := by
   rw [Nat.mul_comm B S]
   exact (finProdFinEquiv (s,i)).isLt
 
@@ -155,17 +158,26 @@ theorem distinguishable_cuts (hd : 2 ≤ d) {F G : Cuts B m S} (hne : F ≠ G) :
   have eq := not_iff_not.mp (he.symm.trans ((not_not.mp fun e => hn ⟨_,ha,ha',e⟩).trans he'))
   exact (cut_hit F hd s i j).symm.trans (eq.trans (cut_hit G hd s i j))
 
+/-- If level `I` separates valid schedules for different cuts, their count gives
+a bit bound on `SI.Within d K V S` for checkers correct for `I` on `updateStale d`. -/
+theorem needsBits_groups_of {I : Level} (hk : B*S+m ≤ K) (hv : d ≤ V)
+    (A : Cuts B m S → Schedule d (B*S+m) S (B+2)) (valid : ∀ F, (A F).Valid)
+    (sep : ∀ {F G}, F ≠ G → Distinguishable I (Admissible.updateStale d)
+      (A F).trace (A G).trace) :
+    NeedsBits I (Admissible.updateStale d) (SI.Within d K V S) (S*m*Nat.log 2 (B+1)) := by
+  apply NeedsBits.of_distinguishable_card (fun F => (A F).trace)
+  · exact fun F => ⟨(valid F).within.1,(A F).names.mono le_rfl hk hv⟩
+  · exact fun _ _ => sep
+  · simp only [Cuts,Fintype.card_fun,Fintype.card_fin]
+    rw [← Nat.pow_mul,Nat.mul_comm (S*m),Nat.mul_comm m,Nat.pow_mul]
+    exact Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (Nat.succ_ne_zero B)) _
+
 /-- With at least `B*S + m` keys, `1 ≤ S` and `2 ≤ d ≤ V`, each checker correct for SI
 on `Admissible.updateStale d` needs this number of bits on `SI.Within d K V S`. -/
 theorem needsBits_groups (d B m K V S : ℕ) (hd : 2 ≤ d) (hk : B*S+m ≤ K)
     (hs : 1 ≤ S) (hv : d ≤ V) :
     NeedsBits .si (Admissible.updateStale d) (SI.Within d K V S)
-      (S*m*Nat.log 2 (B+1)) := by
-  apply NeedsBits.of_distinguishable_card (fun F : Cuts B m S => (cutSchedule d F).trace)
-  · exact fun F => ⟨(cut_valid F hd hs).within.1,(cutSchedule d F).names.mono le_rfl hk hv⟩
-  · exact fun _ _ => distinguishable_cuts hd
-  · simp only [Cuts,Fintype.card_fun,Fintype.card_fin]
-    rw [← Nat.pow_mul,Nat.mul_comm (S*m),Nat.mul_comm m,Nat.pow_mul]
-    exact Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (Nat.succ_ne_zero B)) _
+      (S*m*Nat.log 2 (B+1)) :=
+  needsBits_groups_of hk hv (cutSchedule d) (fun F => cut_valid F hd hs) (distinguishable_cuts hd)
 
 end IsolationMonitoring.SI.Front

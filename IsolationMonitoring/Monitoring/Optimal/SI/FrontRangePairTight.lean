@@ -22,15 +22,15 @@ namespace IsolationMonitoring.SI.Front.Pair
 
 open OnlineChecker
 
-variable {K V S b : ℕ}
+variable {K V S b : ℕ} {I : Level}
 
-private theorem log_cost (hk : 1 ≤ K) (hs : 1 ≤ S) (C : OnlineChecker ℕ ℕ)
-    (hc : C.Monitors .si (Admissible.updateStale 2)) (hh : C.UsesBits (SI.Within 2 K V S) b) :
+private theorem log_cost (hi : Level.si ≤ I) (hk : 1 ≤ K) (hs : 1 ≤ S) (C : OnlineChecker ℕ ℕ)
+    (hc : C.Monitors I (Admissible.updateStale 2)) (hh : C.UsesBits (SI.Within 2 K V S) b) :
     Nat.clog 2 (Nat.clog 2 V+3) ≤ b/K+1+2 + Nat.clog 2 (K+1) + b/K := by
   have hn : b < (b/K+1)*K := (Nat.div_lt_iff_lt_mul hk).mp (Nat.lt_succ_self _)
   have hv : V ≤ 2^(2^(b/K+1)*(b+1)) := by
     by_contra! h
-    have hu := pair_card C hc hh hs (Nat.two_pow_pos _) h
+    have hu := pair_card_of_le C hi hc hh hs (Nat.two_pow_pos _) h
     rw [← Nat.pow_mul] at hu
     exact hn.not_ge ((Nat.pow_le_pow_iff_right Nat.one_lt_two).mp hu)
   have h₁ : b+1 ≤ 2^Nat.clog 2 (K+1) * 2^(b/K) := by
@@ -48,35 +48,47 @@ private theorem log_cost (hk : 1 ≤ K) (hs : 1 ≤ S) (C : OnlineChecker ℕ �
   apply le_trans _ (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ h₁))
   omega
 
-/-- The cost of the value tags is at most 73 times the bits used on `SI.Within 2 K V S`
-by any checker correct for SI on `Admissible.updateStale 2`. This requires
-at least one session and a value limit of at least two. -/
-theorem tag_cost (hv : 2 ≤ V) (hs : 1 ≤ S) (C : OnlineChecker ℕ ℕ)
-    (hc : C.Monitors .si (Admissible.updateStale 2)) (hh : C.UsesBits (SI.Within 2 K V S) b) :
+/-- For levels from SI to SER, the one-session bound and the pair count bound
+the tag cost by 73 times the code length on `SI.Within 2 K V S`. This requires
+`1 ≤ S` and correctness on all of `Admissible.updateStale 2`. -/
+theorem tag_cost_of (hi : Level.si ≤ I)
+    (few : 1 ≤ K → NeedsBits I (Admissible.updateStale 2) (SI.Within 2 K V 1) (fewBits 2 K 1))
+    (hs : 1 ≤ S) (C : OnlineChecker ℕ ℕ)
+    (hc : C.Monitors I (Admissible.updateStale 2)) (hh : C.UsesBits (SI.Within 2 K V S) b) :
     K*2 * Nat.clog 2 (Nat.clog 2 V+3) ≤ 73*b := by
   rcases Nat.eq_zero_or_pos K with rfl | hk
   · simp
-  have hf := needsBits_few 2 K V 1 le_rfl hv le_rfl hk C hc b
+  have hf := few hk C hc b
     (hh.mono fun _ h => ⟨h.1,h.2.mono hs le_rfl le_rfl⟩)
   have cost := (few_cost (d := 2) le_rfl le_rfl hk).trans (Nat.mul_le_mul_left 69 hf)
   rw [show Nat.clog 2 (2+1) = 2 by decide] at cost
-  have h := Nat.mul_le_mul_left (K*2) (log_cost hk hs C hc hh)
+  have h := Nat.mul_le_mul_left (K*2) (log_cost hi hk hs C hc hh)
   have hd := Nat.div_mul_le_self b K
   rw [Nat.mul_comm] at hd
   simp only [Nat.mul_add,Nat.mul_one,Nat.mul_right_comm K 2 (b/K)] at cost h
   omega
 
+/-- The cost of the value tags is at most 73 times the bits used on `SI.Within 2 K V S`
+by any checker correct for SI on `Admissible.updateStale 2`. This requires
+at least one session and a value limit of at least two. -/
+theorem tag_cost (hv : 2 ≤ V) (hs : 1 ≤ S) (C : OnlineChecker ℕ ℕ)
+    (hc : C.Monitors .si (Admissible.updateStale 2)) (hh : C.UsesBits (SI.Within 2 K V S) b) :
+    K*2 * Nat.clog 2 (Nat.clog 2 V+3) ≤ 73*b :=
+  tag_cost_of le_rfl (needsBits_few 2 K V 1 le_rfl hv le_rfl) hs C hc hh
+
 /-- Lower bound from the two values per key. -/
 def tagBits (K V : ℕ) := (K*2 * Nat.clog 2 (Nat.clog 2 V+3) + 72)/73
+
+/-- A tag cost of at most `73*b` gives the rounded lower bound `tagBits K V ≤ b`. -/
+theorem tagBits_le (h : K*2 * Nat.clog 2 (Nat.clog 2 V+3) ≤ 73*b) : tagBits K V ≤ b := by
+  unfold tagBits
+  omega
 
 /-- With at least two values and one session, every checker correct for SI on
 `Admissible.updateStale 2` needs at least `tagBits K V` bits on `SI.Within 2 K V S`. -/
 theorem needsBits_tags (K V S : ℕ) (hv : 2 ≤ V) (hs : 1 ≤ S) :
-    NeedsBits .si (Admissible.updateStale 2) (SI.Within 2 K V S) (tagBits K V) := by
-  intro C hc b hh
-  have := tag_cost hv hs C hc hh
-  unfold tagBits
-  omega
+    NeedsBits .si (Admissible.updateStale 2) (SI.Within 2 K V S) (tagBits K V) :=
+  fun C hc _ hh => tagBits_le (tag_cost hv hs C hc hh)
 
 /-- Combine the value bound with the path bound for the given session limit. -/
 def lowerBits (K V S : ℕ) :=
@@ -94,8 +106,7 @@ states of `pairChecker` uses at most 1880 times the lower bound on `SI.Within 2 
 Each comparison checker must be correct for SI on all of `Admissible.updateStale 2`. -/
 theorem tightBits_pair :
     pairChecker.TightBits .si (Admissible.updateStale 2)
-      (fun p : {p : ℕ × ℕ × ℕ // 1 ≤ p.1 ∧ 1 ≤ p.2.1 ∧ 2 ≤ p.2.2} =>
-        SI.Within 2 p.val.2.1 p.val.2.2 p.val.1)
+      (fun p : RangeLimits => SI.Within 2 p.val.2.1 p.val.2.2 p.val.1)
       (fun p => lowerBits p.val.2.1 p.val.2.2 p.val.1) 1880 0 := by
   constructor
   · rintro ⟨⟨S,K,V⟩,hs,hk,hv⟩

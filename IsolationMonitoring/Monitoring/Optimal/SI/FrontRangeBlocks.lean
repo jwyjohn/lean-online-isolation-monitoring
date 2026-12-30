@@ -63,19 +63,22 @@ private theorem coords {i n : ℕ} (hi : i < n) (b : ℕ) :
   have h := finProdFinEquiv.symm_apply_apply (Fin.last b, (⟨i,hi⟩ : Fin n))
   exact ⟨congrArg (fun p => p.2.val) h, congrArg (fun p => p.1.val) h⟩
 
-private theorem coord_lt {i n : ℕ} (hi : i < n) (b : Fin B) : i+n*b.val < B*n :=
+/-- A coordinate in block `b` has index below the total size of all `B` blocks. -/
+theorem coord_lt {i n : ℕ} (hi : i < n) (b : Fin B) : i+n*b.val < B*n :=
   (finProdFinEquiv (b, (⟨i,hi⟩ : Fin n))).isLt
 
 /-- A choice at the common round of two transactions. -/
 private def chosen (F : Blocks d B m) (x y : TxnId) : Prop :=
   selected (matrix F (x.idx/d)) y.sid (x.idx%d) x.sid = true
 
+variable {R : TxnId → TxnId → Prop}
+
 private theorem block_path (F : Blocks d B m) {x y : TxnId}
-    (h : TransGen (graph (blockSchedule F).trace) x y) :
+    (classify : ∀ {a b}, R a b → (blockSchedule F).Edge a b) (h : TransGen R x y) :
     x.idx < y.idx ∨ (x.idx = y.idx ∧ chosen F x y) := by
-  have edge {x y} (he : graph (blockSchedule F).trace x y) :
+  have edge {x y} (he : R x y) :
       x.idx < y.idx ∨ (x.idx = y.idx ∧ chosen F x y) := by
-    rcases (block_valid F).edge he with hh | ⟨ht,_,k,v,_,hv,rfl,hr⟩
+    rcases classify he with hh | ⟨ht,_,k,v,_,hv,rfl,hr⟩
     · exact Or.inl hh
     · obtain ⟨h₁,h₂⟩ := coords (show v < d from hv) (k/(2*m))
       refine Or.inr ⟨ht,?_⟩
@@ -92,9 +95,14 @@ private theorem block_path (F : Blocks d B m) {x y : TxnId}
       have := selected_bounds hb
       omega
 
-private theorem block_bit (F : Blocks d B m) (b : Fin B) (v : Fin (d-1)) (i j : Fin m) :
+/-- In a graph with the direct dependencies and the schedule edge condition,
+the path between the two writers in a block tests the selected bit. -/
+theorem block_bit (F : Blocks d B m)
+    (step : ∀ {x y}, (ofTrace (blockSchedule F).trace).toAbs.rel x y → R x y)
+    (classify : ∀ {x y}, R x y → (blockSchedule F).Edge x y)
+    (b : Fin B) (v : Fin (d-1)) (i j : Fin m) :
     let A := blockSchedule F
-    ReflTransGen (graph A.trace) (A.pos (i.val+2*m*b.val) (v.val+1))
+    ReflTransGen R (A.pos (i.val+2*m*b.val) (v.val+1))
       (A.pos (m+j.val+2*m*b.val) (v.val+1)) ↔ F b v i j = true := by
   let A := blockSchedule F
   let k := i.val+2*m*b.val
@@ -109,20 +117,20 @@ private theorem block_bit (F : Blocks d B m) (b : Fin B) (v : Fin (d-1)) (i j : 
   have hm : matrix F b.val = F b := by simp [matrix]
   have eq : chosen F (A.pos k r) (A.pos u r) ↔ F b v i j = true := by
     simp only [chosen,A,blockSchedule,k,u,h₁.1,h₁.2,h₂.1,h₃.1,h₃.2,hm,r,selected_bit]
-  change ReflTransGen (graph A.trace) (A.pos k r) (A.pos u r) ↔ _
+  change ReflTransGen R (A.pos k r) (A.pos u r) ↔ _
   constructor
   · intro hp
     rcases reflTransGen_iff_eq_or_transGen.mp hp with he | hp
     · have := congrArg TxnId.sid he
       simp only [A,blockSchedule,k,u,h₁.1,h₂.1] at this
       omega
-    · rcases block_path F hp with h | ⟨_,h⟩
+    · rcases block_path F classify hp with h | ⟨_,h⟩
       · simp only [A,blockSchedule,k,u,h₁.2,h₂.2,lt_self_iff_false] at h
       · exact eq.mp h
   · intro he
     have hy : A.pos u r ∈ ofTrace A.trace := Schedule.mem.mpr
       ((block_valid F).bounds (k := u) (v := r) (coord_lt hj b) hr)
-    refine .single (Or.inl (Or.inr (AbsHistory.wr_iff.mpr ⟨k,(block_valid F).wr.mpr
+    refine .single (step (Or.inr (AbsHistory.wr_iff.mpr ⟨k,(block_valid F).wr.mpr
       ⟨hy,coord_lt hi b,r,hr,rfl,Or.inr ?_⟩⟩)))
     simp [A,blockSchedule,k,u,h₁.1,h₁.2,h₂.1,h₂.2,hm,r,selected_bit,he]
 
@@ -138,18 +146,28 @@ theorem distinguishable_blocks {F G : Blocks d B m} (hne : F ≠ G) :
   have he := (block_valid F).agree (block_valid G) hn (v := v.val) (b := v.val+1)
     (coord_lt (show i.val < 2*m by omega) b) hv hv
     (coord_lt (show m+j.val < 2*m by omega) b) hv hv
-  exact Bool.eq_iff_iff.mpr ((block_bit F b v i j).symm.trans (he.trans (block_bit G b v i j)))
+  have bit (A : Blocks d B m) := block_bit A (R := graph (blockSchedule A).trace)
+    Or.inl (block_valid A).edge b v i j
+  exact Bool.eq_iff_iff.mpr ((bit F).symm.trans (he.trans (bit G)))
+
+/-- If level `I` separates the block schedules, one bit per choice is necessary
+on `SI.Within d K V S` for checkers correct for `I` on `updateStale d`. -/
+theorem needsBits_blocks_of {I : Level} (hk : B*(2*m) ≤ K) (hs : 2*m ≤ S) (hv : d ≤ V)
+    (sep : ∀ {F G : Blocks d B m}, F ≠ G → Distinguishable I (Admissible.updateStale d)
+      (blockSchedule F).trace (blockSchedule G).trace) :
+    NeedsBits I (Admissible.updateStale d) (SI.Within d K V S) (B*(d-1)*m^2) := by
+  apply NeedsBits.of_distinguishable_card (fun F : Blocks d B m => (blockSchedule F).trace)
+  · exact fun F => ⟨(block_valid F).within.1,(blockSchedule F).names.mono hs hk hv⟩
+  · exact fun _ _ => sep
+  · simp only [Blocks,Choices,Fintype.card_fun,Fintype.card_fin,Fintype.card_bool,← Nat.pow_mul]
+    exact le_of_eq (congrArg (fun x => 2^x) (by ring))
 
 /-- With `B` blocks of `2*m` keys, `2*m` sessions and `d` values available, each checker
 correct for SI on `Admissible.updateStale d` needs at least one bit per choice of
 block, update round and ordered pair across the two groups on `SI.Within d K V S`. -/
 theorem needsBits_blocks (d B m K V S : ℕ) (hk : B*(2*m) ≤ K) (hs : 2*m ≤ S) (hv : d ≤ V) :
     NeedsBits .si (Admissible.updateStale d) (SI.Within d K V S)
-      (B*(d-1)*m^2) := by
-  apply NeedsBits.of_distinguishable_card (fun F : Blocks d B m => (blockSchedule F).trace)
-  · exact fun F => ⟨(block_valid F).within.1,(blockSchedule F).names.mono hs hk hv⟩
-  · exact fun _ _ => distinguishable_blocks
-  · simp only [Blocks,Choices,Fintype.card_fun,Fintype.card_fin,Fintype.card_bool,← Nat.pow_mul]
-    exact le_of_eq (congrArg (fun x => 2^x) (by ring))
+      (B*(d-1)*m^2) :=
+  needsBits_blocks_of hk hs hv distinguishable_blocks
 
 end IsolationMonitoring.SI.Front

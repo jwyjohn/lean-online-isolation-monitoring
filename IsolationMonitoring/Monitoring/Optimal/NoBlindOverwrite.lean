@@ -2,6 +2,7 @@ module
 
 public import IsolationMonitoring.Foundations.ListOrder
 public import IsolationMonitoring.Monitoring.Optimal.NoLateWriter
+public import IsolationMonitoring.Monitoring.Staleness.Basic
 
 /-!
 # Inputs without a blind overwrite
@@ -24,6 +25,9 @@ the writers of each key form a chain. This file defines graphs for SI and SER.
   external read of the key, except if no earlier arrival writes the key.
 * `Admissible.resolvedUpdate`: the same condition for the inputs without a late writer. The
   external read of the key has a writer among the earlier arrivals.
+* `Admissible.updateStale d` combines `noBlindOverwrite` with arrival staleness `d`.
+  The theorems `SI.Front.updateStale_zero_iff` and `SI.Front.updateStale_one_iff`
+  describe this promise at depths zero and one.
 
 ## Main statements
 
@@ -358,7 +362,71 @@ theorem noBlindOverwrite.chain (h : noBlindOverwrite l) (hf : (ofTrace l).toAbs.
       ReflTransGen ((ofTrace l).toAbs.Child k) t₂' t₂ :=
   h.resolvedUpdate.chain hf h₂ h₂'
 
+/-- Inputs without a blind overwrite and with arrival staleness `d`. -/
+def updateStale (d : ℕ) (l : List (Arrival κ ν)) : Prop :=
+  noBlindOverwrite l ∧ Staleness.Fresh d l
+
+instance (d : ℕ) (l : List (Arrival κ ν)) : Decidable (updateStale d l) :=
+  decidable_of_iff (noBlindOverwrite l ∧ ∀ q ∈ l.inits, ∀ a ∈ q.getLast?,
+    ∀ kv ∈ a.txn.extReads, kv.2 ∈ (Staleness.versions q.dropLast kv.1).take d)
+    (and_congr_right fun _ => (List.forall_prefix_concat_iff
+      (P := fun (p : List (Arrival κ ν)) (a : Arrival κ ν) =>
+        ∀ kv ∈ a.txn.extReads, kv.2 ∈ (Staleness.versions p kv.1).take d)).symm)
+
+/-- The two conditions hold at each prefix. -/
+theorem updateStale.of_prefix {d : ℕ} {l p : List (Arrival κ ν)}
+    (h : updateStale d l) (hp : p <+: l) : updateStale d p :=
+  ⟨h.1.of_prefix hp, h.2.of_prefix hp⟩
+
 end Admissible
+
+namespace SI.Front
+
+open History Staleness Admissible OnlineChecker
+
+variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {l : List (Arrival κ ν)}
+
+private theorem disjoint_writes (h : updateStale 0 l) :
+    l.Pairwise fun a b => ∀ k, a.txn.Writes k → ¬ b.txn.Writes k := by
+  induction l using List.reverseRecOn with
+  | nil => exact .nil
+  | append_singleton l a ih =>
+    refine List.pairwise_append.mpr ⟨ih (h.of_prefix (List.prefix_append _ _)),
+      List.pairwise_singleton _ _, ?_⟩
+    intro b hb c hc k hw ht
+    obtain rfl := List.mem_singleton.mp hc
+    rcases h.1.2 l c (List.prefix_refl _) k ht with hr | hn
+    · simp [h.2.no_external c (by simp)] at hr
+    · exact hn b hb hw
+
+/-- At depth zero, the transactions must be internally consistent and have no
+external reads. No two arrivals can write the same key. These conditions suffice. -/
+theorem updateStale_zero_iff :
+    updateStale 0 l ↔ (∀ a ∈ l, a.txn.IntConsistent ∧ a.txn.extReads = []) ∧
+      l.Pairwise fun a b => ∀ k, a.txn.Writes k → ¬ b.txn.Writes k := by
+  constructor
+  · intro h
+    exact ⟨fun a ha => ⟨intConsistent_ofTrace_iff.mp h.1.writerFirst.2.1 a ha,
+      h.2.no_external a ha⟩, disjoint_writes h⟩
+  · rintro ⟨ha, hp⟩
+    have hd : (ofTrace l).Differentiated :=
+      differentiated_ofTrace_iff.mpr (hp.imp fun h k _ hx hy =>
+        h k (Txn.writes_of_lastWrite hx) (Txn.writes_of_lastWrite hy))
+    refine ⟨⟨writerFirst_of_extReads_eq_nil hd ha, ?_⟩,
+      fresh_of_extReads_eq_nil fun a h => (ha a h).2⟩
+    intro p a he k hk
+    exact Or.inr fun b hb hw =>
+      (List.pairwise_append.mp (hp.sublist he.sublist)).2.2 b hb a List.mem_cons_self k hw hk
+
+/-- At depth one, an input is admissible exactly when it satisfies `noBlindOverwrite`
+and each external read returns the latest version of its key before its arrival. -/
+theorem updateStale_one_iff :
+    updateStale 1 l ↔ noBlindOverwrite l ∧
+      ∀ p a, p ++ [a] <+: l → ∀ kv ∈ a.txn.extReads,
+        (versions p kv.1).head? = some kv.2 := by
+  simp only [updateStale, Fresh, List.take_one, Option.mem_toList]
+
+end SI.Front
 
 namespace Optimal.LowerBound
 

@@ -71,9 +71,6 @@ theorem usesBits_many (d K V S : ℕ) (hd : 3 ≤ d) (hk : 1 ≤ K) (hs : K ≤ 
     rw [manyBits,min_eq_right h]
     omega
 
-/-- Triples `(S,K,V)` with positive session and key limits and at least two values. -/
-abbrev RangeLimits := {p : ℕ × ℕ × ℕ // 1 ≤ p.1 ∧ 1 ≤ p.2.1 ∧ 2 ≤ p.2.2}
-
 /-- The lower bound for depths of at least three. Use the chain families when
 `S ≤ K` and the session and path families when `K < S`. Both include the value bound. -/
 def frontLower (d K V S : ℕ) :=

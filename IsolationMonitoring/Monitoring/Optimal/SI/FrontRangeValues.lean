@@ -27,16 +27,13 @@ namespace IsolationMonitoring.SI.Front
 
 open OnlineChecker
 
-variable {d K S V a q b : ℕ}
+variable {d K S V a q b : ℕ} {I : Level}
 
-private theorem log_card (C : OnlineChecker ℕ ℕ) (hc : C.Monitors .si (Admissible.updateStale d))
-    (hh : C.UsesBits (SI.Within d K V S) b)
-    (hv : q*(a+2) < V) (hd : 2*q+1 ≤ d) (hs : 1 ≤ S) :
+private theorem log_card (h : (a+1)^(K*q) ≤ (2^b * (K*q+1)^(K*q)) * 2^b) :
     K*q * Nat.log 2 (a+1) ≤ 2*b + K*q * Nat.clog 2 (K*q+1) := by
   apply (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
   rw [Nat.mul_comm (K*q),Nat.pow_mul,Nat.pow_add,Nat.mul_comm 2 b,Nat.pow_mul 2 b,Nat.pow_two,
     Nat.mul_comm (K*q),Nat.pow_mul 2 (Nat.clog 2 (K*q+1))]
-  have h := values_card C hc hh hv hd hs
   refine (Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (Nat.succ_ne_zero a)) _).trans
     (h.trans ?_)
   rw [Nat.mul_right_comm]
@@ -69,28 +66,27 @@ private theorem alphabet (hd : 3 ≤ d) (hv : d ≤ V) :
   exact hb.trans (Nat.mul_le_mul (Nat.le_pow_clog Nat.one_lt_two _)
     (Nat.lt_pow_succ_log_self Nat.one_lt_two (a+1)))
 
-/-- For any code of the states of a correct SI checker on `SI.Within d K V S`,
-the window term is at most 353 times its bit count when `3 ≤ d ≤ V` and `1 ≤ S`.
-The checker must be correct on all of `Admissible.updateStale d`. -/
-theorem window_le_bits (hd : 3 ≤ d) (hv : d ≤ V) (hs : 1 ≤ S)
-    (C : OnlineChecker ℕ ℕ) (hc : C.Monitors .si (Admissible.updateStale d))
+/-- For `3 ≤ d ≤ V` and `1 ≤ S`, the lag test and the lower bound for one session
+bound the window term by 353 times the code length on `SI.Within d K V S`.
+The checker must be correct for `I` on all of `Admissible.updateStale d`. -/
+theorem window_le_bits_of (lag : Rows.LagTest I d)
+    (few : 1 ≤ K → NeedsBits I (Admissible.updateStale d) (SI.Within d K V 1) (fewBits d K 1))
+    (hd : 3 ≤ d) (hv : d ≤ V) (hs : 1 ≤ S)
+    (C : OnlineChecker ℕ ℕ) (hc : C.Monitors I (Admissible.updateStale d))
     (hh : C.UsesBits (SI.Within d K V S) b) :
     K*d * Nat.clog 2 (V+1) ≤ 353*b := by
   rcases Nat.eq_zero_or_pos K with rfl | hk
   · simp
   have hd' : 2 ≤ d := by omega
-  have hw := needsBits_few d K V 1 hd' hv le_rfl hk C hc b
+  have hw := few hk C hc b
     (hh.mono fun _ h => ⟨h.1,h.2.mono hs le_rfl le_rfl⟩)
   have cost := (few_cost hd' le_rfl hk).trans (Nat.mul_le_mul_left 69 hw)
   obtain ⟨q,a,hq,h₄,ha,he⟩ := alphabet hd hv
-  have log := log_card C hc hh ha hq hs
+  have log := log_card (Rows.bound lag C hc hh ha hq hs)
   have hkd := Nat.mul_le_mul_left K (show q ≤ d by omega)
   have h₁ : Nat.clog 2 (K*q+1) ≤ Nat.clog 2 (d+1) + Nat.clog 2 (K+1) + 1 := by
     apply Nat.le_succ_of_le
-    apply Nat.clog_le_of_le_pow
-    rw [Nat.pow_add]
-    refine le_trans ?_ (Nat.mul_le_mul (Nat.le_pow_clog Nat.one_lt_two _)
-      (Nat.le_pow_clog Nat.one_lt_two _))
+    apply clog_factor
     rw [Nat.mul_comm (d+1),Nat.add_mul,Nat.mul_add K]
     omega
   have h₂ := (Nat.mul_le_mul hkd h₁).trans cost
@@ -102,6 +98,16 @@ theorem window_le_bits (hd : 3 ≤ d) (hv : d ≤ V) (hs : 1 ≤ S)
   rw [Nat.mul_add,Nat.mul_add,Nat.mul_one] at h₆
   rw [Nat.mul_add,Nat.mul_add,Nat.mul_one] at cost
   omega
+
+/-- For any code of the states of a correct SI checker on `SI.Within d K V S`,
+the window term is at most 353 times its bit count when `3 ≤ d ≤ V` and `1 ≤ S`.
+The checker must be correct on all of `Admissible.updateStale d`. -/
+theorem window_le_bits (hd : 3 ≤ d) (hv : d ≤ V) (hs : 1 ≤ S)
+    (C : OnlineChecker ℕ ℕ) (hc : C.Monitors .si (Admissible.updateStale d))
+    (hh : C.UsesBits (SI.Within d K V S) b) :
+    K*d * Nat.clog 2 (V+1) ≤ 353*b :=
+  window_le_bits_of (fun h sat => lag_probe h (sat.mono (Level.le_ser .si)))
+    (needsBits_few d K V 1 (by omega) hv le_rfl) hd hv hs C hc hh
 
 /-- A lower bound from the names of the values in windows of size `d`. -/
 def letterBits (d K V : ℕ) := (K*d * Nat.clog 2 (V+1) + 352) / 353
@@ -120,6 +126,21 @@ theorem needsBits_letters (d K V S : ℕ) (hd : 3 ≤ d) (hv : d ≤ V) (hs : 1 
 def rangeBits (d K V S : ℕ) :=
   max (letterBits (min d V) K V) (fewBits (min d V) K S)
 
+/-- For `2 ≤ V` and `1 ≤ S ≤ K`, the bounds from few sessions and from letters
+imply the combined bound. The letter bound is necessary only when `d ≤ V`. -/
+theorem rangeBits_le (hv : 2 ≤ V) (hs : 1 ≤ S) (hk : S ≤ K)
+    (hf : fewBits (min d V) K S ≤ b) (hl : d ≤ V → letterBits d K V ≤ b) :
+    rangeBits d K V S ≤ b := by
+  refine max_le ?_ hf
+  rcases le_total d V with h | h
+  · rw [min_eq_left h]
+    exact hl h
+  · rw [min_eq_right h] at hf ⊢
+    have hu := (few_cost hv hs hk).trans (Nat.mul_le_mul_left 69 hf)
+    rw [Nat.mul_add,Nat.mul_add] at hu
+    unfold letterBits
+    omega
+
 /-- At depth at least three, let the session limit be positive and at most the key
 limit. Allow every value limit of at least two. On `SI.Within d K V S` the SI front
 checker has a code within factor 2160 of the lower bound for all checkers correct
@@ -137,19 +158,7 @@ theorem tightBits_range (d : ℕ) (hd : 3 ≤ d) :
     unfold rangeBits letterBits
     omega
   · rintro ⟨⟨S,K,V⟩,hs,hk,hv⟩ C hc b hh
-    change 1 ≤ S at hs
-    change S ≤ K at hk
-    change 2 ≤ V at hv
-    have hf := needsBits_few_min d K V S hd' hv hs hk C hc b hh
-    refine max_le ?_ hf
-    change letterBits (min d V) K V ≤ b
-    rcases le_total d V with h | h
-    · rw [min_eq_left h]
-      exact needsBits_letters d K V S hd h hs C hc b hh
-    · rw [min_eq_right h] at hf ⊢
-      have hu := (few_cost hv hs hk).trans (Nat.mul_le_mul_left 69 hf)
-      rw [Nat.mul_add,Nat.mul_add] at hu
-      unfold letterBits
-      omega
+    exact rangeBits_le hv hs hk (needsBits_few_min d K V S hd' hv hs hk C hc b hh)
+      (fun h => needsBits_letters d K V S hd h hs C hc b hh)
 
 end IsolationMonitoring.SI.Front
