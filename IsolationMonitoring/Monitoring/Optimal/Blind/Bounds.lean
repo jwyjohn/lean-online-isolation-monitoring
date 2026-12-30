@@ -2,6 +2,7 @@ module
 
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Bits
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Joint
+public import IsolationMonitoring.Monitoring.Optimal.Blind.Slots
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Values
 public import IsolationMonitoring.Monitoring.Optimal.LowerBoundKeys
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeAll
@@ -26,6 +27,10 @@ values and any fixed positive session limit.
 `writerFirst_bits` gives a factorial count for the stronger requirement of
 correctness on all writer-first inputs. It applies to the checker in this directory.
 The measured prefixes use only the latest version. The probes can read older versions.
+
+For SI and SER, `needsBits_slots` gives a linear bound in `V` at every depth from two
+with four keys and a single session for the counted inputs. The probes use session 1.
+`slots_gap` excludes every affine function of the ceiling logarithm of `V+1`.
 -/
 
 @[expose] public section
@@ -302,5 +307,40 @@ theorem checker_bits (hi : .si ≤ I) (hd : 1 ≤ d) (hk : 1 ≤ K) (hs : 1 ≤ 
     Nat.clog 2 ((Nat.factorial V)^K) ≤ b :=
   writerFirst_bits ((show Level.cc ≤ .si by decide).trans hi) hd hk hs
     (checker I) (monitors_writerFirst hi) b hb
+
+/-- For SI or SER at depth at least two and positive `V,S` with at least four keys,
+every checker correct on all of `stale d` needs at least `V-1` bits on that set with
+`NamesBelow S K V`. Session 0 writes the counted prefixes. Probes in session 1
+use four keys and can use values outside the limits. -/
+theorem needsBits_slots (hi : .si ≤ I) (hd : 2 ≤ d) (hk : 4 ≤ K)
+    (hv : 1 ≤ V) (hs : 1 ≤ S) :
+    NeedsBits I (Admissible.stale d) (fun l => Admissible.stale d l ∧ NamesBelow S K V l)
+      (V-1) := by
+  intro C hc b hb
+  apply (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
+  have card : Fintype.card (Fin (V-1) → Bool) = 2^(V-1) := by
+    rw [Fintype.card_fun,Fintype.card_fin,Fintype.card_bool]
+  rw [← card]
+  refine hc.card_le_two_pow_of_distinguishable Slots.input ?_ ?_ hb
+  · intro f
+    obtain ⟨ha,hn,_⟩ := Slots.input_spec f
+    exact ⟨ha.mono (by omega),hn.mono hs hk (by omega)⟩
+  · exact fun _ _ he => Slots.distinguishable hi hd he
+
+/-- Fix `d ≥ 2`, `K ≥ 4`, `S ≥ 1` and natural constants `c,c'`. For all sufficiently
+large `V`, no checker correct on all of `stale d` for SI or SER can use
+`c * Nat.clog 2 (V+1) + c'` bits there with `NamesBelow S K V`. The counted inputs
+use session 0. The probes use session 1. -/
+theorem slots_gap (hd : 2 ≤ d) (hk : 4 ≤ K) (hs : 1 ≤ S) (c c' : ℕ) :
+    ∃ N, 2 ≤ N ∧ ∀ V ≥ N, ∀ I : Level, .si ≤ I →
+      ∀ C : OnlineChecker ℕ ℕ, C.Monitors I (Admissible.stale d) →
+        ¬ C.UsesBits (fun l => Admissible.stale d l ∧ NamesBelow S K V l)
+          (c * Nat.clog 2 (V+1) + c') := by
+  obtain ⟨N,hn,hN⟩ := linear_gap c (c'+2)
+  refine ⟨N,hn,fun V hv I hi C hc hb => ?_⟩
+  have h := needsBits_slots hi hd hk (show 1 ≤ V by omega) hs C hc _ hb
+  have ht := hN (V+1) (by omega)
+  rw [Nat.mul_add] at ht
+  omega
 
 end IsolationMonitoring.Optimal.Blind

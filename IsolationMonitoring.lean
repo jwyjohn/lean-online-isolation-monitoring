@@ -102,7 +102,10 @@ public import IsolationMonitoring.Monitoring.Optimal.Blind.Checker
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Correct
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Example
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Joint
+public import IsolationMonitoring.Monitoring.Optimal.Blind.Lag
+public import IsolationMonitoring.Monitoring.Optimal.Blind.LagBits
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Rank
+public import IsolationMonitoring.Monitoring.Optimal.Blind.Slots
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Tables
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Values
 public import IsolationMonitoring.Monitoring.Optimal.Bridge

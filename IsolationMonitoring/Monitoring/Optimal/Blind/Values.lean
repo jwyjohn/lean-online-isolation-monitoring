@@ -1,5 +1,6 @@
 module
 
+public import IsolationMonitoring.Foundations.Counting
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowFewBlind
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeAll
 
@@ -10,7 +11,7 @@ Session 0 writes two rows that differ at each key. One read in that session test
 coordinate of the second row. At depth two, the read can name either written value.
 The test works at each level from RA through SER.
 
-`needsBits_values` gives half the bit length of the value alphabet, rounded up.
+`needsBits_values` gives a lower bound of `(Nat.clog 2 V + 1) / 2` bits.
 `needsBits_rows` also uses the number of keys. Both results require correctness on
 all of `Admissible.stale d`. The codes count states there with the given name limits.
 At depth two, `growth_gap` excludes every constant factor and additive constant
@@ -148,40 +149,6 @@ theorem needsBits_rows (hi : .ra ≤ I) (hd : 2 ≤ d) (hk : 1 ≤ K) (hs : 1 �
     (Nat.le_pow_clog Nat.one_lt_two ((K+1)^K))))
   rw [← Nat.pow_add, ← Nat.pow_add] at h'
   have := Nat.clog_le_of_le_pow h'
-  omega
-
-private theorem log_gap (u v : ℕ) :
-    ∃ N, ∀ V ≥ N, u * Nat.clog 2 (Nat.clog 2 V+3) + v < Nat.clog 2 V := by
-  let a := 2*(2*u+v+3)+2
-  refine ⟨2^(2^a),fun V hv => ?_⟩
-  let x := Nat.clog 2 V
-  let y := Nat.clog 2 (x+3)
-  let n := (y-1)/2
-  have hy : a ≤ y := by
-    have h : 2^a ≤ x := by
-      have := Nat.clog_mono_right 2 hv
-      rwa [Nat.clog_pow _ _ Nat.one_lt_two] at this
-    have := Nat.clog_mono_right 2 (h.trans (Nat.le_add_right x 3))
-    rwa [Nat.clog_pow _ _ Nat.one_lt_two] at this
-  have hn : 2*u+v+3 ≤ n+1 := by unfold a at hy; unfold n; omega
-  have ht : y ≤ 2*(n+1) := by unfold n; omega
-  have h₁ : u*y + v + 3 ≤ (n+1)*(n+1) := by
-    apply le_trans _ (Nat.mul_le_mul_right _ hn)
-    have hm := Nat.mul_le_mul_left u ht
-    rw [← Nat.mul_assoc,Nat.mul_comm u 2] at hm
-    have hp := Nat.mul_le_mul_left (v+3) (show 1 ≤ n+1 by omega)
-    rw [Nat.mul_one] at hp
-    rw [Nat.add_assoc (2*u),Nat.add_mul]
-    omega
-  have h₂ : (n+1)*(n+1) ≤ 2^(2*n) := by
-    rw [Nat.two_mul,Nat.pow_add]
-    exact Nat.mul_le_mul Nat.lt_two_pow_self Nat.lt_two_pow_self
-  have h₃ : 2^(2*n) < x+3 := Nat.pow_lt_of_lt_clog (by
-    change 2*n < y
-    unfold a at hy
-    unfold n
-    omega)
-  change u*y + v < x
   omega
 
 /-- Fix positive key and session limits and constants `c,c'`. For every sufficiently

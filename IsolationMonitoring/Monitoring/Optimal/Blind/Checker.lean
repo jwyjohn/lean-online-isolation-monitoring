@@ -95,12 +95,23 @@ def accepts (σ : State) (I : Level) : Bool :=
   σ.search I σ.domain.card (fun _ => 0) σ.entries
 
 private theorem search_sound {σ : State} {I : Level} {n : ℕ} {f : Version → ℕ}
-    {xs : List Version} (h : σ.search I n f xs = true) : ∃ g, σ.Valid I g := by
+    {xs : List Version} (h : σ.search I n f xs = true) :
+    ∃ g, σ.Valid I g ∧ (∀ x ∈ xs, g x < n) ∧ ∀ x ∉ xs, g x = f x := by
   induction xs generalizing f with
-  | nil => exact ⟨f, of_decide_eq_true h⟩
+  | nil => exact ⟨f, of_decide_eq_true h, by simp, fun _ _ => rfl⟩
   | cons x xs ih =>
-    obtain ⟨j,_,hj⟩ := List.any_eq_true.mp h
-    exact ih hj
+    obtain ⟨j,hm,hj⟩ := List.any_eq_true.mp h
+    obtain ⟨g,hg,hb,he⟩ := ih hj
+    refine ⟨g,hg,?_,?_⟩
+    · intro y hy
+      by_cases ht : y ∈ xs
+      · exact hb y ht
+      have eq := (List.mem_cons.mp hy).resolve_right ht
+      rw [he y ht,eq,Function.update_self]
+      exact List.mem_range.mp hm
+    · intro y hy
+      simp only [List.mem_cons,not_or] at hy
+      rw [he y hy.2,Function.update_of_ne hy.1]
 
 private theorem search_complete {σ : State} {I : Level} {n : ℕ} {f g : Version → ℕ}
     {xs : List Version} (h : σ.Valid I g) (hb : ∀ x ∈ xs, g x < n)
@@ -118,9 +129,19 @@ private theorem search_complete {σ : State} {I : Level} {n : ℕ} {f g : Versio
     · simp [hxy]
     · rw [Function.update_of_ne hxy, he y (by simp [hxy,hy])]
 
+/-- Acceptance gives valid ranks below the domain size on the domain and zero elsewhere. -/
+theorem bounded_of_accepts {σ : State} {I : Level} (h : σ.accepts I = true) :
+    ∃ g, σ.Valid I g ∧ (∀ x ∈ σ.domain, g x < σ.domain.card) ∧
+      ∀ x ∉ σ.domain, g x = 0 := by
+  obtain ⟨g,hg,hb,he⟩ := search_sound h
+  exact ⟨g,hg,fun x hx => hb x (by simpa [entries] using hx),
+    fun x hx => he x (by simpa [entries] using hx)⟩
+
 /-- Acceptance gives a valid assignment of ranks. -/
 theorem valid_of_accepts {σ : State} {I : Level} (h : σ.accepts I = true) :
-    ∃ f, σ.Valid I f := search_sound h
+    ∃ f, σ.Valid I f := by
+  obtain ⟨g,hg,_⟩ := bounded_of_accepts h
+  exact ⟨g,hg⟩
 
 /-- A valid assignment with ranks below the size of the domain on that domain
 and zero outside it gives acceptance. -/

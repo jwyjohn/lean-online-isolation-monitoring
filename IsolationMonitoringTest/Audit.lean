@@ -104,7 +104,10 @@ import all IsolationMonitoring.Monitoring.Optimal.Blind.Checker
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Correct
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Example
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Joint
+import all IsolationMonitoring.Monitoring.Optimal.Blind.Lag
+import all IsolationMonitoring.Monitoring.Optimal.Blind.LagBits
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Rank
+import all IsolationMonitoring.Monitoring.Optimal.Blind.Slots
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Tables
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Values
 import all IsolationMonitoring.Monitoring.Optimal.Bridge

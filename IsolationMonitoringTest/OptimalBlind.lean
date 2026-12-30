@@ -11,7 +11,7 @@ meta import IsolationMonitoringTest.Staleness
 Test the two update checkers on a read that permits the reverse commit order.
 Check the name limits, the admissibility of both extensions and the results of the
 search for each family. Test one pair after the first value leaves the window.
-Compare the checker for SI and SER with the reference search. Use all session
+Compare both SI and SER checkers with the reference search. Use all session
 assignments to short inputs with values numbered by the order of the writes.
 -/
 
@@ -53,9 +53,11 @@ def targets (hit : Bool) :=
 #guard (windowChecker 2).run (expired false) = (windowChecker 2).run (expired true)
 #guard [true,false].all fun u => Staleness.versions (expired u) 0 == [2,1,0]
 
-/-- Compare both verdicts with the reference search. -/
-def agrees (l : List (Arrival ℕ ℕ)) : Bool :=
-  [Level.si,.ser].all fun I => (checker I).verdictAfter l == Reference.search I (ofTrace l)
+/-- Compare both checkers with the reference search for SI and for SER at depth `d`. -/
+def agrees (l : List (Arrival ℕ ℕ)) (d : ℕ := 2) : Bool :=
+  [Level.si,.ser].all fun I =>
+    let ref := Reference.search I (ofTrace l)
+    (checker I).verdictAfter l == ref && (Lag.checker d I).verdictAfter l == ref
 
 /-- The actions on key `k`. A write uses the next value below `V`.
 A read can use either of the last two values. -/
@@ -88,7 +90,7 @@ def deep : List (Arrival ℕ ℕ) :=
   [⟨7,⟨[.write 5 4,.read 5 4,.write 5 3]⟩⟩, ⟨3,⟨[.write 5 8]⟩⟩,
     ⟨9,⟨[.write 5 2]⟩⟩, ⟨9,⟨[.read 5 3,.read 5 3]⟩⟩]
 
-#guard Staleness.isStale 3 deep && !Staleness.isStale 2 deep && agrees deep
+#guard Staleness.isStale 3 deep && !Staleness.isStale 2 deep && agrees deep 3
 #guard touched ⟨[.write 5 4,.read 5 4,.write 5 3]⟩ = {(5,3)}
 #guard sources (ofTrace reverseOrder) ⟨1,1⟩ = {(0,0),(0,1)}
 #guard (State.empty.step ⟨0,⟨[.write 0 0]⟩⟩).domain = {(0,0)}
@@ -105,6 +107,17 @@ def tables : State := (checker .si).run reverseOrder
 def repeated : List (Arrival ℕ ℕ) := reverseOrder ++ List.replicate 100 ⟨1,⟨[.read 0 0]⟩⟩
 
 #guard (checker .si).run repeated = (checker .si).run reverseOrder
+#guard (Lag.checker 2 .si).run repeated = (Lag.checker 2 .si).run reverseOrder
+#guard Lag.shift {0} (0,2) = (0,3) ∧ Lag.shift {1} (0,2) = (0,2)
+#guard Lag.reads {((0,4),1),((0,9),0)} ⟨[.read 0 4]⟩ = {(0,1)}
+#guard Lag.record State.empty 1 ∅ {(0,0)} = State.empty.step ⟨1,⟨[.write 0 0]⟩⟩
+#guard (Lag.advance tables 1 {(0,1)} {0}).update = {((0,2),(0,0))}
+#guard (Lag.rename tables (fun x => (x.1,1-x.2))).observed = {((0,1),(0,1)),((0,0),(0,1))}
+#guard ((Lag.checker 2 .si).run (expired true) : Finset Cell × State).1 =
+  {((0,2),0),((0,1),1)}
+#guard ((Lag.checker 2 .si).run (expired true) : Finset Cell × State).2.update =
+  {((0,2),(0,1))}
+#guard Lag.bits 2 1 3 2 == 56
 #guard bits 1 3 2 == 42
 #guard compactBits 3 1 2 1 == 26
 #guard upper 2 1 3 2 == 42
@@ -120,5 +133,26 @@ def ordered (π : Equiv.Perm (Fin 2)) :=
 #guard Staleness.isStale 1 (ordered (Equiv.swap 0 1))
 #guard separates .cc 1 1 2 (ordered (Equiv.refl _)) (ordered (Equiv.swap 0 1))
   (LowerBound.Rounds.orderProbe 0 (0 : Fin 1) (0 : Fin 2) 1)
+
+/-- The four vectors of length two. -/
+def vectors : List (Fin 2 → Bool) :=
+  [fun _ => false,fun i => i == 1,fun i => i == 0,fun _ => true]
+
+#guard Slots.select 2 false == 0 && Slots.select 2 true == 1
+#guard Slots.letter (fun _ : Fin 2 => false) 1 == 1
+#guard Slots.initial.txn.lastWrite 3 == some 0
+#guard (Slots.row (fun _ : Fin 2 => false) 1).txn.extReads == [(0,1),(2,1)]
+#guard (Slots.put (fun _ : Fin 2 => false) 1).txn.lastWrite 3 == some 4
+#guard Slots.input (fun _ : Fin 0 => false) = [Slots.initial]
+#guard Slots.probe (fun _ : Fin 0 => true) = []
+#guard vectors.all fun f =>
+  let l := Slots.input f
+  Staleness.isStale 1 l && decide (NamesBelow 1 4 3 l) && Reference.search .ser (ofTrace l) &&
+  vectors.all fun g =>
+    let r := l ++ Slots.probe g
+    let matchBits := (List.finRange 2).all fun i => f i == g i
+    decide ((windowChecker 2).run l = (windowChecker 2).run (Slots.input g)) &&
+      Staleness.isStale 2 r && Reference.search .si (ofTrace r) == matchBits &&
+      Reference.search .ser (ofTrace r) == matchBits
 
 end IsolationMonitoring.Optimal.Blind

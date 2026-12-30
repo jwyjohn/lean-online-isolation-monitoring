@@ -1,7 +1,8 @@
 module
 
+public import IsolationMonitoring.Foundations.Counting
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Correct
-public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountColumns
+public import IsolationMonitoring.Monitoring.Optimal.Versions
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Fintype.EquivFin
 public import Mathlib.Data.Fintype.BigOperators
@@ -250,7 +251,7 @@ private theorem exists_code (h : Tracks (ofTrace l) σ) (hs : Admissible.stale d
     rcases le_total d V with he | he
     · rwa [min_eq_left he]
     rw [min_eq_right he]
-    exact ⟨hs.1,hs.2.of_length_versions_le (SI.Front.length_versions_le hs.1.1 hn)⟩
+    exact ⟨hs.1,hs.2.of_length_versions_le (hn.length_versions_le hs.1.1)⟩
   obtain ⟨a,b,c,he⟩ := counts h hn
   choose w r hw using fun (y : ↥(keys K V)) (k : Fin K) => actions (V := V) h hd y.val k
   exact ⟨⟨fun p => decide ((p.1.val,p.2.val) ∈ σ.seen),a,b,c,
@@ -297,15 +298,12 @@ def compactBits (d K V S : ℕ) :=
 
 private theorem card_code (d K V S : ℕ) :
     Fintype.card (Code (min d V) K V S) ≤ 2 ^ compactBits d K V S := by
-  have pow (n m : ℕ) : n ^ m ≤ 2 ^ (m * Nat.clog 2 n) := by
-    rw [Nat.mul_comm m, Nat.pow_mul]
-    exact Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two _) _
   simp only [Code,Count,keys,Fintype.card_prod,Fintype.card_fun,Fintype.card_fin,
     Fintype.card_bool,Fintype.card_option,Fintype.card_coe,card_product,card_range,
     ← Nat.pow_mul]
   rw [compactBits,Nat.pow_add,Nat.pow_add]
   refine le_trans (le_of_eq ?_) (Nat.mul_le_mul (Nat.mul_le_mul (le_refl _)
-    (pow (K*V+2) _)) (pow (V+1) _))
+    (pow_le_two_pow_clog (K*V+2) _)) (pow_le_two_pow_clog (V+1) _))
   rw [Nat.add_mul,Nat.pow_add,show 3*(S*(K*V)) = S*(K*V)+(S*(K*V)+S*(K*V)) by omega]
   simp only [Nat.pow_add,Nat.mul_assoc]
 

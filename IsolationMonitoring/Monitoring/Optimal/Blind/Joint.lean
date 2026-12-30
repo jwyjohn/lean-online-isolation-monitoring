@@ -70,8 +70,8 @@ private theorem sessions (h : WriteOnly (p ++ a :: r)) (x b c : Version) (s : �
   simp [schedule, session_ofTrace, test, writeAt, readWriteAt, Probes.read,
     hr, ha, h₁, Ne.symm hs, List.filter_cons]
 
-/-- Let session 0 contain only internally consistent transactions without external
-reads. One transaction writes `x` and omits the key of `b`. Let `c` have a key
+/-- Every arrival of `l` is in session 0, is internally consistent and has no
+external reads. One transaction writes `x` and omits the key of `b`. Let `c` have a key
 different from the key of `b`. Session 1 reads `x`. The test uses sessions 2, 1 and 3.
 If the extension is differentiated, it satisfies SER. -/
 theorem sat_diagonal (h : WriteOnly l) (ha : a ∈ l) (hx : a.txn.lastWrite x.1 = some x.2)
