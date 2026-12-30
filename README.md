@@ -2315,11 +2315,11 @@ checker exists. They hold for each level `I` and each set `A`.
 - `Optimal.Canonical.monitors` gives correctness on `A`. `Optimal.Canonical.exactRel`
   gives `ExactRel` on each class of inputs.
 - `Optimal.Canonical.run_eq_of_run_eq`: let two inputs admit the same continuations. If
-  a checker correct for `I` on `A` has one state after the two inputs, then this checker
-  has one state after them.
+  a checker correct for `I` on `A` has one state after the two inputs, then
+  `Optimal.Canonical.checker I A` has one state after them.
 - `Optimal.Canonical.usesBits_labels`: let a label of `f` bits determine the admissible
-  continuations of the inputs in `Q`, and let a correct checker have a code of `b` bits
-  on `Q`. Then this checker has a code of `f + b` bits on `Q`.
+  continuations of the inputs in `Q`, and let a checker correct for `I` on `A` have a code
+  of `b` bits on `Q`. Then `Optimal.Canonical.checker I A` has a code of `f + b` bits on `Q`.
 
 For SI and SER, let `2 ≤ d`, `1 ≤ S`, `4 ≤ K` and `2 ≤ V`.
 `Optimal.Blind.Canonical.withinFactor` gives `WithinFactor` with factor 362 and additive
