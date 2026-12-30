@@ -26,8 +26,9 @@ open OnlineChecker
 def rangeChecker (d : ℕ) : OnlineChecker ℕ ℕ :=
   if d = 2 then Pair.pairChecker else checker ℕ ℕ d
 
-/-- The bit lower bound at depth two uses tags. Above depth two it uses letters.
-In both cases take the maximum with the bounds from paths and window orders. -/
+/-- For `2 ≤ V`, the value bound uses tags at depth two and letters at greater depths.
+At depth `min d V`, take its maximum with `fewBits` for `S ≤ K` or `jointBits` for `K < S`.
+The latter includes the session bound. -/
 def lowerBits (d K V S : ℕ) :=
   if d = 2 then Pair.lowerBits K V S else frontLower d K V S
 

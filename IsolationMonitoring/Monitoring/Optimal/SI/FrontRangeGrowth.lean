@@ -41,13 +41,9 @@ def nameCost (d K V : ℕ) :=
 def growth (d K V S : ℕ) := pathCost (min d V) K S + nameCost d K V
 
 private theorem log_half (K S : ℕ) :
-    Nat.log 2 (K/S+1) ≤ Nat.log 2 (K/(2*S)+1) + 2 := by
-  rw [Nat.mul_comm 2 S,← Nat.div_div_eq_div_mul]
-  apply (Nat.log_le_clog _ _).trans
-  apply Nat.clog_le_of_le_pow
-  rw [Nat.pow_succ]
-  have := Nat.lt_pow_succ_log_self Nat.one_lt_two (K/S/2+1)
-  omega
+    Nat.log 2 (K/S+1) ≤ Nat.log 2 (K/(2*S)+1) + 1 := by
+  rw [Nat.mul_comm 2 S, ← Nat.div_div_eq_div_mul, ← Nat.sub_le_iff_le_add, ← Nat.log_div_base]
+  exact Nat.log_mono_right (by omega)
 
 private theorem cost_few (hd : 2 ≤ d) (hs : 1 ≤ S) (hk : S ≤ K) :
     pathCost d K S ≤ 210 * fewBits d K S := by

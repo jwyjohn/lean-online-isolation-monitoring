@@ -21,7 +21,7 @@ all the sources of the session from the two records and the group numbers.
 
 namespace IsolationMonitoring.SI.Front
 
-open History Optimal Finset
+open History Optimal Finset SessionCode
 
 variable {d K V S s : ℕ} {l : List (Arrival ℕ ℕ)} {x y : Source d K} {k : Fin K}
 
@@ -64,55 +64,28 @@ private theorem select_subset (f : Fin K → Source d K → ℕ) (P : Source d K
     have hm : y ∈ t := mem_filter.mpr ⟨mem_univ _,hp y hy⟩
     exact ⟨hs,hm,⟨y,hm⟩,rfl,hy⟩
 
-private theorem pivot (h : ∃ n, ∃ x : Source d K, LastVisit l s x n) :
-    ∃ (x : Source d K) (p : TxnId × Fin K), Visit l s x p ∧ LastVisit l s x (position p) ∧
-      (∀ (y : Source d K) (m : ℕ), LastVisit l s y m → position p ≤ m) ∧
-      ∀ y : Source d K, LastVisit l s y (position p) →
-        sourceRank l p.2 y ≤ sourceRank l p.2 x := by
-  classical
-  let n := Nat.find h
-  obtain ⟨z,hz⟩ : ∃ z : Source d K, LastVisit l s z n := Nat.find_spec h
-  obtain ⟨q,_,hq⟩ := hz.1
-  let f := univ.filter (fun y : Source d K => LastVisit l s y n)
-  have mem (y) : y ∈ f ↔ LastVisit l s y n := by simp [f]
-  obtain ⟨x,hx,hm⟩ := f.exists_max_image (sourceRank l q.2) ⟨z,(mem z).mpr hz⟩
-  have hl := (mem x).mp hx
-  obtain ⟨p,hp,he⟩ := hl.1
-  refine ⟨x,p,hp,?_⟩
-  rw [he,key_of_position_eq (he.trans hq.symm)]
-  exact ⟨hl,fun y _ hy => Nat.find_min' h ⟨y,hy⟩,fun y hy => hm y ((mem y).mpr hy)⟩
-
 private theorem active_seen (h : Seen l s x) : Active l x := by
   obtain ⟨_,_,hf⟩ := h
   exact hf.1
 
-private theorem strict_rank (hx : Active l x) (hy : 0 < band l k y)
+private theorem strict_rank (hy : 0 < band l k y)
     (h : band l k y < band l k x) : sourceRank l k y < sourceRank l k x :=
-  lt_of_not_ge fun he => h.not_ge (band_le hx (band_pos.mp hy) he)
-
-private def later (l : List (Arrival ℕ ℕ)) (s : ℕ) (p : TxnId × Fin K) (u : Fin K) :=
-  ∃ q w, Touch l s q w ∧ position p < position q ∧ q.2 = u
-
-private noncomputable def first (l : List (Arrival ℕ ℕ)) (s : ℕ) (x : Source d K)
-    (p : TxnId × Fin K) : SessionCode d K := by
-  classical
-  exact some (x,p.2,fun u => decide (later l s p u))
+  lt_of_not_ge fun he => h.not_ge (band_le (band_pos.mp hy) he)
 
 variable {p q : TxnId × Fin K}
 
 private theorem certain_seen (hd : (ofTrace l).Differentiated) (hc : Chains l)
     (hp : Visit l s x p) (hl : LastVisit l s x (position p))
     (h : certain (band l) (first l s x p) y) : Seen l s y := by
-  have hx := active_seen hp.seen
   simp only [first,certain,decide_eq_true_eq] at h
   rcases h with ⟨hy,he⟩ | ⟨u,⟨q,w,hq,hlt,rfl⟩,hy,he⟩
   · obtain ⟨w,hw,hf⟩ := hp
     refine Visit.seen (p := p) ⟨w,hw,feeds_of_rank_le hd hc hw.writes hf ?_⟩
     rcases he with he | ⟨he,ht⟩
-    · exact (strict_rank hx hy he).le
-    · exact le_of_not_gt fun h => ht.not_ge (band_small hx he h.ne')
+    · exact (strict_rank hy he).le
+    · exact le_of_not_gt fun h => ht.not_ge (band_small he h.ne')
   · have hn : ¬ Feeds l x w := fun h => hlt.not_ge (hl.2 q ⟨w,hq,h⟩)
-    exact Visit.seen (p := q) ⟨w,hq,(hp.later hd hc hq hlt hn).mpr (strict_rank hx hy he)⟩
+    exact Visit.seen (p := q) ⟨w,hq,(hp.later hd hc hq hlt hn).mpr (strict_rank hy he)⟩
 
 private theorem missed (hd : (ofTrace l).Differentiated) (hc : Chains l)
     (hp : Visit l s x p) (hl : LastVisit l s x (position p))
@@ -122,19 +95,18 @@ private theorem missed (hd : (ofTrace l).Differentiated) (hc : Chains l)
     (hq : Visit l s y q) (hle : position p ≤ position q) :
     band l q.2 y = band l q.2 x ∧ (bandSet (band l q.2) x).card ≤ K := by
   have hx := active_seen hp.seen
-  have ha := active_seen hq.seen
-  have hb (u : Fin K) : 0 < band l u y := band_pos.mpr ha
+  have hb (u : Fin K) : 0 < band l u y := band_pos.mpr (active_seen hq.seen)
   simp only [first,certain,decide_eq_true_eq] at h
   rcases lt_or_eq_of_le hle with he | he
   · obtain ⟨w,hw,hf⟩ := hq
     have hn : ¬ Feeds l x w := fun ht => he.not_ge (hl.2 q ⟨w,hw,ht⟩)
     have hr := (hp.later hd hc hw he hn).mp hf
-    have e := (band_le ha hx hr.le).antisymm (le_of_not_gt fun ht =>
+    have e := (band_le hx hr.le).antisymm (le_of_not_gt fun ht =>
       h (Or.inr ⟨q.2,⟨q,w,hw,he,rfl⟩,hb _,ht⟩))
-    exact ⟨e,band_small hx e hr.ne⟩
+    exact ⟨e,band_small e hr.ne⟩
   · rw [← key_of_position_eq he]
     have hr := hm y (he.symm ▸ hy)
-    have e := (band_le ha hx hr).antisymm (le_of_not_gt fun ht =>
+    have e := (band_le hx hr).antisymm (le_of_not_gt fun ht =>
       h (Or.inl ⟨hb _,Or.inl ht⟩))
     exact ⟨e,le_of_not_gt fun ht => h (Or.inl ⟨hb _,Or.inr ⟨e,ht⟩⟩)⟩
 
@@ -151,7 +123,7 @@ private theorem earlier_missed (hd : (ofTrace l).Differentiated) (hc : Chains l)
     · exact ((hp.later hd hc hq hlt hn).mp hf).le
     · exact le_of_not_gt fun ht => hn ((ha.later hd hc hq he hf).mpr ht)
   have hy := active_seen ha.seen
-  apply (band_le hy (active_seen hp.seen) hr).antisymm
+  apply (band_le (active_seen hp.seen) hr).antisymm
   simp only [first,certain,decide_eq_true_eq] at h
   exact le_of_not_gt fun ht =>
     h (Or.inr ⟨q.2,⟨q,w,hq,hlt,rfl⟩,band_pos.mpr hy,ht⟩)
@@ -212,7 +184,7 @@ theorem band_session (hd : (ofTrace l).Differentiated) (hc : Chains l)
     exact ⟨(none,none),fun y => iff_of_false (fun h => h.elim id id) (fun hy => he ⟨y,hy⟩)⟩
   obtain ⟨y,hy⟩ := he
   obtain ⟨n,h⟩ := hy.lastVisit hd hn
-  obtain ⟨x,p,hp,hl,hmin,hmax⟩ := pivot ⟨n,y,h⟩
+  obtain ⟨x,p,hp,hl,hmin,hmax⟩ := first_last ⟨n,y,h⟩
   obtain ⟨c,hc'⟩ := second_record hd hc hn hp hl hmin hmax
   refine ⟨(first l s x p,c),fun z => ?_⟩
   constructor

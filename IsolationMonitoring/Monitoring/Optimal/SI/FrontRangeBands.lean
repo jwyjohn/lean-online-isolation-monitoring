@@ -10,9 +10,8 @@ the same rank. Divide both counts by the key limit and add the quotients.
 Equal sums imply equal quotients because both counts increase with the rank.
 Thus a group with more elements than the key limit contains a single rank.
 
-Use zero for a source without a parent in the window. For a fixed pair of keys
-the resulting numbers decrease weakly with lag. A set of positions records
-the numbers for that pair.
+Use zero for each inactive source. Assume `Chains l`. For each fixed pair of keys,
+the group numbers decrease weakly with lag. A set of positions records these numbers.
 -/
 
 @[expose] public section
@@ -82,7 +81,7 @@ end Band
 
 open Band
 
-/-- A source has a writer and its parent in the window. -/
+/-- The window contains the source lag and the next older lag. -/
 def Active (l : List (Arrival ℕ ℕ)) (x : Source d K) : Prop :=
   x.2.val + 1 < ((versions l x.1.val).take d).length
 
@@ -97,28 +96,31 @@ theorem band_pos : 0 < band l k x ↔ Active l x := by
   unfold band Active
   split <;> omega
 
-/-- Among active sources the group number increases weakly with rank. -/
-theorem band_le (hx : Active l x) (hy : Active l y) (h : sourceRank l k x ≤ sourceRank l k y) :
+/-- If `y` is active, a source of at most its rank has at most its group number. -/
+theorem band_le (hy : Active l y) (h : sourceRank l k x ≤ sourceRank l k y) :
     band l k x ≤ band l k y := by
   obtain ⟨ha,hb⟩ := limits (f := sourceRank l k) h
-  unfold Active at hx hy
-  rw [band,band,ite_eq_left hx,ite_eq_left hy]
-  omega
+  unfold Active at hy
+  rw [band,band,ite_eq_left hy]
+  split <;> omega
 
 /-- The group of a source on one key. -/
 def bandSet (f : Source d K → ℕ) (x : Source d K) : Finset (Source d K) :=
   univ.filter fun y => f y = f x
 
-/-- When a group of an active source contains two different ranks, it has at most
-`K` members. -/
-theorem band_small (hx : Active l x) (he : band l k y = band l k x)
+/-- A group with two different ranks has at most `K` members. -/
+theorem band_small (he : band l k y = band l k x)
     (hne : sourceRank l k y ≠ sourceRank l k x) : (bandSet (band l k) x).card ≤ K := by
+  have hx : Active l x := by
+    by_contra hn
+    have hy : ¬ Active l y := by rwa [← band_pos (k := k), he, band_pos]
+    exact hne (le_antisymm (Earlier.le fun _ _ h => (hn h.1).elim)
+      (Earlier.le fun _ _ h => (hy h.1).elim))
   apply small (sourceRank l k) _ (show x ∈ bandSet (band l k) x by simp [bandSet]) _
     (show y ∈ bandSet (band l k) x by simp [bandSet,he]) hne
   intro z hz
   have h := (mem_filter.mp hz).2
-  have hp : 0 < band l k x := band_pos.mpr hx
-  have hz' : Active l z := (band_pos (k := k)).mp (h.symm ▸ hp)
+  have hz' : Active l z := by rwa [← band_pos (k := k), h, band_pos]
   unfold Active at hz' hx
   rw [band,band,ite_eq_left hz',ite_eq_left hx] at h
   exact Nat.succ.inj h
@@ -143,7 +145,7 @@ private theorem lag_band (hc : Chains l) (u : Fin K) {i j : Fin (d-1)} (h : i �
   by_cases hj : Active l (u,j)
   case neg => exact le_trans (Nat.le_of_not_gt (mt band_pos.mp hj)) (Nat.zero_le _)
   have hi : Active l (u,i) := Nat.lt_of_le_of_lt (Nat.succ_le_succ h) hj
-  apply band_le hj hi
+  apply band_le hi
   apply Earlier.le
   rintro t _ ⟨_,w,hw,hp⟩
   have hlen : j.val < (versions l u.val).length := by
@@ -153,7 +155,7 @@ private theorem lag_band (hc : Chains l) (u : Fin K) {i j : Fin (d-1)} (h : i �
   obtain ⟨v,hv⟩ := writer_of_get (List.getElem?_eq_getElem hlen)
   exact ⟨hj,v,hv,(hc.path hv hw h).trans hp⟩
 
-/-- Complement a group number and add its lag to make the positions increase. -/
+/-- Complement a group number and add its lag. With writer chains the positions increase. -/
 def bandIndex (l : List (Arrival ℕ ℕ)) (k u : Fin K) (i : Fin (d-1)) : Fin (3*d+1) :=
   ⟨i.val + (2*d+1 - band l k (u,i)),by omega⟩
 
@@ -167,7 +169,7 @@ private theorem increasing (hc : Chains l) (k u : Fin K) :
 /-- One set of positions for each ordered pair of keys. -/
 abbrev BandCode (d K : ℕ) := Fin K × Fin K → Set (Fin (3*d+1))
 
-/-- Record the increasing sequence of positions by its range. -/
+/-- Record the set of positions. With writer chains this set determines the sequence. -/
 def bands (d K : ℕ) (l : List (Arrival ℕ ℕ)) : BandCode d K :=
   fun p => Set.range (bandIndex (d := d) l p.1 p.2)
 

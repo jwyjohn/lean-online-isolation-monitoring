@@ -19,9 +19,11 @@ arrived before the reader.
 
 ## Main statements
 
+* `Staleness.no_writer_iff` characterizes keys with no latest version.
 * `Staleness.versions_nodup` excludes duplicate versions of a key in a differentiated history.
 * `Staleness.get_version` gives the index of a window entry in the list of all versions.
 * `Staleness.fresh_concat`: the staleness bound after one more arrival.
+* `Staleness.Fresh.no_external` excludes external reads at depth zero.
 * `OnlineChecker.fresh_of_extReads_eq_nil` gives each bound for an input without external reads.
 * `Staleness.stale_append_read_iff` gives the exact window condition for one more read.
 * `Staleness.Fresh.of_length_versions_le`: let an input have some staleness bound and at most `d`
@@ -82,6 +84,10 @@ theorem versions_concat (l : List (Arrival κ ν)) (a : Arrival κ ν) (k : κ) 
 theorem mem_versions : v ∈ versions l k ↔ ∃ b ∈ l, b.txn.lastWrite k = some v := by
   simp [versions]
 
+/-- A key has no latest version exactly when no arrival writes that key. -/
+theorem no_writer_iff : (versions l k).head? = none ↔ ∀ a ∈ l, ¬ a.txn.Writes k := by
+  simp [versions, Txn.lastWrite_eq_none]
+
 /-- In a differentiated history, the versions of a key have no duplicate. -/
 theorem versions_nodup (hd : (ofTrace l).Differentiated) (k : κ) :
     (versions l k).Nodup := by
@@ -123,6 +129,13 @@ theorem fresh_concat : Fresh d (l ++ [a]) ↔
 
 theorem Fresh.of_prefix (h : Fresh d l) (hp : p <+: l) : Fresh d p :=
   fun q a hq => h q a (hq.trans hp)
+
+/-- With a staleness bound of zero, each transaction has no external reads. -/
+theorem Fresh.no_external (h : Fresh 0 l) (a : Arrival κ ν) (ha : a ∈ l) :
+    a.txn.extReads = [] := by
+  obtain ⟨p, w, rfl⟩ := List.append_of_mem ha
+  exact List.eq_nil_iff_forall_not_mem.mpr fun kv hk =>
+    List.not_mem_nil (h p a ⟨w, by simp⟩ kv hk)
 
 /-- A larger bound permits more inputs. -/
 theorem Fresh.mono (hd : d ≤ d') (h : Fresh d l) : Fresh d' l :=

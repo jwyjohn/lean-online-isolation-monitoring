@@ -7,7 +7,8 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeSmall
 /-!
 # Admissible continuations at depths zero and one
 
-At depth zero only the set of keys with a writer matters for admissibility.
+Compare two inputs in `Admissible.updateStale d`. At depth zero the set of keys
+with a writer determines which continuations are admissible.
 At depth one a read tests the latest value. An update can also test whether
 a value has a writer, even after that value leaves the window.
 
@@ -22,20 +23,7 @@ namespace IsolationMonitoring.SI.Front
 
 open Admissible OnlineChecker Staleness
 
-variable {κ ν : Type} [DecidableEq κ] {l r : List (Arrival κ ν)}
-
-private theorem no_writer_iff {k : κ} :
-    (versions l k).head? = none ↔ ∀ a ∈ l, ¬ a.txn.Writes k := by
-  rw [List.head?_eq_none_iff, List.eq_nil_iff_forall_not_mem]
-  constructor
-  · intro h a ha hw
-    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (Txn.lastWrite_isSome.mpr hw)
-    exact h v (mem_versions.mpr ⟨a, ha, hv⟩)
-  · intro h v hv
-    obtain ⟨a, ha, hw⟩ := mem_versions.mp hv
-    exact h a ha (Txn.writes_of_lastWrite hw)
-
-variable [DecidableEq ν]
+variable {κ ν : Type} [DecidableEq κ] {l r : List (Arrival κ ν)} [DecidableEq ν]
 
 private theorem append_zero (hl : updateStale 0 l) (w : List (Arrival κ ν)) :
     updateStale 0 (l ++ w) ↔ updateStale 0 w ∧

@@ -5,9 +5,9 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountGraph
 /-!
 # A code for the sources of one session
 
-For each source that reaches the session, find its last witness. Take the earliest
-position among these last witnesses. At this position choose a source of greatest
-rank for its key. Record the source, the key and the set of keys of later witnesses.
+For each source that reaches the session, find its last witness. Theorem `first_last`
+selects the earliest such position and resolves ties by rank. `SessionCode.first`
+records the source, the key and the keys at later positions.
 
 The chosen position gives a weak cut in the order of its key. Each later witness gives
 a strict cut in the order of its own key. All these cuts use the same source.
@@ -45,15 +45,21 @@ theorem Seen.lastVisit (hd : (ofTrace l).Differentiated) (hn : NamesBelow S K V 
 Use `none` for a session that receives no source. -/
 abbrev SessionCode (d K : ℕ) := Option (Source d K × Fin K × (Fin K → Bool))
 
+/-- Record source `x`, the key at `p` and every key with a later `Touch` in session `s`. -/
+noncomputable def SessionCode.first (l : List (Arrival ℕ ℕ)) (s : ℕ) (x : Source d K)
+    (p : TxnId × Fin K) : SessionCode d K := by
+  classical
+  exact some (x, p.2, fun u => decide (∃ q w, Touch l s q w ∧ position p < position q ∧ q.2 = u))
+
 /-- The union of the cuts in the orders of the sources. -/
 def receives (r : Fin K → Source d K → ℕ) (c : SessionCode d K) (y : Source d K) : Prop :=
   match c with
   | none => False
   | some (x, k, m) => r k y ≤ r k x ∨ ∃ u, m u = true ∧ r u y < r u x
 
-/-- Select a source with the earliest last witness. At a tie, take one of greatest
-rank for the key at this position. -/
-private theorem first_last (h : ∃ n, ∃ x : Source d K, LastVisit l s x n) :
+/-- Assume some source has a last witness. Select the earliest such position.
+Among the sources with this last position, take one of greatest rank on its key. -/
+theorem first_last (h : ∃ n, ∃ x : Source d K, LastVisit l s x n) :
     ∃ (x : Source d K) (p : TxnId × Fin K), Visit l s x p ∧ LastVisit l s x (position p) ∧
       (∀ (y : Source d K) (m : ℕ), LastVisit l s y m → position p ≤ m) ∧
       ∀ y : Source d K, LastVisit l s y (position p) →
@@ -76,15 +82,13 @@ the history is differentiated, its names are bounded and the writers form chains
 theorem session_code (hd : (ofTrace l).Differentiated) (hc : Chains l)
     (hn : NamesBelow S K V l) (s : ℕ) :
     ∃ c : SessionCode d K, ∀ y, receives (sourceRank l) c y ↔ Seen l s y := by
-  classical
   by_cases h : ∃ y : Source d K, Seen l s y
   case neg => exact ⟨none, fun y => iff_of_false id (fun hy => h ⟨y, hy⟩)⟩
   obtain ⟨z, hz⟩ := h
   obtain ⟨n, hm⟩ := hz.lastVisit hd hn
   obtain ⟨x, p, hp, hl, hmin, hmax⟩ := first_last ⟨n, z, hm⟩
-  let later (u : Fin K) := ∃ q w, Touch l s q w ∧ position p < position q ∧ q.2 = u
-  refine ⟨some (x, p.2, fun u => decide (later u)), fun y => ?_⟩
-  simp only [receives, decide_eq_true_eq]
+  refine ⟨SessionCode.first l s x p, fun y => ?_⟩
+  simp only [SessionCode.first, receives, decide_eq_true_eq]
   constructor
   · rintro (hle | ⟨u, ⟨q, w, hq, he, rfl⟩, hlt⟩)
     · obtain ⟨w, hw, hx⟩ := hp

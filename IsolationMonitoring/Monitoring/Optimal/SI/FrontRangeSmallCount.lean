@@ -105,12 +105,7 @@ private theorem realize (hs : 1 ≤ S) (x : Fin K → Option (Fin V)) (t : Finse
       · simp [hk, he]
     | some v =>
       let a : Arrival ℕ ℕ := ⟨0, ⟨[.write i.val v.val]⟩⟩
-      have hn : ∀ c ∈ l, ¬ c.txn.Writes i.val := by
-        intro c hc hw
-        obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp (Txn.lastWrite_isSome.mpr hw)
-        have hm := mem_versions.mpr ⟨c, hc, hz⟩
-        have hnil : versions l i.val = [] := List.head?_eq_none_iff.mp (by simp [he, hi])
-        exact List.not_mem_nil (hnil ▸ hm)
+      have hn : ∀ c ∈ l, ¬ c.txn.Writes i.val := no_writer_iff.mp (by simp [he, hi])
       refine ⟨l ++ [a], ⟨⟨LowerBound.append_first hl.1.1 hn,
         fresh_concat.mpr ⟨hl.1.2, fun _ h => nomatch h⟩⟩,
         namesBelow_concat.mpr ⟨hl.2, hs, by simp [a, Op.key, Op.val]⟩⟩, fun k => ?_⟩

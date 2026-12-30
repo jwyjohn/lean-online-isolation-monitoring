@@ -38,12 +38,6 @@ theorem usesBits_unit (P : List (Arrival κ ν) → Prop) : (unitChecker κ ν).
 
 variable [DecidableEq κ] [DecidableEq ν] {l : List (Arrival κ ν)}
 
-private theorem no_external (h : updateStale 0 l) (a : Arrival κ ν) (ha : a ∈ l) :
-    a.txn.extReads = [] := by
-  obtain ⟨p, w, rfl⟩ := List.append_of_mem ha
-  exact List.eq_nil_iff_forall_not_mem.mpr fun kv hk =>
-    List.not_mem_nil (h.2 p a ⟨w, by simp⟩ kv hk)
-
 private theorem disjoint_writes (h : updateStale 0 l) :
     l.Pairwise fun a b => ∀ k, a.txn.Writes k → ¬ b.txn.Writes k := by
   induction l using List.reverseRecOn with
@@ -54,7 +48,7 @@ private theorem disjoint_writes (h : updateStale 0 l) :
     intro b hb c hc k hw ht
     obtain rfl := List.mem_singleton.mp hc
     rcases h.1.2 l c (List.prefix_refl _) k ht with hr | hn
-    · simp [no_external h c (by simp)] at hr
+    · simp [h.2.no_external c (by simp)] at hr
     · exact hn b hb hw
 
 /-- At depth zero, the transactions must be internally consistent and have no
@@ -65,7 +59,7 @@ theorem updateStale_zero_iff :
   constructor
   · intro h
     exact ⟨fun a ha => ⟨intConsistent_ofTrace_iff.mp h.1.writerFirst.2.1 a ha,
-      no_external h a ha⟩, disjoint_writes h⟩
+      h.2.no_external a ha⟩, disjoint_writes h⟩
   · rintro ⟨ha, hp⟩
     have hd : (ofTrace l).Differentiated :=
       differentiated_ofTrace_iff.mpr (hp.imp fun h k _ hx hy =>
@@ -76,8 +70,8 @@ theorem updateStale_zero_iff :
     exact Or.inr fun b hb hw =>
       (List.pairwise_append.mp (hp.sublist he.sublist)).2.2 b hb a List.mem_cons_self k hw hk
 
-/-- At depth one an input without a blind overwrite is admissible exactly when
-each external read returns the latest version before its arrival. -/
+/-- At depth one, an input is admissible exactly when it satisfies `noBlindOverwrite`
+and each external read returns the latest version of its key before its arrival. -/
 theorem updateStale_one_iff :
     updateStale 1 l ↔ noBlindOverwrite l ∧
       ∀ p a, p ++ [a] <+: l → ∀ kv ∈ a.txn.extReads,
