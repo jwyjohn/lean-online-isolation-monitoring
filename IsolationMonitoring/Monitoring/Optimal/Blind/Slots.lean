@@ -5,6 +5,7 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.ManyProbes
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowFutures
 public import IsolationMonitoring.Monitoring.Staleness.Serial
 public import IsolationMonitoring.Isolation.Hierarchy
+public import IsolationMonitoring.Monitoring.Optimal.Blind.Order
 
 /-!
 # A sequence of gaps between writers
@@ -91,7 +92,8 @@ def put (g : Fin n → Bool) (i : ℕ) : Arrival ℕ ℕ :=
 /-- The initial transaction and `n` rows, all in session 0. -/
 def input (f : Fin n → Bool) := initial :: (List.range n).map (row f)
 
-/-- The `n` transactions of the probe in session 1. -/
+/-- The `n` transactions of the probe in session 1. For `n > 0`, its last
+transaction also writes key 3. -/
 def probe (g : Fin n → Bool) := (List.range n).map (put g)
 
 private theorem letters (f : Fin n → Bool) (i : ℕ) :
@@ -326,18 +328,6 @@ private theorem data (f g : Fin n → Bool) (hi : i ≤ n) (hk : k < 3) :
   | zero => exact (initial_write k).trans (ite_eq_left (by omega))
   | succ i => simp [input,row_write,hk]
 
-/-- In an SI commit order, let `z` read key `k` from `x` and write `k`.
-If another writer `y` of `k` follows `x`, it cannot precede `z`. -/
-theorem no_middle {H : History ℕ ℕ} {co : TxnId → TxnId → Prop}
-    {x y z : TxnId} (hc : IsCommitOrder .si H.toAbs co) (hr : H.toAbs.wrK k x z)
-    (hy : H.toAbs.Writes y k) (hz : H.toAbs.Writes z k) (ha : co x y) : ¬ co y z := by
-  have := hc.strictTotal
-  intro hb
-  have hn : y ≠ x := fun e => Std.Irrefl.irrefl (r := co) x (e ▸ ha)
-  obtain ⟨j,hj⟩ := List.getElem?_of_mem hr
-  have back := hc.ax z j k x y hj hn hy (.inr ⟨y,k,.refl,hb,hy,hz⟩)
-  exact Std.Irrefl.irrefl (r := co) x (IsTrans.trans _ _ _ ha back)
-
 private theorem gap_key {co : TxnId → TxnId → Prop}
     (hc : IsCommitOrder .si (hist f g).toAbs co) (hi : i < n) (hj : j < n)
     (ha : co (R i) (P j)) (hb : co (P j) (R (i+1))) : letter f i = letter g j := by
@@ -350,7 +340,7 @@ private theorem gap_key {co : TxnId → TxnId → Prop}
     rw [(txn_zero f g hi).2]
     simp only [input,List.getElem_cons_succ,List.getElem_map,List.getElem_range]
     exact (row_read _ _ _).mpr ⟨hk,Ne.symm hne,rfl⟩
-  apply no_middle hc hr _ _ ha hb
+  apply _root_.IsolationMonitoring.Optimal.Blind.no_middle hc hr _ _ ha hb
   · apply toAbs_writes_iff.mpr
     rw [(txn_one f g hj).2]
     apply Txn.writes_of_lastWrite (v := n+1+j)
@@ -373,7 +363,8 @@ private theorem ends {co : TxnId → TxnId → Prop}
   subst n
   have h : co (R 0) (R (i+1)) :=
     hc.rel_le _ _ (.inl ⟨rfl,Nat.zero_lt_succ i,(txn_zero f g le_rfl).1⟩)
-  apply no_middle hc (starts hc (Nat.lt_succ_self i)).1 _ _ h
+  apply _root_.IsolationMonitoring.Optimal.Blind.no_middle hc
+    (starts hc (Nat.lt_succ_self i)).1 _ _ h
   · apply toAbs_writes_iff.mpr
     rw [(txn_zero f g le_rfl).2]
     apply Txn.writes_of_lastWrite (v := i+1)
@@ -383,57 +374,13 @@ private theorem ends {co : TxnId → TxnId → Prop}
     apply Txn.writes_of_lastWrite (v := i+1+1+i)
     simp [put_write]
 
-/-- In an SI order, take indices `cut i` of session 0 and the first `n` transactions
-of session 1. For positive `n`, let the first of these transactions follow `cut 0`
-and let the last not follow `cut n`. Suppose that placing transaction `j` between
-`cut i` and `cut (i+1)` implies `Q i j` for indices below `n`. If consecutive
-transactions cannot both satisfy `Q` there, then `Q i i` holds at each index below `n`. -/
-theorem forced {H : History ℕ ℕ} {co : TxnId → TxnId → Prop} {Q : ℕ → ℕ → Prop}
-    (cut : ℕ → ℕ) (hc : IsCommitOrder .si H.toAbs co)
-    (hp : ∀ j < n, (⟨1,j⟩ : TxnId) ∈ H)
-    (first : 0 < n → co ⟨0,cut 0⟩ ⟨1,0⟩)
-    (last : ∀ j, j+1 = n → ¬ co ⟨0,cut n⟩ ⟨1,j⟩)
-    (gap : ∀ i < n, ∀ j < n, co ⟨0,cut i⟩ ⟨1,j⟩ →
-      co ⟨1,j⟩ ⟨0,cut (i+1)⟩ → Q i j)
-    (apart : ∀ i < n, ∀ j, j+1 < n → Q i j → ¬ Q i (j+1)) :
-    ∀ i < n, Q i i := by
-  have := hc.strictTotal
-  let A (i : ℕ) := R (cut i)
-  have advance (i j : ℕ) (hi : i < n) (hj : j+1 < n)
-      (h : co (A i) (P j)) : co (A (i+1)) (P (j+1)) := by
-    have he : co (P j) (P (j+1)) :=
-      hc.rel_le _ _ (.inl ⟨rfl,Nat.lt_succ_self j,hp _ hj⟩)
-    by_contra hn
-    have hb : co (P (j+1)) (A (i+1)) := by
-      by_contra h'
-      exact (show P (j+1) ≠ A (i+1) by simp [P,A,R])
-        (Std.Trichotomous.trichotomous _ _ h' hn)
-    exact apart i hi j hj (gap i hi j (by omega) h (IsTrans.trans _ _ _ he hb))
-      (gap i hi _ hj (IsTrans.trans _ _ _ h he) hb)
-  have move (a b p : ℕ) (ha : a+p ≤ n) (hb : b+p < n) (h : co (A a) (P b)) :
-      co (A (a+p)) (P (b+p)) := by
-    induction p with
-    | zero => exact h
-    | succ p ih =>
-      exact advance (a+p) (b+p) (by omega) hb (ih (by omega) (by omega))
-  intro i hi
-  have lo : co (A i) (P i) := by
-    simpa using move 0 0 i (by omega) (by omega) (first (by omega))
-  apply gap i hi i hi lo
-  by_contra hn
-  have he : co (A (i+1)) (P i) := by
-    by_contra he
-    exact (show P i ≠ A (i+1) by simp [P,A,R]) (Std.Trichotomous.trichotomous _ _ hn he)
-  have h := move (i+1) i (n-(i+1)) (by omega) (by omega) he
-  rw [show i+1+(n-(i+1)) = n by omega] at h
-  exact last _ (by omega) h
-
 /-- If the extension with the probe in session 1 satisfies SI, the vector of
 the input in session 0 equals the vector of the probe. -/
 theorem eq_of_sat (hs : ofTrace (input f ++ probe g) ⊨ .si) : f = g := by
   obtain ⟨co,hc⟩ := hs
   apply letter_injective
-  exact forced (Q := fun i j => letter f i = letter g j) id hc
+  exact _root_.IsolationMonitoring.Optimal.Blind.forced
+    (Q := fun i j => letter f i = letter g j) id hc
     (fun _ hj => (txn_one f g hj).1) (fun h => (starts hc h).2) (fun _ => ends hc)
     (fun _ hi _ hj => gap_key hc hi hj)
     (fun _ _ j _ h e => letter_ne g j (h.symm.trans e))

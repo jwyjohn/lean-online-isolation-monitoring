@@ -133,6 +133,9 @@ def repeated : List (Arrival ℕ ℕ) :=
 #guard (checker .si).run repeated = (checker .si).run reverseOrder
 #guard (Lag.checker 2 .si).run repeated = (Lag.checker 2 .si).run reverseOrder
 #guard Lag.shift {0} (0,2) = (0,3) ∧ Lag.shift {1} (0,2) = (0,2)
+#guard ((Lag.checker 3 .si).run
+    [⟨0,⟨[.write 0 0,.write 0 1]⟩⟩,⟨0,⟨[.write 0 2]⟩⟩] : Finset Cell × State).1 =
+  {((0,2),0),((0,1),1)}
 #guard Lag.reads {((0,4),1),((0,9),0)} ⟨[.read 0 4]⟩ = {(0,1)}
 #guard Lag.record State.empty 1 ∅ {(0,0)} = State.empty.step ⟨1,⟨[.write 0 0]⟩⟩
 #guard (Lag.advance tables 1 {(0,1)} {0}).update = {((0,2),(0,0))}
@@ -180,6 +183,9 @@ def vectors : List (Fin 2 → Bool) :=
     decide ((windowChecker 2).run l = (windowChecker 2).run (Slots.input g)) &&
       Staleness.isStale 2 r && Reference.search .si (ofTrace r) == matchBits &&
       Reference.search .ser (ofTrace r) == matchBits
+
+#guard (Lag.checker 2 .si).run (Slots.input (fun _ : Fin 2 => false)) !=
+  (Lag.checker 2 .si).run (Slots.input (fun i : Fin 2 => i == 0))
 
 /-- All two by two bit matrices. -/
 def matrices : List (Fin 2 → Fin 2 → Bool) :=

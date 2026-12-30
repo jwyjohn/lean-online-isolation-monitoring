@@ -107,6 +107,7 @@ import all IsolationMonitoring.Monitoring.Optimal.Blind.Joint
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Lag
 import all IsolationMonitoring.Monitoring.Optimal.Blind.LagBits
 import all IsolationMonitoring.Monitoring.Optimal.Blind.LagLower
+import all IsolationMonitoring.Monitoring.Optimal.Blind.Order
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Rank
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Schedule
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Slots

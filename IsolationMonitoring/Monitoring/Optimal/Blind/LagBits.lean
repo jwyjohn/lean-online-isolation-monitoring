@@ -10,8 +10,9 @@ public import IsolationMonitoring.Monitoring.Optimal.Blind.Schedule
 Between writes the window stays fixed. A block of read-only arrivals needs two
 relations on the sessions and the window positions. The first gives the versions
 read by each session. The second gives the observations from within the block.
-The first relation and the tables before the block determine all observations
-whose sources precede the block.
+The first relation and the tables before the block determine observations whose
+source is a version that the reading session had already read or written before
+the block.
 
 There are at most `K*V` arrivals with writes. Count each by the session, the read
 positions and the written keys. Count the last window separately. This gives
@@ -35,14 +36,12 @@ namespace IsolationMonitoring.Optimal.Blind.Lag
 
 open Finset History Staleness OnlineChecker
 open CC.Window (Cell Recent)
+open CC.Table (row mem_row)
 
 variable {d S K V n : ℕ} {l : List (Arrival ℕ ℕ)} {a : Arrival ℕ ℕ}
   {s : ℕ} {R : Finset Version} {I : Level}
 
 private abbrev Block := Finset (ℕ × Version) × Finset (Version × Version)
-
-private def row (D : Finset (ℕ × Version)) (s : ℕ) :=
-  (D.filter fun p => p.1 = s).image Prod.snd
 
 private def cross (σ : State) (D : Finset (ℕ × Version)) :=
   D.biUnion fun p => σ.past p.1 ×ˢ {p.2}
@@ -89,15 +88,6 @@ private theorem read_only (σ : State) (B : Block) (s : ℕ) (R : Finset Version
 
 private abbrev window (d K : ℕ) := range K ×ˢ range d
 
-private theorem in_row {T : Finset (ℕ × Version)} {x : Version} :
-    x ∈ row T s ↔ (s,x) ∈ T := by
-  simp [row]
-
-private theorem add_row (B : Block) (s : ℕ) (R : Finset Version) :
-    row (add B s R).1 s = row B.1 s ∪ R := by
-  ext
-  simp [in_row,add]
-
 /- In a block, number each read by the number of distinct versions that
 its session has read up to and including the transaction. A first read
 strictly increases this number. Use zero for an absent version. -/
@@ -109,10 +99,13 @@ private def Times (B : Block) (t : ℕ → Version → ℕ × ℕ) : Prop :=
 private theorem add_times {B : Block} {t : ℕ → Version → ℕ × ℕ} (ht : Times B t)
     (s : ℕ) (R : Finset Version) : ∃ u, Times (add B s R) u := by
   let c := (row B.1 s ∪ R).card
+  have row_add : row (add B s R).1 s = row B.1 s ∪ R := by
+    ext x
+    simp [mem_row,add]
   let u := fun (a : ℕ) (x : Version) =>
     if a = s ∧ x ∈ R then (if (s,x) ∈ B.1 then (t s x).1 else c,c) else t a x
   have mono (a : ℕ) : (row B.1 a).card ≤ (row (add B s R).1 a).card :=
-    card_le_card fun _ hx => in_row.mpr (mem_union_left _ (in_row.mp hx))
+    card_le_card fun _ hx => mem_row.mpr (mem_union_left _ (mem_row.mp hx))
   have old (x : Version) : (t s x).1 ≤ c := (ht.2.1 s x).1.trans
     (card_le_card subset_union_left)
   have keep {a x} (h : (a,x) ∈ B.1) : (u a x).1 = (t a x).1 := by
@@ -133,7 +126,7 @@ private theorem add_times {B : Block} {t : ℕ → Version → ℕ × ℕ} (ht :
   · intro a x
     by_cases h : a = s ∧ x ∈ R
     · obtain ⟨rfl,hx⟩ := h
-      rw [add_row]
+      rw [row_add]
       exact ⟨new x,by simp [u,hx,c]⟩
     simpa [u,h] using And.intro ((ht.2.1 a x).1.trans (mono a))
       ((ht.2.1 a x).2.trans (mono a))
@@ -149,13 +142,13 @@ private theorem add_times {B : Block} {t : ℕ → Version → ℕ × ℕ} (ht :
           simpa [u,hy] using old x
         simpa [u,h] using he
       · refine ⟨s,?_,mem_union_right _ (mk_mem_product (mem_singleton_self _) hy),?_⟩
-        · rwa [← in_row,add_row]
+        · rwa [← mem_row,row_add]
         · exact (new x).trans (by simp [u,hy])
     · rintro ⟨a,hx,hy,he⟩
       by_cases ha : a = s
       · subst a
         by_cases h : y ∈ R
-        · exact .inr ⟨by rwa [← add_row,in_row],h⟩
+        · exact .inr ⟨by rwa [← row_add,mem_row],h⟩
         have hy' : (s,y) ∈ B.1 := by simpa [add,h] using hy
         have he' : (u s x).1 ≤ (t s y).2 := by simpa [u,h] using he
         by_cases hx' : (s,x) ∈ B.1
@@ -163,7 +156,7 @@ private theorem add_times {B : Block} {t : ℕ → Version → ℕ × ℕ} (ht :
           exact .inl ⟨s,hx',hy',he'⟩
         have hr : x ∈ R := by simpa [add,hx'] using hx
         have lt : (row B.1 s).card < c := card_lt_card
-          ⟨subset_union_left,fun sub => hx' (in_row.mp (sub (mem_union_right _ hr)))⟩
+          ⟨subset_union_left,fun sub => hx' (mem_row.mp (sub (mem_union_right _ hr)))⟩
         have he'' : c ≤ (t s y).2 := by simpa [u,hx',hr] using he'
         exact (not_le.mpr lt (he''.trans (ht.2.1 s y).2)).elim
       exact .inl ⟨a,by simpa [add,Ne.symm ha] using hx,by simpa [add,Ne.symm ha] using hy,
@@ -316,7 +309,7 @@ private theorem time_bound (d K S : ℕ) :
   choose t ht using exists_t
   have bound (B : A) (s : ℕ) : (row B.val.1 s).card ≤ K*d := by
     have sub : row B.val.1 s ⊆ window d K := fun _ hx =>
-      (mem_product.mp ((restricted B.property).1 (in_row.mp hx))).2
+      (mem_product.mp ((restricted B.property).1 (mem_row.mp hx))).2
     simpa only [window,card_product,card_range] using card_le_card sub
   let F := Fin (K*d+1)
   let code (B : A) (p : ↥T) : F × F :=
@@ -564,7 +557,8 @@ theorem schedule_bounds (hi : .si ≤ I) (hd : 2 ≤ d) (hk : 5 ≤ K)
     NeedsBits I (Admissible.stale d) (fun l => Admissible.stale d l ∧ NamesBelow S K V l) L ∧
     packedBits d K V S ≤ 15*(S*(K*d))*(13+4*Nat.clog 2 (3*d+1))*L := by
   exact ⟨monitors hi d,usesBits_packed I d K V S,
-    needsBits_schedule hi hd (by omega) (by omega) (by omega) (by omega) hs,
+    needsBits_schedule (m := (K-1)/2) (n := (V-2)/2) hi hd
+      (by omega) (by omega) (by omega) hs,
     compare_schedule hd hs (by omega) (by omega) (by omega) (by omega) (by omega)⟩
 
 end IsolationMonitoring.Optimal.Blind.Lag

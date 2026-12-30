@@ -513,7 +513,7 @@ private theorem gap (hm : 0 < m) {co : TxnId → TxnId → Prop}
     · exact hu
     exact IsTrans.trans _ _ _ hu (hc.rel_le _ _ (.inl ⟨rfl,h,ht⟩))
   have wr : (hist f g).toAbs.wrK k (R a) (R z) := mem_toAbs_reads.mpr ⟨2*r,he,hw⟩
-  apply Slots.no_middle hc wr _ hk' h₁ h₂
+  apply _root_.IsolationMonitoring.Optimal.Blind.no_middle hc wr _ hk' h₁ h₂
   apply toAbs_writes_iff.mpr
   rw [(txn_one f g hj).2]
   apply Txn.writes_of_lastWrite (v := 2*n+2+j)
@@ -534,7 +534,8 @@ private theorem ends (hm : 0 < m) {co : TxnId → TxnId → Prop}
   have h : co (R 0) (R (2*(n*m)+1)) :=
     hc.rel_le _ _ (.inl ⟨rfl,Nat.zero_lt_succ _,(last f g).1⟩)
   have ht : i < n*m := by omega
-  apply Slots.no_middle hc (marker_read hm f g ht) _ _ h
+  apply _root_.IsolationMonitoring.Optimal.Blind.no_middle hc
+    (marker_read hm f g ht) _ _ h
   · apply toAbs_writes_iff.mpr
     rw [(last f g).2]
     apply Txn.writes_of_lastWrite (v := 2*n+1)
@@ -567,7 +568,8 @@ private theorem necessary (hm : 2 ≤ m) (hs : ofTrace (input f ++ probe g) ⊨ 
   obtain ⟨co,hc⟩ := hs
   have hm' : 0 < m := by omega
   have h : ∀ i < n*m, ∀ k ∈ keys g i, k ∈ keys f i := by
-    refine Slots.forced (Q := fun i j => ∀ k ∈ keys g j, k ∈ keys f i) (cut (n*m)) hc
+    refine _root_.IsolationMonitoring.Optimal.Blind.forced
+      (Q := fun i j => ∀ k ∈ keys g j, k ∈ keys f i) (cut (n*m)) hc
       (fun _ hj => (txn_one f g hj).1) ?_ (fun _ => ends hm' hc)
       (fun _ hi _ hj ha hb _ => gap hm' hc hi hj ha hb) ?_
     · intro hn
@@ -588,12 +590,12 @@ theorem probe_iff {I : Level} (hi : .si ≤ I) (hm : 2 ≤ m)
 
 end Schedule
 
-/-- At SI or SER with `d ≥ 2` and `S ≥ 1`, take `m ≥ 2` and `n ≥ 1` with
+/-- At SI or SER with `d ≥ 2` and `S ≥ 1`, take `m ≥ 2` with
 `2*m+1 ≤ K` and `2*n+2 ≤ V`. Every checker correct on all of `stale d` needs
 at least `Nat.clog 2 (m^(m*n))` bits on this set with `NamesBelow S K V`.
 The counted inputs use session 0. The separating probes use session 1. -/
 theorem needsBits_schedule {d K V S m n : ℕ} {I : Level} (hi : .si ≤ I) (hd : 2 ≤ d)
-    (hm : 2 ≤ m) (_hn : 1 ≤ n) (hk : 2*m+1 ≤ K) (hv : 2*n+2 ≤ V) (hs : 1 ≤ S) :
+    (hm : 2 ≤ m) (hk : 2*m+1 ≤ K) (hv : 2*n+2 ≤ V) (hs : 1 ≤ S) :
     OnlineChecker.NeedsBits I (Admissible.stale d)
       (fun l => Admissible.stale d l ∧ NamesBelow S K V l) (Nat.clog 2 (m^(m*n))) := by
   intro C hc b hb

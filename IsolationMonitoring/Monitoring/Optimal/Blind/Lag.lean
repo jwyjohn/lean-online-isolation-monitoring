@@ -9,7 +9,9 @@ public import Mathlib.Logic.Function.Basic
 
 `Lag.checker d I` keeps the values of only the last `d` versions of each key.
 The tables use the key and the lag of each version, even after the version leaves
-the window. A write increments all old lags for its key.
+the window. Each arrival increments old lags once for every distinct key in its
+last writes. Two writes to one key count once because the step uses
+`writeKeys.toFinset`.
 
 On `stale d`, the tables are an injective renaming of those of `Blind.checker I`.
 The renaming preserves keys. The rank test therefore gives the same verdict.

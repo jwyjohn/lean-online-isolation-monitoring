@@ -323,7 +323,7 @@ private theorem gap {co : TxnId → TxnId → Prop}
     rw [(txn_zero f g hi).2]
     simp only [input,List.getElem_cons_succ,List.getElem_map,List.getElem_range]
     exact (row_read _ _ _).mpr ⟨hk,by simpa using hn,rfl⟩
-  apply Slots.no_middle hc hr _ _ ha hb
+  apply _root_.IsolationMonitoring.Optimal.Blind.no_middle hc hr _ _ ha hb
   · apply toAbs_writes_iff.mpr
     rw [(txn_one f g hj).2]
     apply Txn.writes_of_lastWrite (v := n+1+j)
@@ -344,7 +344,8 @@ private theorem ends {co : TxnId → TxnId → Prop}
   subst n
   have h : co (R 0) (R (i+1)) :=
     hc.rel_le _ _ (.inl ⟨rfl,Nat.zero_lt_succ i,(txn_zero f g le_rfl).1⟩)
-  apply Slots.no_middle hc (marker_read f g (Nat.lt_succ_self i)) _ _ h
+  apply _root_.IsolationMonitoring.Optimal.Blind.no_middle hc
+    (marker_read f g (Nat.lt_succ_self i)) _ _ h
   · apply toAbs_writes_iff.mpr
     rw [(txn_zero f g le_rfl).2]
     apply Txn.writes_of_lastWrite (v := i+1)
@@ -363,7 +364,8 @@ private theorem necessary (hs : ofTrace (input f ++ probe g) ⊨ .si) :
     have he := h (m+j%2) (by omega) (by simp [free,hm])
     simpa [free,hm] using he
   have h : ∀ i < n, Q i i := by
-    refine Slots.forced id hc (fun _ hj => (txn_one f g hj).1)
+    refine _root_.IsolationMonitoring.Optimal.Blind.forced id hc
+      (fun _ hj => (txn_one f g hj).1)
       (fun hn => hc.rel_le _ _ (.inr (marker_read f g hn).wr)) (fun _ => ends hc)
       (fun _ hi _ hj ha hb _ => gap hc hi hj ha hb) ?_
     intro i _ j _ ha hb

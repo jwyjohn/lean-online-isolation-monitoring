@@ -323,12 +323,12 @@ theorem injective {d : ℕ} (I : Level) (hd : 1 ≤ d)
 
 end Choices
 
-/-- For any level parameter, `d ≥ 1`, `S ≥ 1`, `V ≥ 2` and `m+q ≤ K` with `q ≥ 1`,
+/-- For any level parameter, `d ≥ 1`, `S ≥ 1`, `V ≥ 2` and `m+q ≤ K`,
 each code of the lag checker on `stale d` with `NamesBelow S K V` needs at least
 `q*(V-1)*(m+S)` bits. Session 0 writes the keys. Sessions 1 through `S-1` only read.
 This bound is for this checker alone. It uses no probe. -/
 theorem table_bits {d K V S m q b : ℕ} {I : Level} (hd : 1 ≤ d) (hs : 1 ≤ S)
-    (hv : 2 ≤ V) (_hq : 1 ≤ q) (hk : m+q ≤ K)
+    (hv : 2 ≤ V) (hk : m+q ≤ K)
     (hb : (checker d I).UsesBits (fun l => Admissible.stale d l ∧ NamesBelow S K V l) b) :
     q*(V-1)*(m+S) ≤ b := by
   let A := Choices.Bits m (S-1) q (V-1)

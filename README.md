@@ -132,6 +132,7 @@ The suffix `*` selects all modules with the given prefix.
 | `Blind/Checker`, `Blind/Tables` | An SI and SER checker with five tables of versions |
 | `Blind/Rank`, `Blind/Correct` | Correctness of this checker on all writer-first inputs |
 | `Blind/Bits`, `Blind/Bounds` | Two codes for its states and lower bounds for SI and SER |
+| `Blind/Order` | Two facts on SI commit orders that the lower bounds use |
 | `Blind/Slots` | Inputs with one bit per gap between writers and a probe for all gaps |
 | `Blind/Lag`, `Blind/LagBits` | An SI and SER checker with lags and a code linear in `V` |
 | `Blind/Wide`, `Blind/Schedule` | SI and SER lower bounds that grow with the keys |
@@ -447,6 +448,8 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | Failure of the update bound for CC through SER with `K = 2 * V` | `Optimal.Blind.joint_gap` |
 | Lower bound for CC through SER on `writerFirst` | `Optimal.Blind.writerFirst_bits` |
 | This bound for the SI and SER checker with values | `Optimal.Blind.checker_bits` |
+| No writer of the key between the source and a reader that writes | `Optimal.Blind.no_middle` |
+| One probe transaction in each gap of an SI commit order | `Optimal.Blind.forced` |
 | One bit per gap | `Optimal.Blind.Slots.input`, `Optimal.Blind.Slots.input_spec` |
 | Probe at depth two | `Optimal.Blind.Slots.probe`, `Optimal.Blind.Slots.stale_probe` |
 | SI or SER holds exactly for equal bit vectors | `Optimal.Blind.Slots.probe_iff` |
@@ -2177,6 +2180,7 @@ For SI and SER, the extension satisfies the level exactly when `f = g` (`Slots.p
 - `Lag.checker d I` keeps the values of the last `d` versions of each key.
   Its five tables use keys and lags, even for versions outside the window.
   Each arrival increases the lag of each older version of the keys it writes by one.
+  A key with two writes in one arrival counts one time.
   On `stale d`, `Lag.run_spec` gives an injection that preserves keys and maps each
   window version to its key and lag. It maps the tables of `checker I` to those of
   `Lag.checker d I`. For SI and SER, `Lag.monitors` proves correctness on all of `stale d`
@@ -2224,8 +2228,8 @@ or SER holds for the extension exactly when `f = g` (`Schedule.probe_iff`).
 - For SI and SER, let `2 ≤ d`, `4 ≤ K`, `2 ≤ V` and `1 ≤ S`. By `needsBits_wide`, each
   checker correct on all of `stale d` needs at least `(K - 3) * (V - 1)` bits there with
   `Optimal.NamesBelow S K V`.
-- For SI and SER, let `2 ≤ d`, `2 ≤ m`, `1 ≤ n`, `2 * m + 1 ≤ K`, `2 * n + 2 ≤ V` and
-  `1 ≤ S`. `needsBits_schedule` gives the lower bound `Nat.clog 2 (m ^ (m * n))` bits
+- For SI and SER, let `2 ≤ d`, `2 ≤ m`, `2 * m + 1 ≤ K`, `2 * n + 2 ≤ V` and `1 ≤ S`.
+  `needsBits_schedule` gives the lower bound `Nat.clog 2 (m ^ (m * n))` bits
   for the same checkers and class.
 - For all limits, `Lag.usesBits_packed` gives the lag checker a code of
   `Lag.packedBits d K V S` bits on this class. Let `D = K * d` and
@@ -2241,7 +2245,7 @@ or SER holds for the extension exactly when `f = g` (`Schedule.probe_iff`).
   correctness, this code, the lower bound `L` and
   `Lag.packedBits d K V S ≤ 15 * (S * (K * d)) * (13 + 4 * Nat.clog 2 (3 * d + 1)) * L`.
 - `Lag.table_bits` bounds the lag checker alone, for each level parameter. Let `1 ≤ d`,
-  `1 ≤ S`, `2 ≤ V`, `1 ≤ q` and `m + q ≤ K`. Each code of `Lag.checker d I` on `stale d`
+  `1 ≤ S`, `2 ≤ V` and `m + q ≤ K`. Each code of `Lag.checker d I` on `stale d`
   with `Optimal.NamesBelow S K V` has at least `q * (V - 1) * (m + S)` bits.
   This result is not a lower bound for other correct checkers.
 
