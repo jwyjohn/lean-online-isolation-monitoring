@@ -37,7 +37,7 @@ The library is in `IsolationMonitoring/`. The root `IsolationMonitoring.lean` im
 | `Foundations/` | Relations, orders, restricted transitive closure, graph changes and counting |
 | `Foundations/Cover.lean` | A small set that meets each large subset of a finite set |
 | `Foundations/Projection.lean` | A bound on the number of tables from two successive codes |
-| `Foundations/FinsetSort.lean` | A sort of a finite set by structural recursion |
+| `Foundations/FinsetSort.lean` | Insertion sort of lists and finite sets by structural recursion |
 | `Model/` | Operations, transactions, histories, abstract histories and streams |
 | `Isolation/` | Axioms, levels, hierarchy, saturation, restriction and finite commit orders |
 | `Database/` | Stores, serial execution and database systems |
@@ -98,7 +98,7 @@ The suffix `*` selects all modules with the given prefix.
 | `CC/WindowOrigins`, `CC/WindowShield*` | The CC checker that removes covered key tags |
 | `CC/WindowObserve`, `CC/WindowShieldIsolated` | Visible marks and `ExactRel` for isolated keys |
 | `CC/WindowShieldLimit`, `CC/WindowShieldComposition` | Limits of the restrictions at depth two |
-| `CC/WindowExact*` | Finite tests and a CC checker with `ExactRel` on all of `Admissible.stale d` |
+| `CC/WindowExact*` | CC query checker, `ExactRel` on `Admissible.stale d` and bit bounds |
 | `SI/FrontCount*` | SI codes and bounds in the session, key, window and value limits |
 | `SI/FrontRange*` | SI schedules, chains of writers and bounds for value names |
 | `SI/FrontRangeCover`, `SI/FrontRangeProjection` | Imports for covers and table projections |
@@ -122,9 +122,9 @@ The suffix `*` selects all modules with the given prefix.
 | `Blind/Joint` | Lower bounds from CC through SER on `Admissible.stale d` from joint writes |
 | `Blind/Checker`, `Blind/Tables` | An SI and SER checker with five tables of versions |
 | `Blind/Rank`, `Blind/Correct` | Correctness of this checker on all writer-first inputs |
-| `Blind/Bits`, `Blind/Bounds` | Two codes for its states and a comparison of bit bounds |
-| `Blind/Slots` | Inputs with one bit in each gap between writers |
-| `Blind/Lag`, `Blind/LagBits` | An SI and SER checker with lags in place of values and its code |
+| `Blind/Bits`, `Blind/Bounds` | Two codes for its states and lower bounds for SI and SER |
+| `Blind/Slots` | Inputs with one bit per gap between writers and a probe for all gaps |
+| `Blind/Lag`, `Blind/LagBits` | An SI and SER checker with lags and a code linear in `V` |
 
 `IsolationMonitoringTest.lean` imports the executable checks and the axiom audit from
 `IsolationMonitoringTest/`. The modules `OptimalCCWindowFew` and `OptimalBlind` test the
@@ -184,6 +184,7 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | Offline checker | `OfflineChecker`, `OfflineChecker.Decides` |
 | Online checker | `OnlineChecker`, `OnlineChecker.Monitors` |
 | Rerun construction | `OfflineChecker.rerun`, `OfflineAlg.rerun` |
+| Sort of a finite set that the kernel can evaluate | `sortFinset`, `sortFinset_eq` |
 | Time cost | `Cslib.Algorithms.Lean.TimeM`, `foldlT` |
 | Online algorithm with costs | `OnlineAlg` |
 | Incremental reachability | `ReachQuery`, `ReachProg`, `ReachImpl` |
@@ -244,11 +245,11 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | CC comparison for bounded session limits | `Optimal.CC.Window.Few.tightBits_range` |
 | Inputs in `stale d` with name limits | `Optimal.CC.Window.All.Within` |
 | Equal window states at depths `d` and `min d V` | `Optimal.CC.Window.All.effective` |
-| CC lower bound for all limits with `d, V ≥ 2` | `Optimal.CC.Window.All.needsBits_lower` |
+| CC lower bound for `d, V ≥ 2` and `K, S ≥ 1` | `Optimal.CC.Window.All.needsBits_lower` |
 | Sum of costs within factor 196 of this bound | `Optimal.CC.Window.All.growth_bounds` |
 | Union of ranges of the limits | `Optimal.CC.Window.All.Covered` |
 | CC comparison with factor 450000 on this union | `Optimal.CC.Window.All.monitors_tightBits` |
-| The same comparison with the sum of costs | `Optimal.CC.Window.All.growth_spec` |
+| Code and lower bound from the sum on this union | `Optimal.CC.Window.All.growth_spec` |
 | CC comparison for `S ≤ 2 * K`, `V ≤ M * K * D` | `Optimal.CC.Window.All.tightBits_scale` |
 | CC code with one writer order for all keys | `Optimal.CC.Window.All.usesBits_shared` |
 | CC code for one key | `Optimal.CC.Window.All.usesBits_one` |
@@ -278,15 +279,15 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | No such checker for `project 2 ∘ shield 2` | `Optimal.CC.Window.not_project_after_shield` |
 | CC window cells and tree of responses | `Optimal.CC.Window.Query.record` |
 | Agreement on finite tests and indistinguishability | `Optimal.CC.Window.Query.tests_iff` |
-| CC checker that stores the tree of responses | `Optimal.CC.Window.queryChecker` |
+| CC checker with window cells and a response tree | `Optimal.CC.Window.queryChecker` |
 | Query state from the original CC window state | `Optimal.CC.Window.run_query` |
 | Correctness of the query checker | `Optimal.CC.Window.monitors_query` |
 | `ExactRel` on all of `Admissible.stale d` | `Optimal.CC.Window.exactRel_query` |
 | Transfer of CC bit bounds to the query checker | `Optimal.CC.Window.usesBits_query` |
 | Transfer of `TightBits` to the query checker | `Optimal.CC.Window.tightBits_query` |
-| Ten `TightBits` comparisons for the query checker | `Optimal.CC.Window.query_bounds` |
+| Ten `TightBits` comparisons for the query checker | `Optimal.CC.Window.Query.Bounds` |
+| Proof of the comparisons under their conditions | `Optimal.CC.Window.query_bounds` |
 | Correctness, `ExactRel` and the ten comparisons | `Optimal.CC.Window.query_guarantees` |
-| Sort of a finite set that the kernel can evaluate | `sortFinset`, `sortFinset_eq` |
 | Source position with key below `K` and lag below `d - 1` | `SI.Front.Source d K` |
 | Optional triple of a source, a key and a set of keys | `SI.Front.SessionCode` |
 | SI code with a shared table of ranks and one code per session | `SI.Front.CountCode` |
@@ -394,17 +395,19 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | Code for its states on all inputs with name limits | `Optimal.Blind.usesBits_names` |
 | Smaller of two codes on `stale d` with name limits | `Optimal.Blind.usesBits_upper` |
 | Correctness, code and lower bound on `stale d` | `Optimal.Blind.bounds` |
-| Failure of the update bound at each depth from two | `Optimal.Blind.joint_gap` |
-| Bits for correctness on all writer-first inputs | `Optimal.Blind.writerFirst_bits` |
-| Inputs with one bit in each gap between writers | `Optimal.Blind.Slots.input` |
-| Probe that succeeds for equal bit vectors only | `Optimal.Blind.Slots.probe_iff` |
-| One CC window state and different SI or SER states | `Optimal.Blind.Slots.states` |
-| Lower bound `V - 1` for SI and SER with four keys | `Optimal.Blind.needsBits_slots` |
-| No code of logarithmic size in `V` at a fixed depth | `Optimal.Blind.slots_gap` |
+| Failure of the update bound for CC through SER with `K = 2 * V` | `Optimal.Blind.joint_gap` |
+| Lower bound for CC through SER on `writerFirst` | `Optimal.Blind.writerFirst_bits` |
+| This bound for the SI and SER checker with values | `Optimal.Blind.checker_bits` |
+| One bit per gap | `Optimal.Blind.Slots.input`, `Optimal.Blind.Slots.input_spec` |
+| Probe at depth two | `Optimal.Blind.Slots.probe`, `Optimal.Blind.Slots.stale_probe` |
+| SI or SER holds exactly for equal bit vectors | `Optimal.Blind.Slots.probe_iff` |
+| States for bit vectors of equal length at `d ≥ 2` | `Optimal.Blind.Slots.states` |
+| SI and SER bound `V - 1` for `K ≥ 4`, `d ≥ 2`, `V, S ≥ 1` | `Optimal.Blind.needsBits_slots` |
+| No logarithmic code in `V` for fixed `K ≥ 4`, `d ≥ 2`, `S ≥ 1` | `Optimal.Blind.slots_gap` |
 | SI and SER checker with lags in place of values | `Optimal.Blind.Lag.checker` |
 | Its tables as a renaming of the tables with values | `Optimal.Blind.Lag.run_spec` |
 | Its correctness on `stale d` | `Optimal.Blind.Lag.monitors` |
-| Its code, linear in the value limit | `Optimal.Blind.Lag.usesBits` |
+| Code linear in `V` for fixed `d, K, S` | `Optimal.Blind.Lag.bits`, `Optimal.Blind.Lag.usesBits` |
 | Correctness, linear code and linear lower bound | `Optimal.Blind.Lag.linear_bounds` |
 | Counts of operations, transactions, session slots and distinct keys | `Params`, `History.params` |
 | One constant `c` gives `f p ≤ c * (g p + 1)` for every `p` | `BoundedBy f g` |
@@ -927,7 +930,8 @@ The SI front checker and both checkers with bit tests use two finite maps.
 The bounds do not specify a memory layout.
 
 The rows for many keys permit any number of keys. A window limits arrival staleness to `d`.
-Theorem names belong to the namespace of the checker. Input sets belong to `Admissible`.
+Unqualified theorem names belong to the namespace of the checker.
+Unqualified input sets belong to `Admissible`.
 In the window rows, `Pair` denotes `SI.Front.Pair` for SI and `Optimal.SER.Window.Pair` for SER.
 
 Look for the modules under `Monitoring/Optimal/` in the directory for the level.
@@ -936,17 +940,19 @@ For `Checker`, see also `Model`, `Correct` and `Exact`.
 For SER with many keys, `Bits` and `Tight` give the bit bounds.
 
 The window rows use limits `K` on keys, `S` on sessions and `V` on values.
-The last column gives the code size. In the window comparisons, `tightBits_keys` and
-`tightBits_tags` for CC add one bit. The other comparisons in these rows add zero bits.
+The last column gives the code size. In the window rows, `tightBits_keys` and
+`tightBits_tags` for CC add one bit. The other `TightBits` comparisons in these rows add zero bits.
 [Window sizes and name limits](#window-sizes-and-name-limits) gives the bounds for each range.
 
 - For CC, let `m = K / 3`, `a = m * (d - 1)` and `W = a + a * m`.
   Let `U = valueWriters d K V = a + min V a * m`.
   All four CC window rows share the bit bounds on `stale d` with `Optimal.NamesBelow S K V`.
   Each `L` in these rows is a lower bound for every checker correct for CC on all of `stale d`.
-  The names with prefix `Few` belong to `Optimal.CC.Window.Few`.
-- For SI and SER, let `L = SI.Front.allDepthLower d K V S`.
+  The prefixes `Few` and `All` refer to namespaces in `Optimal.CC.Window`.
+- For SI and SER on `updateStale d`, let `L = SI.Front.allDepthLower d K V S`.
   Each family selects its checker from the depth alone.
+- In the last row, the level `I` is SI or SER. The bound names are relative to `Optimal.Blind`.
+  The bit bounds count states on `stale d` with `Optimal.NamesBelow S K V`.
 
 <table>
 <thead>
@@ -1004,9 +1010,13 @@ with <code>V ≤ a</code>. Here <code>L = valueTags d K V S</code>.<br>
 <code>2 ≤ d</code>, <code>3 ≤ K</code>, <code>2 * W ≤ S</code>, <code>a ≤ V</code>
 and <code>Nat.clog 2 (V + 1) ≤ m * (S - W)</code>. Here <code>L = tagBits d K S</code>.<br>
 <strong>Union of ranges.</strong> Let <code>2 ≤ d</code>, <code>2 ≤ V</code>,
-<code>1 ≤ K</code> and <code>1 ≤ S</code>.
-<code>All.monitors_tightBits</code> gives <code>450000 * L</code> for the limits with
-<code>All.Covered (min d V) K V S</code>. Here <code>L = All.lowerBits d K V S</code>.</td>
+<code>1 ≤ K</code> and <code>1 ≤ S</code>. Let <code>D = min d V</code> and
+<code>L = All.lowerBits d K V S</code>.<br>
+<code>All.monitors_tightBits</code> gives <code>450000 * L</code> for
+<code>All.Covered D K V S</code>.<br>
+<strong>Bound on the ratio of <code>V</code> to <code>K * D</code>.</strong>
+<code>All.tightBits_scale</code> gives <code>max 450000 (115000 * M) * L</code> for fixed
+<code>M ≥ 1</code>, <code>S ≤ 2 * K</code> and <code>V ≤ M * K * D</code>.</td>
 </tr>
 <tr>
 <td>CC, projected window</td>
@@ -1095,13 +1105,17 @@ The additive term is zero.
 <tr>
 <td>SI and SER, blind overwrites</td>
 <td><code>Optimal.Blind.Lag.checker d I</code><br><code>Blind/Lag*</code><br>
-<code>Optimal.Blind.checker I</code> keeps all versions (<code>Blind/Checker</code>).</td>
-<td><code>Admissible.stale d</code><br><code>Lag.monitors</code></td>
-<td>No theorem</td>
-<td><code>Lag.linear_bounds</code>: for <code>2 ≤ d</code>, <code>4 ≤ K</code>,
-<code>2 ≤ V</code> and <code>1 ≤ S</code>, a code of <code>Lag.bits d K V S</code> bits and
-the lower bound <code>max (lower d K V S) (V - 1)</code>. For fixed <code>d</code>,
-<code>K</code> and <code>S</code>, both are linear in <code>V</code>.</td>
+<code>Optimal.Blind.checker I</code><br><code>Blind/Checker</code></td>
+<td><code>Admissible.stale d</code> for both (<code>Lag.monitors</code>, <code>monitors</code>).<br>
+The second also monitors <code>writerFirst</code> (<code>monitors_writerFirst</code>).</td>
+<td>For <code>2 ≤ d</code>, both fail <code>Exact</code> on all of <code>stale d</code>
+(<code>OnlineChecker.not_exact_stale</code>).</td>
+<td>Let <code>2 ≤ d</code>, <code>2 ≤ V</code> and <code>1 ≤ S</code>.<br>
+For <code>4 ≤ K</code>, <code>Lag.linear_bounds</code> gives a code of
+<code>Lag.bits d K V S</code> bits and the lower bound <code>max (lower d K V S) (V - 1)</code>.
+Both grow linearly in <code>V</code> for fixed <code>d, K, S</code>.<br>
+For <code>1 ≤ K</code>, <code>bounds</code> gives the second checker a code of
+<code>upper d K V S</code> bits and gives the lower bound <code>lower d K V S</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -1121,9 +1135,9 @@ all of `updateStale 2`.
   correct on `noLateWriter` meets there.
 - The one-key checkers and the CC checker for many keys are exact on `noLateWriter`.
   On `writerFirst` they give `monitors_writerFirst` and `exactRel_writerFirst`.
-- The SI and SER proofs for many keys require a read from an earlier writer for each
-  overwrite. On `noBlindOverwrite` they give `monitors_noBlindOverwrite`,
-  `exactRel_noBlindOverwrite` and `tightBits_noBlindOverwrite`.
+- The proofs for `Optimal.SI.Many.siChecker` and `Optimal.SER.serChecker` require a read
+  from an earlier writer for each overwrite. On `noBlindOverwrite` they give
+  `monitors_noBlindOverwrite`, `exactRel_noBlindOverwrite` and `tightBits_noBlindOverwrite`.
 - `Optimal.SI.Many.writerFirst_counterexample` gives a writer-first input with a blind
   overwrite that violates SI and that the checker accepts.
 - For many keys, `tightBits` counts states on admissible inputs in `Optimal.Bounded n`.
@@ -1140,18 +1154,20 @@ all of `updateStale 2`.
   On `stale d`, `run_query` applies `Query.record d` to each successful result of
   `windowChecker d` and preserves rejection.
 - Let `2 ≤ d`. Suppose two inputs in `stale d` admit the same continuations
-  and both original window runs succeed. By `Query.tests_iff`, the responses agree
-  on all the finite tests in `Query.probes` exactly when no common admissible
-  continuation gives different CC verdicts.
+  and both original window runs succeed. By `Query.tests_iff`, the responses to all tests in
+  `Query.probes` agree exactly when no common admissible continuation gives different CC verdicts.
 - For every `d`, `monitors_query` proves correctness for CC on all of `Admissible.stale d`.
   On this set, `exactRel_query` gives `ExactRel`. It compares only inputs with the same
   admissible continuations. On each subset of `stale d`, `usesBits_query` transfers every
-  `UsesBits` bound from `windowChecker d`. This bounds the number of reached states.
-  `tightBits_query` transfers each `TightBits` comparison of `windowChecker d` whose
-  classes are subsets of `stale d`. The lower bound, the factor and the additive term
-  stay the same. `query_guarantees d` gives correctness, `ExactRel` and ten such
-  comparisons in one statement. `Query.Bounds d` lists the ten comparisons.
-  No theorem bounds the time or the work space of a query checker step.
+  `UsesBits` bound from `windowChecker d`.
+- `tightBits_query` transfers each `TightBits` comparison for CC on `stale d` from
+  `windowChecker d` if each class lies in `stale d`. The lower bound, factor and additive
+  term stay the same.
+- `query_bounds d` proves the ten comparisons in `Query.Bounds d`. The first varies `S`
+  for `1 ≤ K` and `d ≤ V`. The last nine require `2 ≤ d` and have separate name limits.
+  `query_guarantees d` combines these bounds with correctness and `ExactRel`.
+  The bounds count reached states. They give no bound on the size of the stored tree
+  or on the time or work space of a step.
 - `Optimal.CC.Window.projectChecker` applies `project` after each successful step.
   It keeps the window cells and all conflict marks. `Projection.trim` keeps key tags only
   for sources in `Projection.retained`. Each such source has room for another write of its key
@@ -1204,10 +1220,12 @@ all of `updateStale 2`.
   They give one state for `projectChecker 2` and two states for `shieldChecker 2`.
   Thus `shieldChecker 2` fails `ExactRel` on `stale 2` (`not_exactRel_shield_two`).
   By `monitors_project`, no common admissible continuation separates the second pair at CC.
-  Thus `exactRel_query` gives equal query states within each of the two pairs.
-  `Shield.together_apart` proves the same properties for the inputs `Shield.together` and
-  `Shield.apart`. In `Shield.together`, two older versions of one writer supply each other,
-  and no source can add a path to either version (`Shield.together_supplies`).
+- `Shield.together` and `Shield.apart` also belong to `stale 2` and admit the same continuations.
+  Their projected states agree and their shield states differ. No common admissible
+  continuation separates them at CC (`Shield.together_apart`). In the successful window
+  run on `Shield.together`, the two older versions of one writer supply each other.
+  No source passes `Projection.CanAdd` for either version (`Shield.together_supplies`).
+  By `exactRel_query`, the query states agree within each of the three pairs.
 - `SamePartition` requires an online checker to give equal states exactly when a restriction
   of the original window runs gives equal states on admissible inputs.
   On `stale 2`, no online checker has this property for `shield 2 ∘ project 2`
@@ -1218,13 +1236,11 @@ all of `updateStale 2`.
   The bit bounds for the two families count states on `SI.Within d K V S`.
   For `d ≥ 2`, the library gives no general formula for the exact number of states
   that these checkers reach on this class.
-- `Admissible.stale d` permits [blind overwrites](#blind-overwrites). For `d ≥ 2`,
-  the library gives lower bounds for SI and SER on this larger set. `Optimal.Blind.checker`
-  and `Optimal.Blind.Lag.checker d` are correct for SI and SER on the whole set and have
-  bit bounds under the name limits. For fixed `d ≥ 2`, `K ≥ 4` and `S ≥ 1`, the code of the
-  lag checker and the lower bound are both linear in `V` (`Lag.linear_bounds`). The factor
-  between them depends on `d`, `K` and `S`. For `K ≤ 3` the proved lower bound grows as
-  `log V`. No theorem gives one constant factor for all limits there.
+- `Admissible.stale d` permits [blind overwrites](#blind-overwrites). For SI and SER,
+  `Optimal.Blind.checker I` and `Optimal.Blind.Lag.checker d I` are correct on this set at
+  every depth. Fix `d ≥ 2`, `K ≥ 4` and `S ≥ 1`. For `V ≥ 2`, the lag code and lower bound
+  grow linearly in `V` (`Optimal.Blind.Lag.linear_bounds`). The factor depends on `d`, `K`
+  and `S`. No theorem gives one constant factor for all limits.
 - For the SI front checker and the SER window checker, let `Q` be a subset of `updateStale d`.
   Each input in `Q` must admit the same continuations as one fixed input.
   Let a checker correct on `updateStale d` reach finitely many states on `Q`.
@@ -1248,9 +1264,9 @@ all of `updateStale 2`.
 ### Window sizes and name limits
 
 The CC window bounds and the bounds for blind overwrites count states on inputs in
-`stale d` with `Optimal.NamesBelow S K V`. The SI and SER bounds for `updateStale d`
-count states on `SI.Within d K V S`. The limits on sessions `S`,
-keys `K` and values `V` apply only to the inputs used to count states.
+`stale d` with `Optimal.NamesBelow S K V` unless stated otherwise.
+The SI and SER bounds for `updateStale d` count states on `SI.Within d K V S`.
+The limits on sessions `S`, keys `K` and values `V` apply only to the inputs used to count states.
 Each lower bound requires correctness on the full admissible set.
 
 All parameters are natural numbers. Division rounds down and subtraction stops at zero.
@@ -1410,17 +1426,18 @@ without a fixed upper limit on `S` or `V`.
 
 **One lower bound for all limits.** Let `2 ≤ d`, `2 ≤ V`, `1 ≤ K` and `1 ≤ S`.
 Let `D = min d V`. `All.Within d K V S` is the set of inputs in `stale d` with
-`Optimal.NamesBelow S K V`. On this set the window checker reaches the same state at depths
-`d` and `D` (`All.effective`). `All.needsBits_lower` gives the lower bound
-`All.lowerBits d K V S = All.lowerAt D K V S` on this set for each checker correct for CC on
-all of `stale d`. `All.lowerAt D K V S` is the maximum of eight terms:
+`Optimal.NamesBelow S K V`. By `All.effective`, each such input belongs to `stale D`.
+The window checker reaches the same state at depths `d` and `D`.
+
+On `All.Within d K V S`, `All.needsBits_lower` gives the lower bound
+`All.lowerBits d K V S = All.lowerAt D K V S` for each checker correct for CC on all of
+`stale d`. `All.lowerAt D K V S` is the maximum of eight terms. These are
 `Few.rangeBits D K V (min S K)`, `All.readerBits K V S`, `All.subsetBits D K S`,
 `All.roundBits D K V S`, `All.bandBits D K S`, `All.targetBits D K V S`,
 `All.tagBound D K V S` and `(S - 1) * Nat.log 2 D`.
-Four of the terms come from the constructions below. In each construction the first
-sessions write versions and signals. A choice says which of the next sessions read each
-signal. Each bound is for checkers correct for CC on all of `stale d` and counts states on
-inputs in `stale d` with `Optimal.NamesBelow S K V`.
+
+Four terms come from choices of readers for each signal. The following bounds count
+states on `All.Within d K V S`. Each has its own conditions.
 
 - `needsBits_cuts` gives `m * n * Nat.log 2 (q + 1)` bits for `2 ≤ d`, `3 * m + q ≤ K`,
   `1 ≤ q ≤ V` and `m + n ≤ S`. Each of `n` readers selects a prefix of the `q` signals of
@@ -1434,37 +1451,41 @@ inputs in `stale d` with `Optimal.NamesBelow S K V`.
   `n + 1 ≤ d`, `w ≤ B * n`, `4 * (B * m) ≤ K`, `max n (w * m) ≤ V` and `2 * m ≤ S`.
   Each writer selects a prefix of the readers for each target key.
 
-`All.growth d K V S` is a sum of costs. For the same limits, `All.growth_bounds` gives
+For `2 ≤ d`, `2 ≤ V`, `1 ≤ K` and `1 ≤ S`, `All.growth_bounds` compares the sum of costs with
+the lower bound. It gives
 `All.lowerBits d K V S ≤ All.growth d K V S ≤ 196 * All.lowerBits d K V S`.
 
-**One factor on a union of ranges.** `All.Covered D K V S` holds if one of these six
-conditions holds:
+**One factor on a union of ranges.** Let `D = min d V`. Then `All.Covered D K V S` holds
+exactly when at least one of the following conditions holds.
 
-- `S ≤ K` and `S ≤ 50`;
-- `K * S ≤ Nat.clog 2 (V + 1)`;
-- `3 ≤ K` and `2 * valueWriters D K V ≤ S`;
-- `2 ≤ K`, and `K ≤ 32` or `V ≤ 32 * D`;
-- `2 ≤ K` and `S ≤ 2 * K`, and `V ≤ 3 * K * D` or `V ≤ 2 * D * S`;
-- `K = 1`, and `D ≤ 32` or both `D * V ≤ 32 * (S - 1) * Nat.log 2 D` and
-  `Nat.clog 2 (V + 1) ≤ 32 * Nat.log 2 D`.
+- `S ≤ K ∧ S ≤ 50`.
+- `K * S ≤ Nat.clog 2 (V + 1)`.
+- `3 ≤ K ∧ 2 * valueWriters D K V ≤ S`.
+- `2 ≤ K ∧ (K ≤ 32 ∨ V ≤ 32 * D)`.
+- `2 ≤ K ∧ S ≤ 2 * K ∧ (V ≤ 3 * K * D ∨ V ≤ 2 * D * S)`.
+- `K = 1 ∧ (D ≤ 32 ∨ (D * V ≤ 32 * (S - 1) * Nat.log 2 D ∧ Nat.clog 2 (V + 1) ≤ 32 * Nat.log 2 D))`.
 
-Fix `d ≥ 2`. For all limits with `1 ≤ S`, `1 ≤ K`, `2 ≤ V` and `All.Covered (min d V) K V S`,
-`All.monitors_tightBits` gives `TightBits` for `windowChecker d` on `All.Within d K V S` with
-the lower bound `All.lowerBits d K V S`, factor 450000 and additive term zero.
-`All.growth_spec` gives the same comparison with `All.growth`: the code has at most
-`450000 * All.growth d K V S` bits and each correct checker needs at least
-`(All.growth d K V S + 195) / 196` bits.
-For fixed `M ≥ 1`, `All.tightBits_scale` gives factor `max 450000 (115000 * M)` for all limits
-with `1 ≤ K`, `1 ≤ S ≤ 2 * K` and `2 ≤ V ≤ M * K * min d V`.
-By `tightBits_query`, both comparisons also hold for `queryChecker d`.
+Fix `d ≥ 2`. Let `1 ≤ S`, `1 ≤ K` and `2 ≤ V`. Both `TightBits` comparisons below use
+`All.Within d K V S`, lower bound `All.lowerBits d K V S` and additive term zero.
 
-The proofs use two new codes. `All.usesBits_shared` uses one order of the writers for all keys
-and gives `All.sharedBits d K V S L B h r` bits under its conditions on the lengths `L` and
-`B`. `All.usesBits_one` gives `(d + S) * Nat.clog 2 (V + 1) + d * V + 1` bits for `K = 1`.
+- `All.monitors_tightBits` gives correctness of `windowChecker d` for CC on all of `stale d`.
+  It gives factor 450000 on the union `All.Covered D K V S`.
+- Fix `M ≥ 1`. For `S ≤ 2 * K` and `V ≤ M * K * D`, `All.tightBits_scale` gives factor
+  `max 450000 (115000 * M)`. This comparison does not require `All.Covered D K V S`.
 
-Outside the union, no theorem gives a constant factor for the window checker. Two examples
-of limits outside it at `D = 2` are `(K, V, S) = (51, 307, 51)` and `(33, 65, 67)`.
-The library does not prove that the window checker needs more than a constant factor there.
+By `tightBits_query`, both `TightBits` comparisons also hold for `queryChecker d`.
+On the union, let `G = All.growth d K V S`. By `All.growth_spec`, the window checker has a
+code of at most `450000 * G` bits. Each correct checker needs at least `(G + 195) / 196` bits.
+The query checker has the same code bound by `usesBits_query`.
+
+At any depth, `All.usesBits_shared` uses one writer order for all keys. It gives a code of
+`All.sharedBits d K V S L B h r` bits for positive lengths `L` and `B` with
+`K * d ≤ S * L`, `K * V ≤ S * B`, `B ≤ L * 2 ^ h` and
+`2 * S * min B (S + 3 * (K * d) + 1) ≤ V * 2 ^ r`.
+For `K = 1`, `All.usesBits_one` gives `(d + S) * Nat.clog 2 (V + 1) + d * V + 1` bits.
+
+At `D = 2`, the triples `(K, V, S) = (51, 307, 51)` and `(33, 65, 67)` lie outside the union.
+`All.tightBits_scale` covers the first triple with `M = 4`.
 No theorem gives one constant factor for all session, key and value limits together.
 
 **One CC checker for all window sizes.** `Optimal.CC.Window.retainingChecker` keeps all
@@ -1805,8 +1826,13 @@ The state counts on `SI.Within d K V S` agree for all name limits
 `Admissible.stale d` requires `writerFirst` and arrival staleness at most `d`.
 It permits a transaction to overwrite a key without a read of that key.
 On `stale 1`, `SI.Front.unitChecker` is correct at every level
-(`Staleness.trivial_monitors_stale_one`). Unqualified theorem names below belong to
-`Optimal.Blind`.
+(`Staleness.trivial_monitors_stale_one`).
+
+Let `d ≥ 2`. Suppose a class contains `Forget.twoWrites 0 1`, `Forget.twoWrites 2 3` and
+`Forget.twoWrites 1 0`. At each level, no checker correct on all of `stale d` is exact on
+this class (`OnlineChecker.not_exact_stale`). All three inputs belong to `stale d`.
+
+Unqualified theorem names below belong to `Optimal.Blind`.
 
 **Two examples at depth two.** In `reverseOrder`, session 0 writes 0 to key 0.
 Session 1 writes 1 to that key and then reads 0. By `reverseOrder_spec`, this input
@@ -1850,82 +1876,92 @@ Each bound requires correctness for the given level on all of `stale d`.
   `sat_diagonal` to show that the extension then satisfies SER.
 
 **A checker for all writer-first inputs.** `checker I` keeps five finite tables.
-One table records the external reads and the last writes of the transactions of each
-session. The other four tables record relations on versions (`Tracks`, `tracks_run`).
-The verdict searches for ranks of the written versions that pass the four
-tests of `State.Valid`. It uses the SER tests for `I = .ser` and the SI tests otherwise.
-For SI and SER, `monitors_writerFirst` proves correctness on all of
-`Admissible.writerFirst`, thus on `stale d` for every `d` (`monitors`).
-The step and the verdict do not use `d`.
+One table gives a set of versions for each session. Each transaction adds all its external
+reads and the last write for each key it writes. The other four tables record
+relations on versions (`Tracks`, `tracks_run`).
+
+The verdict searches for ranks of the written versions that pass the four tests of
+`State.Valid`. It uses the SER tests for `I = .ser` and the SI tests otherwise.
+For SI and SER, `monitors_writerFirst` proves correctness on all of `Admissible.writerFirst`.
+Thus `monitors` gives correctness on `stale d` for every `d`. The step and the verdict do
+not use `d`.
 
 On all inputs with `Optimal.NamesBelow S K V`, `usesBits_names` gives a code of
 `bits K V S = S * (K * V) + 4 * (K * V) ^ 2` bits. On `stale d` with these limits,
 `usesBits_upper` gives `upper d K V S = min (bits K V S) (compactBits d K V S)` bits.
 Here `compactBits d K V S` is `S * (K * V) + 3 * (S * (K * V)) * Nat.clog 2 (K * V + 2)`
 plus `(1 + min d V) * (K * V * K) * Nat.clog 2 (V + 1)`.
-These bounds count the reached states. No theorem bounds the time or the work space of
-the verdict.
 
 For SI and SER, let `2 ≤ d`, `1 ≤ K`, `2 ≤ V` and `1 ≤ S`. Then `bounds` gives correctness
-on all of `stale d`, the code of `upper d K V S` bits and the lower bound `lower d K V S`
-for each checker correct for the level on all of `stale d`. Here `lower d K V S` is the
-maximum of five numbers: `SI.Front.allDepthLower d K V S`, `jointBits d K V`, the bound
-of `needsBits_values`, the bound of `needsBits_rows` for `a = V - 2`, and
-`K * min d V * Nat.clog 2 (V + 1)` divided by `c` and rounded up (`window_le_bits`).
-The factor `c` is 73 for `min d V = 2` and 353 otherwise.
-For fixed `d`, `K` and `S`, the formula of `lower` grows as `log V`
-and the formula of `upper` grows as `V * log V`. The part "A linear lower bound and a
-linear code" below gives bounds that are both linear in `V`.
+on all of `stale d` and the code of `upper d K V S` bits under the name limits.
+Each checker correct for the level on all of `stale d` needs at least `lower d K V S`
+bits under those limits. This lower bound is the maximum of five numbers.
+
+- `SI.Front.allDepthLower d K V S`.
+- `jointBits d K V`.
+- The bound of `needsBits_values`.
+- The bound of `needsBits_rows` for `a = V - 2`.
+- `K * min d V * Nat.clog 2 (V + 1)` divided by `c` and rounded up (`window_le_bits`).
+  The factor `c` is 73 for `min d V = 2` and 353 otherwise.
+
+For fixed `d`, `K` and `S`, `lower` grows as `log V` and `upper` grows as `V * log V`.
 
 - Fix `d ≥ 2`, `S ≥ 1` and constants `c` and `c'`. By `joint_gap`, some `N ≥ 2` works for
   all `V ≥ N` and all levels from CC through SER. No checker correct for such a level on
   all of `stale d` has a code of `c * SI.Front.allDepthGrowth d (2 * V) V S + c'` bits on
   the inputs there with `Optimal.NamesBelow S (2 * V) V`.
-- For each level from CC through SER, let `d`, `K` and `S` be positive. Each checker
-  correct for the level on all of `Admissible.writerFirst` needs
-  `Nat.clog 2 ((Nat.factorial V) ^ K)` bits on `stale d` with `Optimal.NamesBelow S K V`
-  (`writerFirst_bits`). For SI and SER, `checker I` needs this number of bits there
-  (`checker_bits`).
+- For CC through SER, let `d`, `K` and `S` be positive. Count states on `stale d` with
+  `Optimal.NamesBelow S K V`. Each checker correct on all of `Admissible.writerFirst` needs
+  at least `Nat.clog 2 ((Nat.factorial V) ^ K)` bits there (`writerFirst_bits`).
+  For SI and SER, `checker_bits` gives this lower bound for each code of `checker I`.
 
-**A linear lower bound and a linear code.** For a bit vector `f` of length `n`,
-`Slots.input f` has `n + 1` transactions in session 0. The first writes value 0 to keys
-0 to 3. Transaction `i + 1` writes value `i + 1` to keys 0, 1 and 2 and reads value `i`
-of two of them. The third key is the key of gap `i`. The vector selects it, and
-successive gaps have different keys. The last transaction also writes key 3.
-The input is in `stale 1`, has `Optimal.NamesBelow 1 4 (n + 1)` and satisfies SER
-(`Slots.input_spec`). All vectors of one length give the same list of versions for each
-key. `Slots.probe g` has `n` transactions in session 1. Each reads value 0 of key 3 and
-writes a new value to the key of a gap of `g`. The last also writes key 3. The extension
-is in `stale 2` (`Slots.stale_probe`). For SI and SER it satisfies the level exactly when
-`f = g` (`Slots.probe_iff`): each write of the probe must go into its own gap, between two
-writers whose versions can be out of the window.
+**A linear lower bound and a linear code.** Let `f` and `g` be bit vectors of length `n`.
+`Slots.input f` has `n + 1` transactions in session 0. Transaction 0 writes value 0 to keys
+0 to 3. For `i < n`, transaction `i + 1` reads value `i` from two of the keys 0, 1 and 2.
+It then writes value `i + 1` to all three keys. For `n > 0`, transaction `n` also writes key 3.
 
-- Let `2 ≤ d`. By `Slots.states`, two such inputs admit the same continuations in
-  `stale d` and `Optimal.CC.Window.windowChecker d` is in the same state after them.
-  Each checker correct for SI or SER on all of `stale d` is in different states after
-  different vectors.
+The vector `f` selects the key that transaction `i + 1` omits from its reads.
+This is the key of gap `i`. Successive gaps have different keys.
+The input belongs to `stale 1`, has `Optimal.NamesBelow 1 4 (n + 1)` and satisfies SER
+(`Slots.input_spec`). All vectors of length `n` give the same version lists (`Slots.versions_eq`).
+
+`Slots.probe g` has `n` transactions in session 1. Transaction `i` reads value 0 of key 3
+and writes a new value to the key of gap `i` of `g`. For `n > 0`, the last also writes key 3.
+The extension belongs to `stale 2` (`Slots.stale_probe`). In an SI commit order, probe
+transaction `i` must come between transactions `i` and `i + 1` of session 0.
+For SI and SER, the extension satisfies the level exactly when `f = g` (`Slots.probe_iff`).
+
+- Let `2 ≤ d`. By `Slots.states`, `Slots.input f` and `Slots.input g` admit the same
+  continuations in `stale d`.
+  They give the same state of `Optimal.CC.Window.windowChecker d`. Each checker correct for
+  SI or SER on all of `stale d` reaches equal states exactly when `f = g`.
 - For SI and SER, let `2 ≤ d`, `4 ≤ K`, `1 ≤ V` and `1 ≤ S`. By `needsBits_slots`, each
-  checker correct for the level on all of `stale d` needs `V - 1` bits on the inputs there
-  with `Optimal.NamesBelow S K V`. By `slots_gap`, for constants `c` and `c'` and each
-  sufficiently large `V`, no such checker has a code of `c * Nat.clog 2 (V + 1) + c'` bits.
-- `Lag.checker d I` keeps the values of the last `d` versions of each key. Its five
-  tables use the key and the lag of a version in place of the key and the value. A write
-  adds one to the lags of the older versions of its key. On `stale d`, `Lag.run_spec`
-  gives an injective map that keeps the keys and carries the tables of `checker I` to the
-  tables of `Lag.checker d I`. Thus the verdicts agree, and `Lag.monitors` proves
-  correctness for SI and SER on all of `stale d` for every `d`.
+  checker correct on all of `stale d` needs at least `V - 1` bits there with
+  `Optimal.NamesBelow S K V`. Fix `d`, `K`, `S` and constants `c` and `c'`.
+  By `slots_gap`, some `N ≥ 2` works for both levels. For every `V ≥ N`, no such checker
+  has a code of `c * Nat.clog 2 (V + 1) + c'` bits on this class.
+- `Lag.checker d I` keeps the values of the last `d` versions of each key.
+  Its five tables use keys and lags, even for versions outside the window.
+  Each arrival increases the lag of each older version of the keys it writes by one.
+  On `stale d`, `Lag.run_spec` gives an injection that preserves keys and maps each
+  window version to its key and lag. It maps the tables of `checker I` to those of
+  `Lag.checker d I`. For SI and SER, `Lag.monitors` proves correctness on all of `stale d`
+  at every depth.
 - For all limits, `Lag.usesBits` gives a code of `Lag.bits d K V S` bits on `stale d` with
   `Optimal.NamesBelow S K V`. With `D = K * d` and `B = S * D + D * D`, this is
   `K * V * d + (B + S + D + K + 1) * (K * V) + B`.
 - For SI and SER, let `2 ≤ d`, `4 ≤ K`, `2 ≤ V` and `1 ≤ S`. `Lag.linear_bounds` gives
-  correctness, this code and the lower bound `max (lower d K V S) (V - 1)` together.
+  correctness, this code and the lower bound `max (lower d K V S) (V - 1)`.
 
-Thus for fixed `d ≥ 2`, `K ≥ 4` and `S ≥ 1`, the least number of bits grows linearly in `V`.
+Thus for fixed `d ≥ 2`, `K ≥ 4` and `S ≥ 1`, the code and lower bound grow linearly in `V`.
 The factor between the code and the lower bound depends on `d`, `K` and `S`.
-For `K ≤ 3` the proved lower bound grows as `log V` and the code is linear in `V`.
-On `Admissible.updateStale d`, which has no blind overwrite, the bounds of the window
-checkers grow as `log V`. No theorem bounds the time or the work space of a step of the
-lag checker.
+For fixed `d ≥ 2`, `1 ≤ K ≤ 3` and `S ≥ 1`, the lower bound in `bounds` grows as `log V`.
+The lag code is linear in `V`. No theorem gives matching bounds in this range.
+Neither checker has a bound on the time or work space of a step or verdict.
+
+On `Admissible.updateStale d`, fix `K ≥ 1`, `S ≥ 1` and `d ≥ 2`.
+The SI and SER bounds for `V ≥ 2` grow as `log log V` at depth two and as `log V` at greater
+depths (`Optimal.SER.Window.growth_spec_all_si_ser`).
 
 #### Bounds with fixed limits
 
