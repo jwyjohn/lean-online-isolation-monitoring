@@ -179,6 +179,42 @@ example : Targets.order (groups 1 0) = [(0,0,1),(1,0,0),(1,0,1),(0,0,0)] := by
 #guard separates 3 8 4 4 (Targets.input placement (groups 1)) (Targets.input placement (groups 2))
   (Targets.probe placement 0 (0,0,0) 1)
 
+private def groupChoices (hit : Bool) : Cuts.Choice 2 1 2 :=
+  fun p => if p = (0,0) then if hit then 1 else 0 else 2
+
+private def groupInput (hit : Bool) :=
+  Groups.input (c := 1) (b := 2) (n := 1) (q := 2) (groupChoices hit)
+
+private def groupProbe :=
+  Groups.probe (c := 1) (b := 2) (n := 1) (q := 2)
+    ((0,0) : Fin 2 × Fin 2) (0 : Fin 1)
+
+#guard decide (Admissible.stale 2 (groupInput false))
+#guard decide (Admissible.stale 2 (groupInput true))
+#guard NamesBelow 4 10 1 (groupInput false)
+#guard Reference.saturation .cc (ofTrace (groupInput false ++ groupProbe))
+#guard !Reference.saturation .cc (ofTrace (groupInput true ++ groupProbe))
+
+private def layerChoices (hit : Bool) : Bands.Matrix 1 1 := fun _ => hit
+
+private def layerInput (hit : Bool) := Layers.input (layerChoices hit)
+
+private def layerProbe :=
+  Layers.probe (w := 1) (m := 1) (0 : Fin 1) (0 : Fin 1) (0 : Fin 1)
+
+#guard decide (Admissible.stale 2 (layerInput false))
+#guard decide (Admissible.stale 2 (layerInput true))
+#guard NamesBelow 3 1 2 (layerInput false)
+#guard Reference.saturation .cc (ofTrace (layerInput false ++ layerProbe))
+#guard !Reference.saturation .cc (ofTrace (layerInput true ++ layerProbe))
+
+#guard All.groupBits 4 1 4 == 2
+#guard All.groupBits 8 2 8 == 8
+#guard All.groupBits 16 4 16 == 64
+#guard All.layerBits 2 2 == 0
+#guard All.layerBits 4 4 == 2
+#guard All.layerBits 8 8 == 8
+
 #guard All.sharedBits 2 2 4 2 2 4 1 2 == 373
 #guard All.readerBits 16 4 8 == 32
 #guard All.roundBits 2 16 16 16 == 18

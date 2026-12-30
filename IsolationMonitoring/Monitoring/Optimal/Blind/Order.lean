@@ -37,12 +37,15 @@ theorem no_middle {H : History ℕ ℕ} {co : TxnId → TxnId → Prop}
 private abbrev R (i : ℕ) : TxnId := ⟨0,i⟩
 private abbrev P (i : ℕ) : TxnId := ⟨1,i⟩
 
-/-- In an SI order, take indices `cut i` of session 0 and the first `n` transactions
-of session 1. The first hypothesis places the first transaction after `cut 0`
-when `n` is positive. The second places the last transaction before `cut n`.
-Suppose that placing transaction `j` between
-`cut i` and `cut (i+1)` implies `Q i j` for indices below `n`. If consecutive
-transactions cannot both satisfy `Q` there, then `Q i i` holds at each index below `n`. -/
+/-- For `n : ℕ`, `H : History ℕ ℕ`, `co : TxnId → TxnId → Prop`,
+`Q : ℕ → ℕ → Prop` and `cut : ℕ → ℕ`, assume `IsCommitOrder .si H.toAbs co`.
+Assume `∀ j < n, (⟨1,j⟩ : TxnId) ∈ H`.
+Assume `0 < n → co ⟨0,cut 0⟩ ⟨1,0⟩`.
+Assume `∀ j, j+1 = n → ¬ co ⟨0,cut n⟩ ⟨1,j⟩`.
+Assume `∀ i < n, ∀ j < n, co ⟨0,cut i⟩ ⟨1,j⟩ →
+  co ⟨1,j⟩ ⟨0,cut (i+1)⟩ → Q i j`.
+Assume `∀ i < n, ∀ j, j+1 < n → Q i j → ¬ Q i (j+1)`.
+Then `∀ i < n, Q i i`. -/
 theorem forced {H : History ℕ ℕ} {co : TxnId → TxnId → Prop} {Q : ℕ → ℕ → Prop}
     (cut : ℕ → ℕ) (hc : IsCommitOrder .si H.toAbs co)
     (hp : ∀ j < n, (⟨1,j⟩ : TxnId) ∈ H)
