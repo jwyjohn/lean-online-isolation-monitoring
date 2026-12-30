@@ -30,6 +30,9 @@ Sets and lists:
 
 * `ncard_eq_length`, `ncard_le_length`: the number of elements of a set and the length of a list.
 * `length_flatMap_le`: a bound on the length of a joined list.
+* `List.cons_map_range_succ`, `List.cons_flatMap_range_succ` (using
+  `List.flatMap_if_succ_lt_succ_eq_map_succ`): the map on `range (p + 1)` is
+  the first entry and the entries at `i + 1`.
 * `length_orderedPairs`, `mem_orderedPairs`: the number of ordered pairs and their members.
 * `ncard_pairs_below`: the number of pairs `(i, j)` with `j ∈ s` and `i < f j`.
 * `mem_iff_lt_ncard`: a finite set of natural numbers that is closed downward contains the numbers
@@ -76,6 +79,44 @@ theorem length_flatMap_le {α β : Type*} (c : ℕ) (f : α → List β) (L : Li
   rw [List.length_flatMap, Nat.mul_comm]
   simpa only [List.length_map, Nat.nsmul_eq_mul] using
     List.sum_le_length_nsmul (L.map fun x => (f x).length) c (by simpa using h)
+
+/-- If every index in `l` is below `q`, the conditional shifted flat map equals its map. -/
+theorem List.flatMap_if_succ_lt_succ_eq_map_succ {α : Type} (h : ℕ → α) (q : ℕ)
+    (l : List ℕ)
+    (hl : ∀ i ∈ l, i < q) :
+    l.flatMap (fun i => if i+1 < q+1 then [h (i+1)] else []) =
+      l.map (fun i => h (i+1)) := by
+  induction l with
+  | nil => simp
+  | cons i l ih =>
+    have hi : i < q := hl i (by simp)
+    have htail : ∀ j ∈ l, j < q := fun j hj => hl j (by simp [hj])
+    simp only [List.flatMap_cons,List.map_cons]
+    rw [ite_eq_left (by omega)]
+    rw [ih htail]
+    rfl
+
+/-- Prepending `h 0` to shifted values over `range p` gives the map over `range (p+1)`. -/
+theorem List.cons_map_range_succ {α : Type} (h : ℕ → α) (p : ℕ) :
+    [h 0] ++ (List.range p).map (fun i => h (i+1)) =
+      (List.range (p+1)).map h := by
+  induction p with
+  | zero => simp
+  | succ p ih =>
+    have hi := congrArg (fun l => l ++ [h (p+1)]) ih
+    simpa [List.range_succ,List.map_append,List.map_singleton,List.append_assoc] using hi
+
+/-- A shifted flat map over `range (p+1)` equals the map over that range. -/
+theorem List.cons_flatMap_range_succ {α : Type} (h : ℕ → α) (p : ℕ) :
+    [h 0] ++ (List.range (p+1)).flatMap (fun i =>
+      if i+1 < p+1 then [h (i+1)] else []) =
+      (List.range (p+1)).map h := by
+  rw [List.range_succ,List.flatMap_append,List.flatMap_singleton]
+  have hf := List.flatMap_if_succ_lt_succ_eq_map_succ h p (List.range p) (by
+    intro i hi
+    exact List.mem_range.mp hi)
+  rw [hf]
+  simpa [List.range_succ] using List.cons_map_range_succ h p
 
 /-- The pairs of an earlier element and a later element of a list. -/
 def orderedPairs {α : Type*} : List α → List (α × α)

@@ -5,6 +5,7 @@ public import IsolationMonitoring.Monitoring.Optimal.Blind.Slots
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Wide
 public import IsolationMonitoring.Monitoring.Staleness.Serial
 public import IsolationMonitoring.Monitoring.Optimal.Size
+public import IsolationMonitoring.Foundations.Counting
 
 /-!
 # Three-key gap inputs
@@ -279,18 +280,6 @@ private theorem core_latest (f g : Fin n → Bool) {p : ℕ}
     rw [← List.append_assoc,← List.append_assoc,versions_concat,versions_concat]
     simp [relay_write]
 
-private theorem mem_take_two_cons {x y : ℕ} {l : List ℕ}
-    (h : x ∈ (l.take 1)) : x ∈ (y :: l).take 2 := by
-  cases l with
-  | nil => simp at h
-  | cons z zs => simp at h ⊢; simp [h]
-
-private theorem mem_take_one_two {x : ℕ} {l : List ℕ}
-    (h : x ∈ l.take 1) : x ∈ l.take 2 := by
-  cases l with
-  | nil => simp at h
-  | cons z zs => simp at h ⊢; simp [h]
-
 private theorem put_preserves_window (f g : Fin n → Bool) (p : ℕ)
     {x : ℕ} (h : x ∈ (versions (input f ++ core g p)
       (Slots.letter g (n-1))).take 1) :
@@ -301,10 +290,15 @@ private theorem put_preserves_window (f g : Fin n → Bool) (p : ℕ)
   · rw [ite_eq_left he]
     change x ∈ ((n+1+p) :: versions (input f ++ core g p)
       (Slots.letter g (n-1))).take 2
-    exact mem_take_two_cons h
+    rw [List.take_succ_cons]
+    exact List.mem_cons_of_mem _ h
   · rw [ite_eq_right he]
     simp only [Option.toList_none,List.nil_append]
-    exact mem_take_one_two h
+    have hp : (versions (input f ++ core g p)
+        (Slots.letter g (n-1))).take 1 <+:
+        (versions (input f ++ core g p)
+        (Slots.letter g (n-1))).take 2 := List.take_prefix_take_left (by omega)
+    exact hp.mem h
 
 private theorem core_mem {a : Arrival ℕ ℕ} (g : Fin n → Bool) (p : ℕ)
     (ha : a ∈ core g p) :
@@ -497,44 +491,10 @@ private def zeroCore (g : Fin n → Bool) : List (Arrival ℕ ℕ) :=
     (List.range n).flatMap (fun i =>
       if i+1 < n then [relay n c (i+1)] else [])
 
-private theorem flat_bound {α : Type} (h : ℕ → α) (q : ℕ) (l : List ℕ)
-    (hl : ∀ i ∈ l, i < q) :
-    l.flatMap (fun i => if i+1 < q+1 then [h (i+1)] else []) =
-      l.map (fun i => h (i+1)) := by
-  induction l with
-  | nil => simp
-  | cons i l ih =>
-    have hi : i < q := hl i (by simp)
-    have htail : ∀ j ∈ l, j < q := fun j hj => hl j (by simp [hj])
-    simp only [List.flatMap_cons,List.map_cons]
-    rw [ite_eq_left (by omega)]
-    rw [ih htail]
-    rfl
-
-private theorem shift_map {α : Type} (h : ℕ → α) (p : ℕ) :
-    [h 0] ++ (List.range p).map (fun i => h (i+1)) =
-      (List.range (p+1)).map h := by
-  induction p with
-  | zero => simp
-  | succ p ih =>
-    have hi := congrArg (fun l => l ++ [h (p+1)]) ih
-    simpa [List.range_succ,List.map_append,List.map_singleton,List.append_assoc] using hi
-
-private theorem range_shift {α : Type} (h : ℕ → α) (p : ℕ) :
-    [h 0] ++ (List.range (p+1)).flatMap (fun i =>
-      if i+1 < p+1 then [h (i+1)] else []) =
-      (List.range (p+1)).map h := by
-  rw [List.range_succ,List.flatMap_append,List.flatMap_singleton]
-  have hf := flat_bound h p (List.range p) (by
-    intro i hi
-    exact List.mem_range.mp hi)
-  rw [hf]
-  simpa [List.range_succ] using shift_map h p
-
 private theorem zeroCore_eq (hn : 1 ≤ n) (g : Fin n → Bool) :
     zeroCore g = (List.range n).map (fun i => relay n (Slots.letter g (n-1)) i) := by
   obtain ⟨p,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0)
-  simpa [zeroCore] using range_shift
+  simpa [zeroCore] using List.cons_flatMap_range_succ
     (fun i => relay (p+1) (Slots.letter g p) i) p
 
 private theorem flat_zero (g : Fin n → Bool) :
@@ -1020,37 +980,8 @@ private theorem forced_shift {H : History ℕ ℕ} {co : TxnId → TxnId → Pro
       co (P j) (R (cut (i+1))) → Q i j)
     (apart : ∀ i < n, ∀ j, j+1 < n → Q i j → ¬ Q i (j+1)) :
     ∀ i < n, Q i i := by
-  have := hc.strictTotal
-  let A (i : ℕ) := R (cut i)
-  have advance (i j : ℕ) (hi : i < n) (hj : j+1 < n)
-      (h : co (A i) (P j)) : co (A (i+1)) (P (j+1)) := by
-    have he : co (P j) (P (j+1)) :=
-      hc.rel_le _ _ (.inl ⟨rfl,by change j+1 < j+2; omega,hp _ (by omega)⟩)
-    by_contra hn
-    have hb : co (P (j+1)) (A (i+1)) := by
-      by_contra h'
-      exact (show P (j+1) ≠ A (i+1) by simp [P,A,R])
-        (Std.Trichotomous.trichotomous _ _ h' hn)
-    exact apart i hi j hj (gap i hi j (by omega) h (IsTrans.trans _ _ _ he hb))
-      (gap i hi _ hj (IsTrans.trans _ _ _ h he) hb)
-  have move (a b p : ℕ) (ha : a+p ≤ n) (hb : b+p < n) (h : co (A a) (P b)) :
-      co (A (a+p)) (P (b+p)) := by
-    induction p with
-    | zero => exact h
-    | succ p ih =>
-      exact advance (a+p) (b+p) (by omega) hb (ih (by omega) (by omega))
-  intro i hi
-  have lo : co (A i) (P i) := by
-    simpa using move 0 0 i (by omega) (by omega) (first (by omega))
-  apply gap i hi i hi lo
-  by_contra hn
-  have he : co (A (i+1)) (P i) := by
-    by_contra he
-    exact (show P i ≠ A (i+1) by simp [P,A,R])
-      (Std.Trichotomous.trichotomous _ _ hn he)
-  have h := move (i+1) i (n-(i+1)) (by omega) (by omega) he
-  rw [show i+1+(n-(i+1)) = n by omega] at h
-  exact last _ (by omega) h
+  exact forced_shifted (fun i => R (cut i)) 1 1 hc hp
+    (by intro i j; simp [R]) first last gap apart
 
 /-- If a positive-length three-key relay probe satisfies SI, its vectors agree. -/
 theorem si_probe_eq (hn : 1 ≤ n) (hs : ofTrace (input f ++ probe g) ⊨ .si) : f = g := by
