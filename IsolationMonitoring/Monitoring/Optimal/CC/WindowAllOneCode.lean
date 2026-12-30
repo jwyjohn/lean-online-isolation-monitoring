@@ -1,5 +1,6 @@
 module
 
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowAllLengths
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowAllOne
 
 /-!
@@ -9,6 +10,8 @@ Store the window values and one optional maximum per session. A table gives
 the order from each live version to all possible maxima. At each version
 row the maximum is that version. On inputs in `Admissible.stale d` with
 `NamesBelow S 1 V`, `usesBits_one` gives `(d+S)*Nat.clog 2 (V+1)+d*V+1` bits.
+For positive `k` with `S ≤ k*k`, `usesBits_lengths` replaces the table by
+optional ranks and edge lengths. It uses `(d+S+V)*Nat.clog 2 (V+1)+4*(V*k)+1` bits.
 -/
 
 @[expose] public section
@@ -70,7 +73,8 @@ private def Reads (c : OneCode d V S) (σ : State) :=
 
 private theorem exists_one (hd : 2 ≤ d) (hw : Admissible.stale d l)
     (hn : NamesBelow S 1 V l) (hs : (windowChecker d).run l = some σ) :
-    ∃ c : OneCode d V S, Reads c σ := by
+    ∃ c : OneCode d V S, Reads c σ ∧ ∃ g, checker.run l = some g ∧
+      ∀ z, c.2.2 z = (version V σ z.1).any fun x => g.le x (0,z.2.val) := by
   obtain ⟨g,h,hr,ht⟩ := Observe.graph hd hw hs
   have he := h.run
   have hg := h.live.inv
@@ -78,7 +82,7 @@ private theorem exists_one (hd : 2 ≤ d) (hw : Admissible.stale d l)
   let paths (z : Slot d 1 × Fin V) :=
     (version V σ z.1).any fun x => g.le x (0,z.2.val)
   refine ⟨(value V σ,fun s => (heads hw hn he s).choose,paths),
-    fits_run hw hn hs,rfl,fun p i t x j hp hj => ?_⟩
+    ⟨fits_run hw hn hs,rfl,fun p i t x j hp hj => ?_⟩,g,he,fun _ => rfl⟩
   obtain ⟨_,writer,eq⟩ := mark_at h hr ht hp hj
   rw [eq]
   simp only [paths,hp,Option.any_some]
@@ -105,12 +109,56 @@ private theorem unique_one {c : OneCode d V S} (h : Reads c σ) (h' : Reads c τ
 uses at most `oneBits d V S` bits on `Admissible.stale d` with `NamesBelow S 1 V`. -/
 theorem usesBits_one (d V S : ℕ) :
     (windowChecker d).UsesBits (Within d 1 V S) (oneBits d V S) := by
-  apply usesBits_of_decodes Reads _ exists_one unique_one
+  refine usesBits_of_decodes (@Reads d V S) ?_ ?_ unique_one
+  swap
+  · intro l σ hd hw hn hs
+    obtain ⟨c,h,_⟩ := exists_one hd hw hn hs
+    exact ⟨c,h⟩
   simp only [OneCode,Slot,Fintype.card_option,Fintype.card_prod,Fintype.card_fun,
     Fintype.card_fin,Fintype.card_bool,Nat.one_mul,oneBits]
   rw [Nat.pow_succ,Nat.mul_two]
   refine Nat.add_le_add ?_ (Nat.two_pow_pos _)
   rw [← Nat.mul_assoc,← Nat.pow_add,Nat.pow_add 2]
   exact Nat.mul_le_mul_right _ (pow_le_two_pow_clog _ _)
+
+/-- One value per position and session, one optional rank per value,
+the edge lengths and a rejection bit. -/
+def lengthBits (d V S k : ℕ) := (d+S+V)*Nat.clog 2 (V+1)+4*(V*k)+1
+
+private abbrev Short (d V S k : ℕ) :=
+  (Slot d 1 → Option (Fin V)) × (Fin S → Option (Fin V)) × LengthTable V k
+
+private noncomputable def unpack {k} (c : Short d V S k) : OneCode d V S := by
+  classical
+  exact (c.1,c.2.1,fun z => (c.1 z.1).any fun v =>
+    decide (LengthPath c.2.2 (z.1.1.val,v.val) (0,z.2.val)))
+
+/-- For every depth, all value and session limits and each positive `k`
+with `S ≤ k*k`, the window checker uses at most `lengthBits d V S k` bits
+on `Admissible.stale d` with `NamesBelow S 1 V`. -/
+theorem usesBits_lengths (d V S k : ℕ) (hk : 0 < k) (hs : S ≤ k*k) :
+    (windowChecker d).UsesBits (Within d 1 V S) (lengthBits d V S k) := by
+  refine usesBits_of_decodes (fun c : Short d V S k => Reads (unpack c)) ?_ ?_
+    (fun h h' => unique_one h h')
+  · rw [Fintype.card_option,lengthBits,Nat.pow_succ,Nat.mul_two]
+    refine Nat.add_le_add ?_ (Nat.two_pow_pos _)
+    simp only [Short,LengthTable,Slot,Fintype.card_prod,Fintype.card_fun,Fintype.card_option,
+      Fintype.card_fin,Nat.one_mul,Fintype.card_coe]
+    rw [← Nat.mul_assoc,← Nat.mul_assoc,← Nat.pow_add,← Nat.pow_add,Nat.pow_add 2]
+    exact Nat.mul_le_mul (pow_le_two_pow_clog _ _) (card_positionsOfLength V k)
+  intro l σ hd hw hn hσ
+  obtain ⟨c,hc,g,he,hpath⟩ := exists_one hd hw hn hσ
+  obtain ⟨t,ht⟩ := length_table hw hn he hk hs
+  let u : Short d V S k := (c.1,c.2.1,t)
+  have eq : unpack u = c := by
+    refine Prod.ext rfl (Prod.ext rfl (funext fun z => ?_))
+    rw [hpath]
+    simp only [unpack,u,hc.2.1,version]
+    cases value V σ z.1 with
+    | none => rfl
+    | some v =>
+      apply Bool.eq_iff_iff.mpr
+      simp [ht]
+  exact ⟨u,eq.symm ▸ hc⟩
 
 end IsolationMonitoring.Optimal.CC.Window.All

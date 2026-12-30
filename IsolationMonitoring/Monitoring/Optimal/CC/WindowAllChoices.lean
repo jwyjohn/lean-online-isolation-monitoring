@@ -50,7 +50,7 @@ def step (r : Offset) (F : Choice m n q) (p : Fin m × Fin q) :=
 
 /-- All writer and position pairs in order of increasing position, with ties. -/
 def stages (m q : ℕ) :=
-  (Subsets.items m q).mergeSort fun p b => decide (p.2.val ≤ b.2.val)
+  sortList (fun p b : Fin m × Fin q => p.2.val ≤ b.2.val) (Subsets.items m q)
 
 /-- Sessions below `m` write their sources and then send signals to the next
 `n` sessions in the order of `stages m q` at offset and round `r`. -/
@@ -61,11 +61,13 @@ def period (r : Offset) (F : Choice m n q) :=
 /-- Run one period at key offset zero in round zero. -/
 def input (F : Choice m n q) := period (0,0) F
 
-private theorem selected {F : Choice m n q} {p : Fin m × Fin q} {u : ℕ} :
+/-- A session in the audience is a reader whose prefix contains this position. -/
+theorem selected {F : Choice m n q} {p : Fin m × Fin q} {u : ℕ} :
     u ∈ audience F p ↔ ∃ t : Fin n, p.2.val < (F (p.1,t)).val ∧ m+t.val = u := by
   simp [audience]
 
-private theorem heard (F : Choice m n q) (p : Fin m × Fin q) (t : Fin n) :
+/-- Reader `m+t` is in the audience exactly when its prefix contains this position. -/
+theorem heard (F : Choice m n q) (p : Fin m × Fin q) (t : Fin n) :
     m+t.val ∈ audience F p ↔ p.2.val < (F (p.1,t)).val := by
   rw [selected]
   constructor
@@ -264,6 +266,21 @@ private theorem next {F : Choice m n q} {ps : List (Fin m × Fin q)} {g : Graph}
       · obtain rfl := (List.mem_singleton.mp hh).symm
         exact .inr ⟨hl,rfl,hm⟩
 
+/-- The list of stages has increasing positions with ties and contains
+each pair of a writer and a position exactly once. -/
+theorem stages_spec (m q : ℕ) :
+    (stages m q).Pairwise (fun p b => p.2.val ≤ b.2.val) ∧
+      (stages m q).Nodup ∧ ∀ p, p ∈ stages m q := by
+  refine ⟨?_,?_,?_⟩
+  · let le (p b : Fin m × Fin q) := p.2.val ≤ b.2.val
+    let : Std.Total le := ⟨fun _ _ => Nat.le_total _ _⟩
+    let : IsTrans (Fin m × Fin q) le := ⟨fun _ _ _ => Nat.le_trans⟩
+    rw [stages,sortList_eq]
+    exact List.pairwise_insertionSort le _
+  · rw [stages,sortList_eq]
+    exact (List.perm_insertionSort _ _).nodup_iff.mpr (List.nodup_dedup _)
+  · simp [stages,sortList_eq,Subsets.mem_items]
+
 /-- After a successful run at depth two with `Ready o r m q`, the period at `r`
 succeeds. It keeps the old version rows and session marks. It adds precisely
 the sources, targets and signals. Each writer below `m` has its signals.
@@ -276,17 +293,10 @@ theorem period_spec (h₀ : Good 2 l₀ o) (ho : Ready o r m q) (F : Choice m n 
       (∀ p : Fin m × Fin q, Has g p.1.val (bell r p) (bell r p).1) ∧
       ∀ (j : Fin m) (a : Fin q) (t : Fin n),
         Has g (m+t.val) (startAt r j) (point r (j,a)).1 ↔ a.val < (F (j,t)).val := by
-  have sorted : (stages m q).Pairwise (fun p b => p.2.val ≤ b.2.val) := by
-    simpa [stages] using List.pairwise_mergeSort
-      (le := fun p b : Fin m × Fin q => decide (p.2.val ≤ b.2.val))
-      (fun _ _ _ => by simp only [decide_eq_true_eq]; exact Nat.le_trans)
-      (fun _ _ => by simp only [Bool.or_eq_true,decide_eq_true_eq]; exact Nat.le_total _ _)
-      (Subsets.items m q)
-  have nodup : (stages m q).Nodup :=
-    (List.mergeSort_perm _ _).nodup_iff.mpr (List.nodup_dedup _)
+  obtain ⟨sorted,nodup,hm⟩ := stages_spec m q
   have run : ∃ g, Good 2 (l₀ ++ period r F) g ∧ Rows o r F (stages m q) g := by
     rw [period,← List.append_assoc]
-    generalize stages m q = ps at *
+    generalize stages m q = ps at sorted nodup ⊢
     induction ps using List.reverseRecOn with
     | nil => simpa using initial h₀ ho F
     | append_singleton ps p ih =>
@@ -296,7 +306,6 @@ theorem period_spec (h₀ : Good 2 l₀ o) (ho : Ready o r m q) (F : Choice m n 
       exact next hg h ‹Ready o r m q› p (List.nodup_cons.mp (List.nodup_append_comm.mp nodup)).1
         (fun b hb => ho b hb p (by simp))
   obtain ⟨g,hg,h⟩ := run
-  have hm (p : Fin m × Fin q) : p ∈ stages m q := by simp [stages,Subsets.mem_items]
   exact ⟨g,hg,h.keep,by simpa [hm] using h.vers,fun p => h.own p (hm _),
     fun j a t => (h.reader j a t).trans (and_iff_right (hm _))⟩
 
@@ -309,7 +318,8 @@ theorem record (F : Choice m n q) :
       ∀ (j : Fin m) (a : Fin q) (t : Fin n),
         Has g (m+t.val) (startAt (0,0) j) (point (0,0) (j,a)).1 ↔ a.val < (F (j,t)).val := by
   have h₀ : Good 2 [] Graph.empty := ⟨⟨Admissible.writerFirst_nil,fresh_nil _⟩,rfl⟩
-  obtain ⟨g,hg,_,h,_,hr⟩ := period_spec (r := (0,0)) h₀ (by constructor <;> simp [Graph.empty]) F
+  obtain ⟨g,hg,_,h,_,hr⟩ := period_spec (r := (0,0)) h₀
+    (by constructor <;> simp [Graph.empty]) F
   rw [List.nil_append] at hg
   refine ⟨g,hg,?_,hr⟩
   intro i

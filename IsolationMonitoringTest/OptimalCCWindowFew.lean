@@ -12,6 +12,8 @@ Check the name limits and the verdicts of reference saturation and the window ch
 For each family, test the same probe on two different inputs.
 Check the formulas for the chain code, the shared tables and the lower bounds.
 Test the choices of signal prefixes, the effective depth and the sum of costs.
+Check the order on one key after two rounds, the cost of edge lengths and
+the use of part of the available tags.
 -/
 
 namespace IsolationMonitoring.Optimal.CC.Window.Few
@@ -110,6 +112,7 @@ def segments (c : Fin 3) : Cuts.Choice 2 2 2 :=
 #guard Cuts.step (0,0) (segments 1) (0,1) ==
   [writeAt 0 (5,1),writeAt 0 (2,1),Probes.read 3 (2,1)]
 #guard (Cuts.stages 2 2).map (fun p => p.2.val) == [0,0,1,1]
+example : Cuts.stages 2 2 = [(0,0),(1,0),(0,1),(1,1)] := by decide +kernel
 #guard separates 2 8 2 4 (Cuts.input (segments 1)) (Cuts.input (segments 2))
   (Cuts.probe (0 : Fin 2) (1 : Fin 2) (0 : Fin 2))
 #guard separates 2 8 2 4 (Cuts.input (segments 0)) (Cuts.input (segments 1))
@@ -147,6 +150,15 @@ def selection (hit : Bool) : Bands.Matrix 2 2 :=
 #guard separates 9 2 8 4 (Bands.input slots (selection false)) (Bands.input slots (selection true))
   (Bands.probe slots 0 0 0)
 
+#guard Layers.src (1 : Fin 2) (0 : Fin 2) == (0,2)
+#guard Layers.dst (1 : Fin 2) (0 : Fin 2) == (0,6)
+#guard Layers.link (1 : Fin 2) 0 == 6
+#guard Layers.sources (0 : Fin 2) == [4,5]
+#guard Layers.targets (selection false) 0 0 == [6]
+#guard (Layers.period (selection true) 0).length == 12
+#guard separates 8 1 8 8 (Layers.input (selection false)) (Layers.input (selection true))
+  (Layers.probe (0 : Fin 2) (0 : Fin 2) 0)
+
 /-- Each writer has a separate source key and two rounds. -/
 def placement : Targets.Layout 2 1 2 2 :=
   ⟨fun p => (p.2,p.1),fun _ _ e => Prod.ext (Prod.mk.inj e).2 (Prod.mk.inj e).1⟩
@@ -161,6 +173,8 @@ def groups (c : Fin 3) : Targets.Choices 2 1 2 :=
 #guard Targets.audience (groups 1 0) (0,0,0) == [2]
 #guard (Targets.step (0 : Fin 2) (groups 1 0) (0,0,0)).length == 3
 #guard (Targets.order (groups 1 0)).getLast? == some (0,0,0)
+example : Targets.order (groups 1 0) = [(0,0,1),(1,0,0),(1,0,1),(0,0,0)] := by
+  decide +kernel
 #guard (Targets.period placement (groups 1) 0).length == 19
 #guard separates 3 8 4 4 (Targets.input placement (groups 1)) (Targets.input placement (groups 2))
   (Targets.probe placement 0 (0,0,0) 1)
@@ -191,5 +205,30 @@ def groups (c : Fin 3) : Targets.Choices 2 1 2 :=
 #guard ¬ All.Covered 2 51 307 51
 #guard ¬ All.Covered 2 33 65 67
 #guard ¬ All.Covered 33 1 33 7
+
+#guard separates 2 4 2 4 (Tags.limited 1 (fun _ : (Fin 1 × Fin 1) × Fin 2 => false))
+  (Tags.limited 1 (fun _ : (Fin 1 × Fin 1) × Fin 2 => true))
+  (Tags.probeFrom 1 (((0,0),0) : Tags.Link 1 1) (0 : Fin 2))
+
+#guard (All.positionsOfLength 2 1).card == 16
+#guard All.lengthBits 8 8 8 3 == 193
+#guard All.width 8 8 == 2
+#guard All.width 8 1 == 0
+#guard All.layerBits 8 8 == 8
+#guard All.layerBits 8 1 == 0
+#guard All.partialTags 2 4 2 4 == 2
+#guard All.extendedLower 2 1 2 3 == 2
+#guard All.extendedGrowth 2 1 2 3 == 14
+#guard All.Extended 33 1 33 7
+#guard All.Extended 33 1 1056 12
+#guard ¬ All.Extended 33 1 1057 12
+#guard All.Extended 2 33 65 67
+#guard All.Extended 2 97 192 195
+#guard All.Extended 2 97 6208 195
+#guard ¬ All.Extended 2 97 6209 195
+#guard All.Extended 2 49 3136 50
+#guard ¬ All.Extended 2 49 3137 50
+#guard All.Extended 2 51 3264 51
+#guard ¬ All.Extended 2 51 3265 51
 
 end IsolationMonitoring.Optimal.CC.Window.Few

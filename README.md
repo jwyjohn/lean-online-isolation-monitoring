@@ -94,6 +94,11 @@ The suffix `*` selects all modules with the given prefix.
 | `CC/WindowAllLower`, `CC/WindowAllGrowth` | One CC lower bound for all limits and a sum of costs |
 | `CC/WindowAllCompare`, `CC/WindowAllExtras` | Codes compared with this lower bound |
 | `CC/WindowAllOptimal` | One factor for the CC window checker on a union of ranges |
+| `CC/WindowAllGroups`, `CC/WindowAllGroupBits`, `CC/WindowAllGroupCost` | Groups of writers |
+| `CC/WindowAllPartialTags` | A part of the tags for each source key |
+| `CC/WindowAllLayers`, `CC/WindowAllLayerRows`, `CC/WindowAllLayerBits` | Order on one key |
+| `CC/WindowAllSpans`, `CC/WindowAllWeights`, `CC/WindowAllLengths` | Edge lengths on one key |
+| `CC/WindowAllLayerBounds`, `CC/WindowAllExtended` | One factor on a larger union |
 | `CC/WindowProject*` | The CC checker that projects the state after each successful step |
 | `CC/WindowFutures`, `CC/WindowCover` | Counterexamples to `ExactRel` for CC at depth two |
 | `CC/WindowOrigins`, `CC/WindowShield*` | The CC checker that removes covered key tags |
@@ -254,6 +259,14 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | CC comparison for `S ≤ 2 * K`, `V ≤ M * K * D` | `Optimal.CC.Window.All.tightBits_scale` |
 | CC code with one writer order for all keys | `Optimal.CC.Window.All.usesBits_shared` |
 | CC code for one key | `Optimal.CC.Window.All.usesBits_one` |
+| CC code for one key with lengths of edges | `Optimal.CC.Window.All.usesBits_lengths` |
+| CC lower bound from groups of writers | `Optimal.CC.Window.needsBits_groups` |
+| CC lower bound from the order on one key | `Optimal.CC.Window.needsBits_layers` |
+| CC lower bound from a part of the tags | `Optimal.CC.Window.All.needsBits_partialTags` |
+| CC lower bound with these three terms | `Optimal.CC.Window.All.needsBits_extended` |
+| Larger union of ranges of the limits | `Optimal.CC.Window.All.Extended` |
+| CC comparison with factor 450000 on this union | `Optimal.CC.Window.All.monitors_extended` |
+| Code and lower bound from a sum on this union | `Optimal.CC.Window.All.extendedGrowth_spec` |
 | Sources whose key tags the projection keeps | `Optimal.CC.Window.Projection.retained` |
 | Restriction of key tags to a set of sources | `Optimal.CC.Window.Projection.trim` |
 | Projection of the CC window state | `Optimal.CC.Window.project` |
@@ -1025,6 +1038,8 @@ and <code>Nat.clog 2 (V + 1) ≤ m * (S - W)</code>. Here <code>L = tagBits d K 
 <code>L = All.lowerBits d K V S</code>.<br>
 <code>All.monitors_tightBits</code> gives <code>450000 * L</code> for
 <code>All.Covered D K V S</code>.<br>
+<code>All.monitors_extended</code> gives <code>450000 * E</code> for
+<code>All.Extended D K V S</code>, with <code>E = All.extendedLower d K V S</code>.<br>
 <strong>Bound on the ratio of <code>V</code> to <code>K * D</code>.</strong>
 <code>All.tightBits_scale</code> gives <code>max 450000 (115000 * M) * L</code> for fixed
 <code>M ≥ 1</code>, <code>S ≤ 2 * K</code> and <code>V ≤ M * K * D</code>.</td>
@@ -1501,8 +1516,56 @@ For `K = 1`, `All.usesBits_one` gives `(d + S) * Nat.clog 2 (V + 1) + d * V + 1`
 
 At `D = 2`, the triples `(K, V, S) = (51, 307, 51)` and `(33, 65, 67)` lie outside the union.
 `All.tightBits_scale` covers the first triple with `M = 4`.
-For `windowChecker d` and the lower bound `All.lowerBits`, no theorem gives one constant
-factor for all session, key and value limits together.
+
+**A larger union with three more lower bounds.** Each bound below counts states on
+`All.Within d K V S` for each checker correct for CC on all of `stale d`.
+
+- `needsBits_groups` gives `c * b * n * Nat.log 2 (q + 1)` bits for `2 ≤ d`,
+  `2 * c + 2 * (b * q) ≤ K`, `1 ≤ c ≤ V` and `c * b + n + c ≤ S`. The `c * b` writers
+  form `c` groups. Each group has one source version. Each of `n` readers selects a
+  prefix of the `q` target keys of each writer.
+  For `2 ≤ d`, `All.needsBits_groupBits` gives `All.groupBits K V S` bits.
+- `needsBits_layers` gives `w * (m * m)` bits for `2 ≤ d`, `2 * (w * m) ≤ d`, `1 ≤ K`,
+  `2 * (w * m) ≤ V` and `2 * m + m * m ≤ S`. All versions are on one key. In each of `w`
+  rounds, `m * m` sessions select order edges between two lists of `m` versions.
+- For `2 ≤ d` and `2 ≤ V`, `All.needsBits_partialTags` gives
+  `All.partialTags (min d V) K V S` bits. The inputs use a part of the versions of each
+  of `K / 4` source keys.
+
+`All.extendedLower d K V S` is the maximum of `All.lowerBits d K V S`,
+`All.layerBits (min d V) S`, `All.partialTags (min d V) K V S` and `All.groupBits K V S`.
+For `2 ≤ d`, `2 ≤ V`, `1 ≤ K` and `1 ≤ S`, `All.needsBits_extended` gives this lower bound.
+
+Let `D = min d V`. `All.Extended D K V S` holds exactly when `All.Covered D K V S` holds or
+one of the following conditions holds.
+
+- `K = 1 ∧ V ≤ 32 * D`.
+- `4 ≤ K ∧ K ≤ S ∧ K * min V (K * D) ≤ 96 * S`.
+- `12 ≤ K ∧ K ≤ S ∧ K * D ≤ 16 * S ∧ V ≤ 64 * K`.
+
+Fix `d ≥ 2`. Let `1 ≤ S`, `1 ≤ K` and `2 ≤ V`. On the union `All.Extended D K V S`,
+`All.monitors_extended` gives a `TightBits` comparison of `windowChecker d` with the lower
+bound `All.extendedLower d K V S`, factor 450000 and additive term zero.
+Let `G = All.extendedGrowth d K V S`. By `All.extendedGrowth_spec`, the window checker has
+a code of at most `450000 * G` bits on this union. Each correct checker needs at least
+`(G + 241) / 242` bits.
+
+- For `K = 1`, `0 < k` and `S ≤ k * k`, `All.usesBits_lengths` gives a code of
+  `(d + S + V) * Nat.clog 2 (V + 1) + 4 * (V * k) + 1` bits at each depth.
+- For `K = 1`, `2 ≤ d ≤ V ≤ 32 * d` and `1 ≤ S`, `All.usesBits_layers` gives a code of
+  `45000 * All.extendedLower d 1 V S` bits.
+- For `2 ≤ d`, `1 ≤ V`, `4 ≤ K ≤ S` and `K * min V (K * d) ≤ 96 * S`,
+  `All.usesBits_partialTags` gives a code of
+  `450000 * max (All.lowerAt d K V S) (All.partialTags d K V S)` bits.
+- For `12 ≤ K ≤ S`, `K * d ≤ 16 * S`, `V ≤ 64 * K` and `96 * S < K * V`,
+  `All.usesBits_groups` gives a code of `450000 * All.groupBits K V S` bits.
+
+At `D = 2`, both triples above are in `All.Extended`. The triple `(51, 3264, 51)` is in
+`All.Extended`. The triple `(51, 3265, 51)` is not.
+For `windowChecker d` and an explicit lower bound, no theorem gives one constant factor
+for all session, key and value limits together. The library has no such comparison for
+some limits in three ranges: `S ≤ K` with a large `S` and a large `V / (K * D)`, session
+limits between `2 * K` and `2 * valueWriters D K V`, and one key with `V > 32 * D`.
 
 **A comparison with each correct checker.** Let `C` be a checker correct for CC on all of
 `stale d`. Let `C` have a code of `b` bits on `All.Within d K V S`. The two statements

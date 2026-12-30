@@ -54,8 +54,7 @@ def step (i : Fin w) (f : Item B m → Fin (m+1)) (p : Item B m) :=
 
 /-- Order all items by decreasing length of the selected prefix. -/
 def order (f : Item B m → Fin (m+1)) :=
-  ((List.finRange m) ×ˢ (Subsets.items B m)).dedup.mergeSort fun a b =>
-    decide ((f b).val ≤ (f a).val)
+  sortList (fun a b => (f b).val ≤ (f a).val) ((List.finRange m) ×ˢ (Subsets.items B m)).dedup
 
 private theorem heard (f : Item B m → Fin (m+1)) (p : Item B m) (t : Fin m) :
     m+t.val ∈ audience f p ↔ t.val < (f p).val := by
@@ -212,13 +211,14 @@ theorem period_spec (hg : Good 2 l g) (own : Own w B m g)
       Own w B m q ∧ ∀ a (t : Fin m),
         Has q (m+t.val) (src E i a.1) (dst i a).1 ↔ t.val < (f a).val := by
   have sort : (order f).Pairwise (fun a b => (f b).val ≤ (f a).val) := by
-    simpa [order] using List.pairwise_mergeSort
-      (le := fun a b => decide ((f b).val ≤ (f a).val))
-      (fun _ _ _ => by simp only [decide_eq_true_eq]; exact fun h e => e.trans h)
-      (fun _ _ => by simp only [Bool.or_eq_true,decide_eq_true_eq]; exact Nat.le_total _ _)
-      (((List.finRange m) ×ˢ (Subsets.items B m)).dedup)
-  have hn : (order f).Nodup :=
-    (List.mergeSort_perm _ _).nodup_iff.mpr (List.nodup_dedup _)
+    let le (a b : Item B m) := (f b).val ≤ (f a).val
+    let : Std.Total le := ⟨fun _ _ => Nat.le_total _ _⟩
+    let : IsTrans (Item B m) le := ⟨fun _ _ _ h e => Nat.le_trans e h⟩
+    rw [order,sortList_eq]
+    exact List.pairwise_insertionSort le _
+  have hn : (order f).Nodup := by
+    rw [order,sortList_eq]
+    exact (List.perm_insertionSort _ _).nodup_iff.mpr (List.nodup_dedup _)
   have run : ∃ q, Good 2 (l ++ (order f).flatMap (step i f)) q ∧ Rows E g i f (order f) q := by
     generalize order f = ps at *
     induction ps using List.reverseRecOn with
@@ -241,7 +241,7 @@ theorem period_spec (hg : Good 2 l g) (own : Own w B m g)
   obtain ⟨q,hq,h⟩ := run
   have hm (p : Item B m) : p ∈ order f := by
     obtain ⟨a,b⟩ := p
-    simp [order,List.mem_product,Subsets.mem_items]
+    simp [order,sortList_eq,List.mem_product,Subsets.mem_items]
   exact ⟨q,hq,h.keep,by simpa [hm] using h.vers,h.own,
     fun a t => (h.read a t).trans (and_iff_right (hm _))⟩
 
