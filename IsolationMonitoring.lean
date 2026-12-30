@@ -95,6 +95,9 @@ public import IsolationMonitoring.Monitoring.Staleness.LowerBoundSessions
 public import IsolationMonitoring.Monitoring.VectorTime.Basic
 public import IsolationMonitoring.Monitoring.VectorTime.Family
 public import IsolationMonitoring.Monitoring.Optimal.Basic
+public import IsolationMonitoring.Monitoring.Optimal.Blind.Example
+public import IsolationMonitoring.Monitoring.Optimal.Blind.Joint
+public import IsolationMonitoring.Monitoring.Optimal.Blind.Values
 public import IsolationMonitoring.Monitoring.Optimal.Bridge
 public import IsolationMonitoring.Monitoring.Optimal.CC.Checker
 public import IsolationMonitoring.Monitoring.Optimal.CC.Correct

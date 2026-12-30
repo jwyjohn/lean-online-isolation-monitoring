@@ -89,6 +89,7 @@ The suffix `*` selects all modules with the given prefix.
 | `SER/WindowRangeTight`, `SER/WindowRangeOptimal` | SER bounds at depth two or more |
 | `SER/WindowRangeGrowth`, `SER/WindowRangeGap` | Common bit bounds and the cost of value names |
 | `SER/WindowRangeAll` | SER counts at depths zero and one and common bounds at every depth |
+| `Blind/*` | Inputs with blind overwrites and lower bounds for SI and SER on `Admissible.stale d` |
 
 `IsolationMonitoringTest.lean` imports the executable checks and the axiom audit from
 `IsolationMonitoringTest/`. Module docstrings describe the main results.
@@ -1018,6 +1019,18 @@ all of `updateStale 2`.
   The bit bounds for the two families count states on `SI.Within d K V S`.
   For `d ≥ 2`, the library gives no general formula for the exact number of states
   that these checkers reach on this class.
+- With blind overwrites and `d ≥ 2`, the library has lower bounds for SI and SER on
+  `Admissible.stale d`. It has no SI or SER checker with a bit bound on that set.
+  `Optimal.Blind.reverseOrder_spec` gives an input in `stale 2` that satisfies SER.
+  `SI.Front.allDepthChecker 2` and `SER.Window.allDepthChecker 2` reject it.
+  For each level from RA through SER, `Optimal.Blind.needsBits_values` gives
+  `(Nat.clog 2 V + 1) / 2` bits on the inputs in `stale d` with `NamesBelow S K V`.
+  Thus `Optimal.Blind.growth_gap` excludes each bound `c * allDepthGrowth 2 K V S + c'`
+  for all sufficiently large `V`, with fixed positive `K` and `S`.
+  `Optimal.Blind.needsBits_joint` gives the CC bound from choices of targets for each
+  level from CC through SER.
+  `Optimal.Blind.expired_states` gives two inputs in `stale 2` on which the CC window
+  checker has one state. Each checker correct for SI or SER on `stale 2` has two states there.
 - For the SI front checker and the SER window checker, let `Q` be a subset of `updateStale d`.
   Each input in `Q` must admit the same continuations as one fixed input.
   Let a checker correct on `updateStale d` reach finitely many states on `Q`.
