@@ -2340,7 +2340,8 @@ session 0 that reads the last value of `c` and writes a new value to `c`. Then, 
 `i < n`, session 1 writes a new value to the key of gap `i` of `g`. After each of these
 writes except the last, session 0 reads the value that it wrote to `c` last and writes a
 new value to `c`. At the end, session 1 reads the last value that session 0 wrote to `c`.
-The values of the probe are above the name limit of the input. Let `n ≥ 1`. The
+Let `n ≥ 1`. The probe writes only values `n + 1` and above; the value limit of the input
+is `n + 1`. Its first transaction reads value `n`, which the last row wrote. The
 extension belongs to `stale 2` (`Narrow.stale_probe`). For SI and SER, it then satisfies
 the level exactly when `f = g` (`Narrow.probe_iff`).
 
