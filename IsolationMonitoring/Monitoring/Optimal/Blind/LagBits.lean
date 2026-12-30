@@ -447,8 +447,8 @@ theorem linear_bounds (hi : .si ≤ I) (hd : 2 ≤ d) (hk : 4 ≤ K) (hv : 2 ≤
   exact max_le ((bounds hi hd (by omega) hv hs).2.2 C hc b hb)
     (needsBits_slots hi hd hk (by omega) hs C hc b hb)
 
-/-- Fix `d ≥ 2`, `K ≥ 4` and `S ≥ 1`. The lag checker monitors SI or SER on all of
-`stale d`. For every `V ≥ 2`, each checker correct there needs at least `V-1` bits
+/-- Let `I` be SI or SER. Fix `d ≥ 2`, `K ≥ 4` and `S ≥ 1`. The lag checker monitors
+`I` on all of `stale d`. For every `V ≥ 2`, each checker correct there needs at least `V-1` bits
 on that set with `NamesBelow S K V`. The lag code uses `K*(d+B+S+D+K+1)` times this
 bound plus `bits d K 1 S`, where `D = K*d` and `B = S*D+D*D`.
 The inputs use session 0 and the separating probes use session 1. -/
@@ -466,8 +466,8 @@ theorem monitors_tightBits (hi : .si ≤ I) (hd : 2 ≤ d) (hk : 4 ≤ K) (hs : 
   simp only [bits,Nat.succ_sub_one]
   exact le_of_eq (by ring)
 
-/-- Fix `d ≥ 2`, `K ≥ 3`, and `S ≥ 2`. The lag checker monitors SI or SER on all
-of `stale d`. For every `V ≥ 2`, each checker correct there needs at least
+/-- Let `I` be SI or SER. Fix `d ≥ 2`, `K ≥ 3`, and `S ≥ 2`. The lag checker monitors
+`I` on all of `stale d`. For every `V ≥ 2`, each checker correct there needs at least
 `V-1` bits on `NamesBelow S K V`. The lag code uses
 `K*(d+B+S+D+K+1)` times this bound plus `bits d K 1 S`, where
 `D = K*d` and `B = S*D+D*D`. -/

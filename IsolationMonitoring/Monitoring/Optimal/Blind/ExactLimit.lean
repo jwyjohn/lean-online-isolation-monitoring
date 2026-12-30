@@ -8,11 +8,11 @@ public import IsolationMonitoring.Monitoring.Forget.Insert
 # A lag-state counterexample to relative exactness
 
 `mid` is `[writer, empty]`. `right` is `[writer, Probes.read 0 (0, 0)]`.
-For `2 ≤ d`, `same_futures` proves that the inputs have the same futures under
-`Admissible.stale d`. For `2 ≤ d` and any `I`, `lag_run_ne` proves that
+For `1 ≤ d`, `same_futures` proves that the inputs have the same futures under
+`Admissible.stale d`. For `1 ≤ d` and any `I`, `lag_run_ne` proves that
 `Lag.checker d I` has different runs on the inputs. For any `d` and `.si ≤ I`,
 `not_distinguishable` proves that no `Admissible.stale d` continuation
-distinguishes the inputs. For `2 ≤ d` and `.si ≤ I`, `not_exactRel` proves
+distinguishes the inputs. For `1 ≤ d` and `.si ≤ I`, `not_exactRel` proves
 that `Lag.checker d I` is not relatively exact for `Admissible.stale d`, and
 `not_exact` proves that it is not exact for that class.
 -/
@@ -48,24 +48,11 @@ private def p : TxnId := ⟨0, 0⟩
 
 private def n : TxnId := ⟨0, 1⟩
 
-private lemma pushAt_length {α : Type} (L : List (List α)) (s : ℕ) (a : α) :
-    (pushAt L s a).length = max L.length (s + 1) := by
-  induction s generalizing L with
-  | zero => cases L <;> simp [pushAt]
-  | succ s ih =>
-    cases L with
-    | nil => simp [pushAt, ih]
-    | cons l ls => simp [pushAt, ih]
-
-private lemma sessions_length_append (l w : List (Arrival ℕ ℕ)) :
-    (ofTrace (l ++ w)).sessions.length = (w.foldl add (ofTrace l)).sessions.length := by
-  rw [ofTrace_append]
-
 private lemma push_sessions_length {H H' : History ℕ ℕ}
     (h : H.sessions.length = H'.sessions.length) (a : Arrival ℕ ℕ) :
     (H.push a.sid a.txn).sessions.length = (H'.push a.sid a.txn).sessions.length := by
   simp only [History.push]
-  rw [pushAt_length, pushAt_length, h]
+  rw [length_pushAt, length_pushAt, h]
 
 private lemma same_sessions_length_fold (H H' : History ℕ ℕ)
     (h : H.sessions.length = H'.sessions.length) (w : List (Arrival ℕ ℕ)) :
@@ -518,8 +505,8 @@ theorem right_stale {d : ℕ} (hd : 1 ≤ d) : Admissible.stale d right := by
   | zero => omega
   | succ d => simp
 
-/-- The lag checker reaches different states on the two inputs at depth at least two. -/
-theorem lag_run_ne {d : ℕ} (hd : 2 ≤ d) (I : Level) :
+/-- The lag checker reaches different states on the two inputs at depth at least one. -/
+theorem lag_run_ne {d : ℕ} (hd : 1 ≤ d) (I : Level) :
     (Optimal.Blind.Lag.checker d I).run mid ≠
       (Optimal.Blind.Lag.checker d I).run right := by
   intro h
@@ -555,9 +542,9 @@ theorem lag_run_ne {d : ℕ} (hd : 2 ≤ d) (I : Level) :
     · omega
   exact hmid (ho ▸ hright)
 
-/-- For `2 ≤ d`, `mid` and `right` have the same futures under
+/-- For `1 ≤ d`, `mid` and `right` have the same futures under
 `Admissible.stale d`. -/
-theorem same_futures {d : ℕ} (hd : 2 ≤ d) :
+theorem same_futures {d : ℕ} (hd : 1 ≤ d) :
     SameFutures (Admissible.stale d) mid right := by
   apply Optimal.CC.Window.sameFutures_of_versions
     (mid_stale d) (right_stale (by omega))
@@ -580,10 +567,10 @@ theorem sat_levels {I : Level} (hi : .si ≤ I) :
     exact ⟨Staleness.sat_of_fresh_one _ hl.1.1 hl.2,
       Staleness.sat_of_fresh_one _ hr.1.1 hr.2⟩
 
-/-- For `2 ≤ d` and `.si ≤ I`, `mid` and `right` belong to `Admissible.stale d`,
+/-- For `1 ≤ d` and `.si ≤ I`, `mid` and `right` belong to `Admissible.stale d`,
 both traces satisfy `I`, they have the same `Admissible.stale d` futures, and
 `Lag.checker d I` has different runs on them. -/
-theorem pair_data {d : ℕ} (hd : 2 ≤ d) {I : Level} (hi : .si ≤ I) :
+theorem pair_data {d : ℕ} (hd : 1 ≤ d) {I : Level} (hi : .si ≤ I) :
     Admissible.stale d mid ∧ Admissible.stale d right ∧
       ofTrace mid ⊨ I ∧ ofTrace right ⊨ I ∧
       SameFutures (Admissible.stale d) mid right ∧
@@ -606,16 +593,18 @@ theorem not_distinguishable {d : ℕ} {I : Level} (hi : .si ≤ I) :
       exact AbsHistory.Sat.of_le (abs_le w) hright
   exact hne he
 
-/-- The lag checker is not relatively exact on the stale inputs at depth at least two. -/
-theorem not_exactRel {d : ℕ} (hd : 2 ≤ d) {I : Level} (hi : .si ≤ I) :
+/-- For `1 ≤ d` and `.si ≤ I`, `Lag.checker d I` is not relatively exact for
+`Admissible.stale d`. -/
+theorem not_exactRel {d : ℕ} (hd : 1 ≤ d) {I : Level} (hi : .si ≤ I) :
     ¬ (Optimal.Blind.Lag.checker d I).ExactRel I (Admissible.stale d)
       (Admissible.stale d) := by
   intro he
   rcases pair_data hd hi with ⟨hl, hr, _, _, hs, hn⟩
   exact not_distinguishable hi (he mid right hl hr hs hn)
 
-/-- The lag checker is not exact on the stale inputs at depth at least two. -/
-theorem not_exact {d : ℕ} (hd : 2 ≤ d) {I : Level} (hi : .si ≤ I) :
+/-- For `1 ≤ d` and `.si ≤ I`, `Lag.checker d I` is not exact for
+`Admissible.stale d`. -/
+theorem not_exact {d : ℕ} (hd : 1 ≤ d) {I : Level} (hi : .si ≤ I) :
     ¬ (Optimal.Blind.Lag.checker d I).Exact I (Admissible.stale d)
       (Admissible.stale d) := by
   intro he

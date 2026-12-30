@@ -1396,7 +1396,7 @@ all of `updateStale 2`.
   bound `V - 1`, and `Optimal.Blind.Lag.monitors_tightBits_narrow` states the comparison
   as `TightBits` for fixed `d ≥ 2`, `K ≥ 3` and `S ≥ 2`.
   No theorem gives one constant factor for all limits to an executable checker.
-  For `d ≥ 2`, `Optimal.Blind.Lag.checker d I` is not `ExactRel` on `stale d`
+  For `d ≥ 1`, `Optimal.Blind.Lag.checker d I` is not `ExactRel` on `stale d`
   (`Optimal.Blind.ExactLimit.not_exactRel`).
   `Optimal.Blind.Canonical.withinFactor` gives factor 362 for `K ≥ 4` to the checker
   `Optimal.Canonical.checker`, which is not executable.
@@ -2352,7 +2352,7 @@ each checker correct on all of `stale d` needs at least `V - 1` bits on the inpu
 **The checker with lags is not exact.** `ExactLimit.mid` has two transactions of
 session 0: a writer of value 0 to key 0, then an empty transaction. `ExactLimit.right`
 has the same writer, then a transaction of session 0 that reads this value.
-Let `2 ≤ d`. The two inputs belong to `stale d` and admit the same continuations there
+Let `1 ≤ d`. The two inputs belong to `stale d` and admit the same continuations there
 (`ExactLimit.same_futures`). `Lag.checker d I` reaches different states after them
 (`ExactLimit.lag_run_ne`). For SI and SER, the two inputs satisfy the level, and no
 continuation that is admissible after the two inputs gives different results
