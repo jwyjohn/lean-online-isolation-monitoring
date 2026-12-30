@@ -20,16 +20,18 @@ open History Staleness Relation OnlineChecker Admissible SI.Front
 
 variable {d K S n k v u b : ℕ} {F G : Schedule d K S n} {x y : TxnId}
 
-/-- Each anti-dependency in a valid schedule starts at an extra read of a version
-with a successor. The successor is in a later round. -/
+/-- Let a valid schedule have an anti-dependency from `x` to `y`.
+Then `x` has an extra read of version `v` of some key `k < K`.
+In a later round, `y` writes version `v+1` of that key. -/
 theorem schedule_anti (h : F.Valid) (he : (ofTrace F.trace).toAbs.anti x y) :
-    x.idx < y.idx ∧ ∃ k v, v+1 < F.count k ∧ F.extra x k v = true := by
+    x.idx < y.idx ∧ ∃ k v, k < K ∧ v+1 < F.count k ∧
+      F.extra x k v = true ∧ F.pos k (v+1) = y := by
   obtain ⟨k,_,hw,hc,hne⟩ := he
   obtain ⟨hk,v,hv,rfl,rfl⟩ := h.child.mp hc
   obtain ⟨_,_,w,hw',hp,hr⟩ := h.wr.mp hw
   obtain rfl := h.pos_inj hk hw' (by omega) hp
   have hr := hr.resolve_left (fun he => hne he.2)
-  exact ⟨(h.reads hk hw' hr).2 hv,k,w,hv,hr⟩
+  exact ⟨(h.reads hk hw' hr).2 hv,k,w,hk,hv,hr,rfl⟩
 
 /-- Each SER edge in a valid schedule goes to a later round or to an extra read
 in the same round by a session with a larger number. -/
@@ -58,11 +60,8 @@ theorem sat_schedule (h : F.Valid) : ofTrace F.trace ⊨ .ser := by
 
 /-- An input in `updateStale d` that satisfies SER has an accepted port state. -/
 theorem accepted_of_sat {l : List (Arrival ℕ ℕ)} (hl : updateStale d l)
-    (hs : ofTrace l ⊨ .ser) : ∃ c, Accepted l c := by
-  have he : (serChecker.run l : Option Core).isSome :=
-    (SER.monitors_noBlindOverwrite _ hl.1).mpr hs
-  obtain ⟨c,hr⟩ := Option.isSome_iff_exists.mp he
-  exact ⟨c,hl.1.resolvedUpdate,hr⟩
+    (hs : ofTrace l ⊨ .ser) : ∃ c, Accepted l c :=
+  Accepted.of_sat hl.1.resolvedUpdate hs
 
 /-- Every version of a valid schedule is in the window of its key. -/
 theorem schedule_retained (h : F.Valid) (hk : k < K) (hv : v < F.count k) :
@@ -107,8 +106,10 @@ private theorem schedule_probe (h : F.Valid) (hk : k < K) (hv : v+1 < F.count k)
     exact p
   · exact fun p => ⟨_,_,ht.mpr ⟨hv,rfl⟩,h.writer.mpr ⟨hu,hb,rfl⟩,p⟩
 
-/-- Two valid schedules that no common continuation in `updateStale d` separates
-at SER agree on each path test between writers present in both schedules. -/
+/-- Suppose no common continuation in `updateStale d` separates two valid schedules at SER.
+Assume both schedules contain version `v+1` of key `k < K` and version `b` of key `u < K`.
+They agree on reachability from the writer of `(k,v+1)` to the writer of `(u,b)`
+in the SER graph, including paths of length zero. -/
 theorem schedule_agree (h : F.Valid) (g : G.Valid)
     (hn : ¬ Distinguishable .ser (updateStale d) F.trace G.trace)
     (hk : k < K) (hv : v+1 < F.count k) (hv' : v+1 < G.count k)

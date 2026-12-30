@@ -7,6 +7,8 @@ public import IsolationMonitoring.Monitoring.Probes
 /-!
 # Read probes for Serializability
 
+`Accepted.of_sat` gives an accepted port state for each input in `resolvedUpdate`
+that satisfies SER.
 `Accepted.version_order` relates the writer columns to the order of the versions of a key.
 `Agree` describes two accepted inputs in `resolvedUpdate` that no common continuation
 distinguishes. `Agree.session` uses one read to compare session columns. `Agree.writer`
@@ -35,6 +37,13 @@ structure Agree (l r : List (Arrival ℕ ℕ)) (c d : Core) : Prop where
 variable {l r : List (Arrival ℕ ℕ)} {c d : Core} {x y t : Version} {q : Src} {s k v w : ℕ}
 
 namespace Accepted
+
+/-- The port checker reaches an accepted state on each input in `resolvedUpdate`
+that satisfies SER. -/
+theorem of_sat (hl : resolvedUpdate l) (hs : ofTrace l ⊨ .ser) : ∃ c, Accepted l c := by
+  have he : (serChecker.run l : Option Core).isSome := (monitors l hl).mpr hs
+  obtain ⟨c, hr⟩ := Option.isSome_iff_exists.mp he
+  exact ⟨c, hl, hr⟩
 
 theorem model (h : Accepted l c) : Model (ofTrace l) c := ((run_spec h.adm.1).2 c h.run).2
 

@@ -54,8 +54,9 @@ private theorem time_path (F : Times d m) (v : Fin (d-1)) (i j : Fin m) :
     · change ReflTransGen (ofTrace A.trace).toAbs.serGraph x y
       rw [show x = y from congrArg₂ TxnId.mk rfl ht]
 
-/-- Different choices of write times have a common continuation in `updateStale d`
-that gives different SER verdicts. -/
+/-- For different choices of write times, two reads in session 1 give a common
+continuation in `updateStale d` with different SER verdicts. The session limit
+on the counted inputs does not apply to the probe. -/
 theorem distinguishable_times {F G : Times d m} (hne : F ≠ G) :
     Distinguishable .ser (Admissible.updateStale d) (timeSchedule F).trace
       (timeSchedule G).trace := by
@@ -147,8 +148,9 @@ private theorem block_bit (F : Blocks d B m) (b : Fin B) (v : Fin (d-1)) (i j : 
       ⟨hy,coord_lt hi b,r,hr,rfl,Or.inr ?_⟩⟩)))
     simp [A,blockSchedule,k,u,h₁.1,h₁.2,h₂.1,h₂.2,hm,r,selected_bit,he]
 
-/-- Two different tables of block choices have a common continuation in `updateStale d`
-that gives different SER verdicts. -/
+/-- For different tables of block choices, two reads in session `2*m` give a common
+continuation in `updateStale d` with different SER verdicts. The session limit
+on the counted inputs does not apply to the probe. -/
 theorem distinguishable_blocks {F G : Blocks d B m} (hne : F ≠ G) :
     Distinguishable .ser (Admissible.updateStale d) (blockSchedule F).trace
       (blockSchedule G).trace := by

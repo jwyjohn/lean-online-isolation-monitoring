@@ -50,9 +50,11 @@ theorem needsBits_few_min (d K V S : ℕ) (hd : 2 ≤ d) (hv : 2 ≤ V)
   exact needsBits_few _ _ _ _ (le_min hd hv) (min_le_right _ _) hs hk C (hc.mono ha)
     b (hb.mono fun l h => ⟨ha l h.1,h.2⟩)
 
-/-- For `d ≥ 2` and each triple in `FewLimits d M`, the code for reached SER window
-states on `SI.Within d K V S` is within a factor of `1807 + 69*M` of the lower bound
-for each checker correct for SER on `Admissible.updateStale d`. -/
+/-- Assume `2 ≤ d` and take a triple in `FewLimits d M`. The SER window states
+on `SI.Within d K V S` have a code of at most `(1807 + 69*M) * fewBits (min d V) K S` bits.
+Each SER checker correct on `Admissible.updateStale d` needs at least
+`fewBits (min d V) K S` bits on this class. The index type is empty for `M = 0`
+and nonempty for `1 ≤ M`. -/
 theorem tightBits_few (d M : ℕ) (hd : 2 ≤ d) :
     (checker d).TightBits .ser (Admissible.updateStale d)
       (fun p : FewLimits d M => SI.Within d p.K p.V p.S)

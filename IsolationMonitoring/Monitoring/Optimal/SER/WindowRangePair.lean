@@ -24,8 +24,10 @@ open History OnlineChecker
 open SI.Front (fewBits)
 open SI.Front.Pair (pairBits)
 
-/-- The SER checker at depth two. For two values it keeps a bit position at which
-they differ and the bit of the newer value. It uses two steps per arrival. -/
+/-- The SER checker at depth two uses two SI steps per arrival.
+On accepted inputs in `Admissible.updateStale 2`, each full window stores a bit
+position where its two values differ. It also stores the bit of the newer value
+at that position. -/
 def pairChecker : OnlineChecker ℕ ℕ where
   State := Option (SI.Front.Core ℕ ℕ)
   init := SI.Front.Pair.pairChecker.init

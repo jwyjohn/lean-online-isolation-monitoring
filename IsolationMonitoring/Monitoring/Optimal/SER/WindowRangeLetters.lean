@@ -6,9 +6,12 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeLetters
 /-!
 # Old and new values in a SER window
 
-The rows of letters of `SI.Front.Rows` use one session. All reads in the rows
-use the most recent version. Thus the rows satisfy SER. A second session can
-compare the lag of a letter with the lag of zero at each level from SI to SER.
+Assume `q*(a+2) < V` and `Avoids s x y`. Thus the letters of `x` and `y` differ
+at each coordinate in `s`. Session 0 writes the rows of `SI.Front.Rows.both x s y`.
+Each update reads the latest value of each key. The trace satisfies SER.
+If `2*q+1 ≤ d`, the window holds all versions. At each level from SI to SER,
+session 1 can compare a letter at a selected coordinate with zero on the same key.
+
 The theorem `values_card` counts the possible tables for two successive codes
 of reached states on `SI.Within d K V S`.
 -/

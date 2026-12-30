@@ -7,10 +7,14 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeGroups
 # SER lower bound from groups of readers
 
 Assume `2 ≤ d ≤ V`, `1 ≤ S` and `B*S+m ≤ K`. Each session updates its own
-`B` keys. It reads each of the last `m` keys of the schedule
-after a selected number of updates. The SER reader group includes the reader
-itself. Round one permits a read before all updates. The first update is in
-round two. A read in the same transaction as an update includes that update.
+`B` keys. For each of the last `m` keys, a cut specifies how many updates
+the session has made when it reads that key. The SER reader group includes
+the reader itself.
+
+Round one permits a read before all updates. If `B = 0`, there are no updates.
+If `0 < B`, the first update occurs in round two.
+When a read and an update share a transaction, the cut counts that update.
+
 The choices give a lower bound on bits for states reached on `SI.Within d K V S`
 by each checker correct for SER on `Admissible.updateStale d`.
 -/
@@ -85,7 +89,7 @@ private theorem group_path {F : Cuts B m S} (h : (groupSchedule d F).Valid)
           rw [← he]
           simp [groupSchedule,Nat.not_lt.mpr (cut_extra hr).1]
         omega
-    · obtain ⟨_,k,v,hv,hr⟩ := schedule_anti h ha
+    · obtain ⟨_,k,v,_,hv,hr,_⟩ := schedule_anti h ha
       simp [groupSchedule,Nat.not_lt.mpr (cut_extra hr).1] at hv
 
 private theorem group_test (F : Cuts B m S) (hd : 2 ≤ d)
@@ -151,8 +155,10 @@ private theorem group_test (F : Cuts B m S) (hd : 2 ≤ d)
       · exact .single (Or.inl (Or.inl ⟨rfl,he,hy⟩))
       · rw [he]
 
-/-- At depth `d ≥ 2`, different tables of cuts have a common continuation in
-`updateStale d` that gives different SER verdicts. -/
+/-- For `2 ≤ d`, session `S` can separate different tables of cuts at SER.
+It updates a key with an unused value and then reads another key.
+Both extensions belong to `updateStale d`.
+The name limits on the counted inputs do not restrict the probe session or the new value. -/
 theorem distinguishable_cuts (hd : 2 ≤ d) {F G : Cuts B m S} (hne : F ≠ G) :
     Distinguishable .ser (Admissible.updateStale d) (groupSchedule d F).trace
       (groupSchedule d G).trace := by

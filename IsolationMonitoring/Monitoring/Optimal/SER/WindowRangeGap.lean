@@ -120,10 +120,10 @@ theorem front_gap (hk : 1 ≤ K) (hs : 1 ≤ S) (c c' : ℕ) :
   have := Nat.two_pow_pos (c * pairBits K V S + c')
   omega
 
-/-- For fixed positive key and session limits and all `V ≥ 2`, no factor and
-additive constant give a tight bound for the SER window checker at depth two.
-This holds for every lower bound on `SI.Within 2 K V S` that applies to all SER
-checkers correct on `Admissible.updateStale 2`. -/
+/-- Fix positive `K` and `S`. Let the value limit `V` range over all `V ≥ 2`.
+At depth two, no constants `c` and `c'` give the SER window checker a tight bound
+across this entire family. This holds for every lower bound on `SI.Within 2 K V S`
+that applies to all SER checkers correct on `Admissible.updateStale 2`. -/
 theorem not_tightBits_two (hk : 1 ≤ K) (hs : 1 ≤ S) (L : {V : ℕ // 2 ≤ V} → ℕ) (c c' : ℕ) :
     ¬ (checker 2).TightBits .ser (Admissible.updateStale 2)
       (fun v : {V : ℕ // 2 ≤ V} => SI.Within 2 K v.val S) L c c' := by

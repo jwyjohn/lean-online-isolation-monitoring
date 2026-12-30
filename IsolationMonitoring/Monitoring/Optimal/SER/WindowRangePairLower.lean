@@ -92,8 +92,8 @@ private theorem separate (hi : Level.si ≤ I) (C : OnlineChecker ℕ ℕ)
     apply hp.mp (bad.mono hi)
     exact (h.covers hw (by simp [hv]) rfl).mpr ⟨t,.refl,hw.mem,by omega⟩
 
-/-- All continuations that write pairs of distinct values below `V` on a prefix
-of the next `n` keys, starting at key `i`. Include the empty continuation. -/
+/-- Concatenate zero to `n` inputs of the form `duo k x y` for consecutive keys
+starting at `i`. For each key, choose distinct values `x` and `y` below `V`. -/
 def tails (V i : ℕ) : ℕ → Finset (List (Arrival ℕ ℕ))
   | 0 => {[]}
   | n+1 => insert [] (((univ : Finset (Fin V × Fin V)).filter fun z => z.1 ≠ z.2).biUnion

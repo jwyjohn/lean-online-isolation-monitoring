@@ -6,10 +6,10 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeRows
 /-!
 # A test of the order of two versions
 
-For a prefix that satisfies SER on `Admissible.updateStale d`, two reads by
-an unused session compare two lags on one key. The test has the same verdict
-at each level from SI to SER. The session limit on a measured prefix does
-not apply to the test.
+Assume the prefix satisfies SER and belongs to `Admissible.updateStale d`.
+Two reads in unused session 1 compare two lags in the window of one key.
+The second lag must be positive. The test gives the same verdict at each level
+from SI to SER. The session limit on the measured prefix does not apply to the test.
 -/
 
 @[expose] public section
@@ -21,9 +21,10 @@ open SI.Front (readProbe)
 
 variable {I : Level} {d i j k v b : ℕ} {l : List (Arrival ℕ ℕ)}
 
-/-- Assume `updateStale d l`, SER and an unused session one. Read a version at lag
-`j` and then one at lag `i+1` on the same key in that session. The extension is
-admissible. At each level from SI to SER, it satisfies the level exactly if `i < j`. -/
+/-- Assume `Admissible.updateStale d l` and SER. In unused session 1, read key `k` twice.
+Both reads select versions in its window, first at lag `j` and then at lag `i+1`.
+The extension belongs to `Admissible.updateStale d`. At each level from SI to SER,
+the extension satisfies the level exactly when `i < j`. -/
 theorem lag_probe (hi : Level.si ≤ I) (hl : Admissible.updateStale d l)
     (hs : ofTrace l ⊨ .ser) (hf : ∀ c ∈ l, c.sid ≠ 1)
     (hb : ((versions l k).take d)[j]? = some b)
