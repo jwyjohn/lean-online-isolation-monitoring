@@ -71,7 +71,7 @@ private theorem Good.copy (h : Good d l g) (hs : g.sess s = ∅) (hb : b ∉ g.v
     rfl
 
 /-- A session tag records a path from the source to some version of the key. -/
-private def Has (g : Graph) (s : ℕ) (x : Version) (k : ℕ) :=
+def Has (g : Graph) (s : ℕ) (x : Version) (k : ℕ) :=
   Hits g.le (g.sess s) x (some k)
 
 /-- A source writer has no strict predecessor. -/
@@ -233,7 +233,11 @@ in a fresh session that test the order of the source and the new writer. -/
 def test (S u : ℕ) (x b c : Version) :=
   [writeAt S b, Probes.read u b, readWriteAt (S + 1) b c, Probes.read (S + 1) x]
 
-private theorem Good.test_tag {S : ℕ} {c : Version} (h : Good (d + 1) l g)
+/-- Assume a successful full run on `Admissible.stale (d + 1)`. The source `x`
+has room for one more write. The new versions `c` and `b` use its key and a
+different key, respectively. The sessions from `S` on are fresh. The probe
+of session `u < S` is admissible and fails CC exactly for a present tag. -/
+theorem Good.test_tag {S : ℕ} {c : Version} (h : Good (d + 1) l g)
     (hs : ∀ a ∈ l, a.sid < S) (hu : u < S) (hb : b ∉ g.vers) (hc : c ∉ g.vers)
     (hx : x.2 ∈ (versions l x.1).take d) (hk : c.1 = x.1) (hne : x.1 ≠ b.1) :
     Admissible.stale (d + 1) (l ++ test S u x b c) ∧

@@ -16,6 +16,9 @@ state equality and the sizes of both finite sets after 300 reads.
 `oneMark` identifies the extra mark after a read of the oldest version.
 `checkProject` compares the two runs at each prefix and checks idempotence.
 `coveredTag` tests a difference that remains after projection at window size two.
+`checkShield` checks the restriction, its idempotence and the reference verdict.
+`coveredOwn` tests a tag of the source key after the first version expires.
+`splitAfterRead` checks both orders of composition of the restrictions.
 `checkCompact` reconstructs the marks when each key has at most two versions.
 `checkTag` tests a link after its target and signal have left the window.
 `checkNarrow` restricts each state of a larger window.
@@ -186,6 +189,54 @@ def coveredTag : Bool := Id.run do
     decide ((projectChecker 2).run l = (projectChecker 2).run r)
 
 #guard coveredTag
+
+/-- At every prefix, check staleness, reference saturation, the restriction of
+the full state and idempotence of this restriction. -/
+def checkShield (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
+  l.inits.all fun p =>
+    let o : Option State := (windowChecker d).run p
+    let q : Option State := (shieldChecker d).run p
+    Staleness.isStale d p && (shieldChecker d).verdictAfter p ==
+      Reference.saturation .cc (ofTrace p) && decide (q = o.map (shield d) ∧ q.map (shield d) = q)
+
+#guard checkShield 0 opposite.dropLast
+#guard [1, 2, 3].all fun d => checkShield d moving
+#guard [across, causal, oldRead, opposite, expired, Cover.first, Cover.second].all (checkShield 2)
+#guard (shieldChecker 2).run (Forget.twoWrites 0 1) = (shieldChecker 2).run oldRead
+#guard (shieldChecker 2).run Cover.first = (shieldChecker 2).run Cover.second
+#guard (shieldChecker 2).run (repeated 300) = (shieldChecker 2).run (repeated 1)
+#guard [Shield.chain, Shield.chainRead].all (checkShield 2)
+#guard (projectChecker 2).run Shield.chain = (projectChecker 2).run Shield.chainRead
+#guard (shieldChecker 2).run Shield.chain ≠ (shieldChecker 2).run Shield.chainRead
+
+/-- Both younger versions reach value 0. Session 0 can read value 1 after
+value 0 expires. The younger versions already have conflicts in this session. -/
+def coveredOwn : Bool := Id.run do
+  let l := [writeAt 0 (0, 0), writeAt 1 (0, 1), Probes.read 4 (0, 0),
+    Probes.read 4 (0, 1), writeAt 2 (0, 2), Probes.read 2 (0, 0),
+    writeAt 3 (0, 3), Probes.read 3 (0, 2)]
+  let r := l ++ [Probes.read 0 (0, 1)]
+  let some σ := ((windowChecker 3).run l : Option State) | return false
+  let some τ := ((windowChecker 3).run r : Option State) | return false
+  let m : Index × Mark := (.inl 0, (0, 1), some 0)
+  let conflict (v : ℕ) : Index × Mark := (.inl 0, (0, v), none)
+  return checkShield 3 r && decide (m ∉ σ.paths ∧ m ∈ τ.paths) &&
+    decide (conflict 2 ∈ σ.paths ∧ conflict 3 ∈ σ.paths) &&
+    decide ((0, 1) ∈ Shield.origins 3 τ.cells τ.paths) &&
+    decide ((shieldChecker 3).run l = (shieldChecker 3).run r)
+
+#guard coveredOwn
+
+/-- The composed states agree before a common read and differ after it.
+Check the two admissible traces against reference saturation. -/
+def splitAfterRead (f : State → State) (l r : List (Arrival ℕ ℕ)) (x : Version) : Bool :=
+  let p := l ++ [Probes.read 2 x]
+  let q := r ++ [Probes.read 2 x]
+  checkShield 2 p && checkShield 2 q && restrictedRun 2 f l == restrictedRun 2 f r &&
+    restrictedRun 2 f p != restrictedRun 2 f q
+
+#guard splitAfterRead (shield 2 ∘ project 2) Cover.first Cover.second (1, 2)
+#guard splitAfterRead (project 2 ∘ shield 2) Shield.links Shield.linksRead (2, 0)
 
 /-- Check every source, row and tag on two keys, four sessions and two values. -/
 def checkCompact (l : List (Arrival ℕ ℕ)) : Bool := Id.run do
