@@ -30,7 +30,7 @@ theorem distinguishable_times {F G : Times d m} (hne : F ≠ G) :
   by_contra hn
   apply hne
   funext v j
-  apply cut_unique
+  apply Fin.ext_of_lt_iff
   intro i
   have hv : v.val+1 < d := by omega
   have path (A : Times d m) := time_path A

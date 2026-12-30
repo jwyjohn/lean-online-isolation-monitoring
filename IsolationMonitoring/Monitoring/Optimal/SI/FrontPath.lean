@@ -46,7 +46,8 @@ include ha
 
 /-- With no blind overwrite, a node reaches the session of the arrival in the new
 graph exactly when it reaches the arrival. -/
-theorem last_new : Reach (graph (l ++ [a])) w (Group (l ++ [a]) (.last a.sid)) ↔
+theorem last_new : _root_.IsolationMonitoring.Reach (graph (l ++ [a])) w
+      (Group (l ++ [a]) (.last a.sid)) ↔
     ReflTransGen (graph (l ++ [a])) w (newId l a) := by
   constructor
   · rintro ⟨t, p, ht, he⟩
@@ -75,9 +76,11 @@ include hl
 /-- Assume no blind overwrite and `Latest l a`. The new node reaches a role
 exactly when it belongs to the role. -/
 theorem isNew :
-    r.isNew a = true ↔ Reach (graph (l ++ [a])) (newId l a) (Group (l ++ [a]) r) := by
+    r.isNew a = true ↔
+      _root_.IsolationMonitoring.Reach (graph (l ++ [a])) (newId l a) (Group (l ++ [a]) r) := by
   rw [graph_concat ha hl]
-  simp only [Reach, reflTransGen_iff_eq (new_node l a).out_extend, exists_eq_left]
+  simp only [_root_.IsolationMonitoring.Reach, reflTransGen_iff_eq (new_node l a).out_extend,
+    exists_eq_left]
   cases r with
   | last s =>
     have hm : newId l a ∈ ofTrace (l ++ [a]) := nextId_mem_ofTrace_split l [] a
@@ -136,13 +139,15 @@ a node reaches the new reader group exactly when one of two conditions holds.
 The node reaches the old group in the new graph. Alternatively, the arrival reads
 the newest version and the node reaches a predecessor in the old graph. -/
 theorem reach_readers (hu : ¬ a.txn.Writes u) :
-    Reach (graph (l ++ [a])) w (Group (l ++ [a]) (.readers u)) ↔
-      Reach (graph (l ++ [a])) w (Group l (.readers u)) ∨
-        ((u, 0) ∈ σ.reads d a ∧ Reach (graph l) w (Pred l a)) := by
-  have he : Reach (graph (l ++ [a])) w (Pred l a) ↔ Reach (graph l) w (Pred l a) := by
-    rw [graph_concat ha hl, (new_node l a).reach_pred]
+    _root_.IsolationMonitoring.Reach (graph (l ++ [a])) w (Group (l ++ [a]) (.readers u)) ↔
+      _root_.IsolationMonitoring.Reach (graph (l ++ [a])) w (Group l (.readers u)) ∨
+        ((u, 0) ∈ σ.reads d a ∧ _root_.IsolationMonitoring.Reach (graph l) w (Pred l a)) := by
+  have he : _root_.IsolationMonitoring.Reach (graph (l ++ [a])) w (Pred l a) ↔
+      _root_.IsolationMonitoring.Reach (graph l) w (Pred l a) := by
+    rw [graph_concat ha hl]
+    exact (new_node l a).reach_pred
   rw [← he]
-  simp only [Reach, h.readers_keep ha hf hu, and_or_left, exists_or]
+  simp only [_root_.IsolationMonitoring.Reach, h.readers_keep ha hf hu, and_or_left, exists_or]
   exact or_congr_right (by
     constructor
     · rintro ⟨x, p, hm, hp⟩
@@ -155,13 +160,21 @@ satisfies `Fresh d`. Let the old writer at lag `i` have its parent in the old wi
 The checker tests whether this writer reaches a valid role in the new graph. -/
 theorem fromOld (hw : Writer l k i w) (hi : i + 1 < ((versions l k).take d).length)
     (hr : r.valid d = true) :
-    σ.fromOld d a k i r = true ↔ Reach (graph (l ++ [a])) w (Group (l ++ [a]) r) := by
+    σ.fromOld d a k i r = true ↔
+      _root_.IsolationMonitoring.Reach (graph (l ++ [a])) w (Group (l ++ [a]) r) := by
   cases r with
   | last s =>
     rw [Core.fromOld]
     by_cases hs : s = a.sid
     · subst s
-      rw [ite_eq_left rfl, last_new ha, h.incoming hf ha hl hw hi]
+      have hlast :
+          _root_.IsolationMonitoring.Reach (graph (l ++ [a])) w
+              (Group (l ++ [a]) (.last a.sid)) ↔
+            ReflTransGen (graph (l ++ [a])) w (newId l a) := by
+        exact last_new ha
+      rw [ite_eq_left rfl]
+      rw [hlast]
+      exact h.incoming hf ha hl hw hi
     · rw [ite_eq_right hs, last_keep hs, h.inherited hf ha hl hw hi hr]
   | version u j =>
     rw [Core.fromOld.eq_def]
@@ -170,20 +183,23 @@ theorem fromOld (hw : Writer l k i w) (hi : i + 1 < ((versions l k).take d).leng
     · rw [ite_eq_left hu]
       cases j with
       | zero =>
-        simpa only [Group, Reach, writer_zero ha hu, exists_eq_right]
+        simpa only [Group, _root_.IsolationMonitoring.Reach, writer_zero ha hu, exists_eq_right]
           using h.incoming hf ha hl hw hi
       | succ j =>
         have hj : (Role.version u j).valid d = true := by
           simp only [Role.valid, decide_eq_true_eq] at hr ⊢
           omega
-        simpa only [Group, Reach, writer_succ ha hu] using h.inherited hf ha hl hw hi hj
+        simpa only [Group, _root_.IsolationMonitoring.Reach, writer_succ ha hu] using
+          h.inherited hf ha hl hw hi hj
     · rw [ite_eq_right hu]
-      simpa only [Group, Reach, writer_keep ha hu] using h.inherited hf ha hl hw hi hr
+      simpa only [Group, _root_.IsolationMonitoring.Reach, writer_keep ha hu] using
+        h.inherited hf ha hl hw hi hr
   | readers u =>
     rw [Core.fromOld]
     by_cases hu : a.txn.Writes u
     · rw [ite_eq_left hu]
-      simpa only [Reach, readers_new ha hu, exists_eq_right] using h.incoming hf ha hl hw hi
+      simpa only [_root_.IsolationMonitoring.Reach, readers_new ha hu, exists_eq_right] using
+        h.incoming hf ha hl hw hi
     · rw [ite_eq_right hu, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
         h.inherited hf ha hl hw hi hr, h.direct hf hw hi, h.reach_readers ha hl hf hu]
 
@@ -192,7 +208,8 @@ satisfies `Fresh d`. For a writer with a parent in the new window, the path quer
 tests reachability to a valid role in the new graph. -/
 theorem path (hw : Writer (l ++ [a]) k i w)
     (hi : i + 1 < ((versions (l ++ [a]) k).take d).length) (hr : r.valid d = true) :
-    σ.path d a r k i = true ↔ Reach (graph (l ++ [a])) w (Group (l ++ [a]) r) := by
+    σ.path d a r k i = true ↔
+      _root_.IsolationMonitoring.Reach (graph (l ++ [a])) w (Group (l ++ [a]) r) := by
   rw [Core.path.eq_def]
   by_cases hk : a.txn.Writes k
   · rw [ite_eq_left hk]

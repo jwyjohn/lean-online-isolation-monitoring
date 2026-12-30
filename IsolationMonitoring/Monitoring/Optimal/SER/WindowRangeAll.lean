@@ -32,12 +32,11 @@ constant factor and additive term for the SER window checker over all `V ≥ 2`.
 namespace IsolationMonitoring.Optimal.SER.Window
 
 open OnlineChecker Admissible Staleness
-open SI.Front (RangeLimits allDepthLower allDepthGrowth unitChecker monitors_unit
-  usesBits_unit needsBits_small_iff sat_small)
+open SI.Front (allDepthLower allDepthGrowth)
 
 /-- Use one state at depths zero and one. Use the SER range checker at greater depths. -/
 def allDepthChecker (d : ℕ) : OnlineChecker ℕ ℕ :=
-  if d ≤ 1 then unitChecker ℕ ℕ else rangeChecker d
+  if d ≤ 1 then Staleness.unitChecker ℕ ℕ else rangeChecker d
 
 /-- Decide equality of the states of the selected SER checker at each depth. -/
 instance (d : ℕ) : DecidableEq (allDepthChecker d).State := by
@@ -53,12 +52,12 @@ on the full promise needs at least `allDepthLower d K V S` bits on this class. -
 theorem monitors_tightBits_all (d : ℕ) :
     (allDepthChecker d).Monitors .ser (updateStale d) ∧
       (allDepthChecker d).TightBits .ser (updateStale d)
-        (fun p : RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1)
+        (fun p : SI.Within.RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1)
         (fun p => allDepthLower d p.val.2.1 p.val.2.2 p.val.1) 2160 0 := by
   by_cases hd : d ≤ 1
   · simp only [allDepthChecker, allDepthLower, ite_eq_left hd]
-    exact ⟨monitors_unit .ser hd, fun _ => usesBits_unit _,
-      fun _ => (needsBits_small_iff .ser hd).mpr rfl⟩
+    exact ⟨OnlineChecker.monitors_unit .ser hd, fun _ => OnlineChecker.usesBits_unit _,
+      fun _ => (OnlineChecker.needsBits_small_iff .ser hd).mpr rfl⟩
   · simp only [allDepthChecker, allDepthLower, ite_eq_right hd]
     exact monitors_tightBits d (Nat.lt_of_not_ge hd)
 
@@ -75,7 +74,8 @@ theorem growth_spec_all (hk : 1 ≤ K) (hs : 1 ≤ S) (hv : 2 ≤ V) :
       ((allDepthGrowth d K V S + 562) / 563) := by
   by_cases hd : d ≤ 1
   · simp only [allDepthChecker, allDepthGrowth, ite_eq_left hd, Nat.mul_zero]
-    exact ⟨monitors_unit .ser hd, usesBits_unit _, (needsBits_small_iff .ser hd).mpr rfl⟩
+    exact ⟨OnlineChecker.monitors_unit .ser hd, OnlineChecker.usesBits_unit _,
+      (OnlineChecker.needsBits_small_iff .ser hd).mpr rfl⟩
   · simp only [allDepthChecker, allDepthGrowth, ite_eq_right hd]
     exact growth_spec (Nat.lt_of_not_ge hd) hk hs hv
 
@@ -104,9 +104,9 @@ private theorem small_spec (hd : d ≤ 1) (hl : updateStale d l) :
       σ.paths = ∅ ∧ τ.front = (fun _ _ => none) ∧
       ∀ k v i, ((k,v),i) ∈ σ.slots ↔ (τ.window k)[i]? = some v := by
   have hs : ((checker d).run l : Option State).isSome :=
-    (monitors d l hl).mpr (sat_small .ser hd hl)
+    (monitors d l hl).mpr (Admissible.sat_small .ser hd hl)
   have ht : ((SI.Front.checker ℕ ℕ d).run l : Option (SI.Front.Core ℕ ℕ)).isSome :=
-    (SI.Front.monitors_updateStale d l hl).mpr (sat_small .si hd hl)
+    (SI.Front.monitors_updateStale d l hl).mpr (Admissible.sat_small .si hd hl)
   obtain ⟨σ,hσ⟩ := Option.isSome_iff_exists.mp hs
   obtain ⟨τ,hτ⟩ := Option.isSome_iff_exists.mp ht
   obtain ⟨_,hw⟩ := inv_run hl hσ
@@ -214,6 +214,7 @@ theorem not_tightBits_one (hk : 1 ≤ K) (hs : 1 ≤ S)
   apply SI.Front.not_tightBits_one hk hs L c c'
   refine ⟨fun v => (SI.Front.usesBits_front_one_iff hs).mpr
     ((usesBits_window_one_iff hs).mp (h.1 v)), fun v => ?_⟩
-  exact (needsBits_small_iff .si le_rfl).mpr ((needsBits_small_iff .ser le_rfl).mp (h.2 v))
+  exact (OnlineChecker.needsBits_small_iff .si le_rfl).mpr
+    ((OnlineChecker.needsBits_small_iff .ser le_rfl).mp (h.2 v))
 
 end IsolationMonitoring.Optimal.SER.Window

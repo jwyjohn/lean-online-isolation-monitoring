@@ -38,7 +38,8 @@ structure Inv (d : ℕ) (l : List (Arrival κ ν)) (σ : Core κ ν) : Prop wher
   /-- For a writer with a parent in the window, the comparison tests for a path. -/
   covers : ∀ {k i w r}, Writer l k i w → i + 1 < ((versions l k).take d).length →
     r.valid d = true →
-    (σ.covers r k i = true ↔ Reach (graph l) w (Group l r))
+      (σ.covers r k i = true ↔
+        _root_.IsolationMonitoring.Reach (graph l) w (Group l r))
 
 /-- With `Fresh d` on the extension, the writer of each external read has lag below `d`. -/
 theorem Reads.lag (h : Reads l a k w) (hf : Fresh d (l ++ [a])) :
@@ -139,9 +140,11 @@ theorem fork (ha : Admissible.noBlindOverwrite (l ++ [a])) :
 /-- Assume `Inv` and freshness on the extension. For a writer with a parent in the
 window, the direct test detects a path to a predecessor of the arrival. -/
 theorem direct (hw : Writer l k i w) (hi : i + 1 < ((versions l k).take d).length) :
-    σ.direct d a k i = true ↔ Reach (graph l) w (Pred l a) := by
+    σ.direct d a k i = true ↔
+      _root_.IsolationMonitoring.Reach (graph l) w (Pred l a) := by
   unfold Pred
-  rw [Core.direct, Bool.or_eq_true, h.covers hw hi (r := .last _) rfl, List.any_eq_true, reach_or]
+  rw [Core.direct, Bool.or_eq_true, h.covers hw hi (r := .last _) rfl, List.any_eq_true,
+    _root_.IsolationMonitoring.Reach.or]
   apply or_congr_right
   constructor
   · rintro ⟨⟨u, j⟩, hj, he⟩
@@ -158,7 +161,8 @@ theorem direct (hw : Writer l k i w) (hi : i + 1 < ((versions l k).take d).lengt
 The checker accepts exactly when the new history satisfies SI. -/
 theorem accept (ha : Admissible.noBlindOverwrite (l ++ [a])) :
     ¬ (σ.fork d a || σ.cycle d a) = true ↔ ofTrace (l ++ [a]) ⊨ .si := by
-  have hc : σ.cycle d a = true ↔ ∃ t, Target l a t ∧ Reach (graph l) t (Pred l a) :=
+  have hc : σ.cycle d a = true ↔
+      ∃ t, Target l a t ∧ _root_.IsolationMonitoring.Reach (graph l) t (Pred l a) :=
     h.child_any hf (f := σ.direct d a) (fun hw hi => h.direct hf hw hi)
   rw [sat_concat ha h.chains h.acyclic, Bool.or_eq_true, not_or, h.fork hf ha, hc]
 
@@ -186,10 +190,18 @@ satisfies `Fresh d`. Let the writer have its parent in the window.
 For a valid role, the inherited test detects paths to the old group in the extended graph. -/
 theorem inherited (hw : Writer l k i w) (hi : i + 1 < ((versions l k).take d).length)
     (hr : r.valid d = true) :
-    σ.inherited d a k i r = true ↔ Reach (graph (l ++ [a])) w (Group l r) := by
+    σ.inherited d a k i r = true ↔
+      _root_.IsolationMonitoring.Reach (graph (l ++ [a])) w (Group l r) := by
+  have hreach :
+      _root_.IsolationMonitoring.Reach (extend (graph l) (Pred l a) (Target l a)
+          (Other l a) (newId l a)) w (Group l r) ↔
+        _root_.IsolationMonitoring.Reach (graph l) w (Group l r) ∨
+          (_root_.IsolationMonitoring.Reach (graph l) w (Pred l a) ∧
+            ∃ t, Target l a t ∧
+              _root_.IsolationMonitoring.Reach (graph l) t (Group l r)) := by
+    exact (new_node l a).reach_old (Q := Group l r) (fun hg => nextId_notMem _ _ hg.mem)
   rw [Core.inherited, Bool.or_eq_true, Bool.and_eq_true, h.covers hw hi hr, h.direct hf hw hi,
-    graph_concat ha hl, (new_node l a).reach_old (Q := Group l r)
-      (fun hg => nextId_notMem _ _ hg.mem)]
+    graph_concat ha hl, hreach]
   exact or_congr Iff.rfl (and_congr Iff.rfl (h.child_any hf (f := σ.covers r)
     (fun ht hj => h.covers ht hj hr)))
 

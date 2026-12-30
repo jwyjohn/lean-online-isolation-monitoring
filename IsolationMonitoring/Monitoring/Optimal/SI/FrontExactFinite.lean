@@ -146,7 +146,7 @@ end
 def finiteReadOrder (i j : Fin 2) : List (Arrival (Fin 2) (Fin 2)) :=
   [⟨0, ⟨[.write 0 0, .write 1 0]⟩⟩,
     ⟨0, ⟨[.read 0 0, .write 0 1]⟩⟩, ⟨1, ⟨[.read 1 0, .write 1 1]⟩⟩,
-    readProbe 2 i 1, readProbe 2 j 1]
+    OnlineChecker.Probe.readProbe 2 i 1, OnlineChecker.Probe.readProbe 2 j 1]
 
 /-- The two orders give admissible inputs with the same admissible continuations.
 Their states differ. No admissible continuation separates them at SI. -/

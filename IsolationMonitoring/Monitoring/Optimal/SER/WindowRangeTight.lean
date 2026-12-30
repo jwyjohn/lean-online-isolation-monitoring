@@ -22,7 +22,7 @@ on all of `Admissible.updateStale d`.
 namespace IsolationMonitoring.Optimal.SER.Window
 
 open OnlineChecker
-open SI.Front (bandBits manyBits full_estimate fullBits letterBits RangeLimits frontLower)
+open SI.Front (bandBits manyBits full_estimate fullBits letterBits frontLower)
 
 /-- For all limits, the SER window states reached on `SI.Within d K V S` have
 an injective code of at most `bandBits d K V S` bits. -/
@@ -58,7 +58,7 @@ Every SER checker correct on `Admissible.updateStale d` needs at least
 `frontLower d K V S` bits on this class. -/
 theorem tightBits_all (d : ℕ) (hd : 3 ≤ d) :
     (checker d).TightBits .ser (Admissible.updateStale d)
-      (fun p : RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1)
+      (fun p : SI.Within.RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1)
       (fun p => frontLower d p.val.2.1 p.val.2.2 p.val.1) 2160 0 := by
   refine ⟨fun p => usesBits_of_front ((SI.Front.tightBits_all d hd).1 p), ?_⟩
   rintro ⟨⟨S,K,V⟩,hs,hk,hv⟩

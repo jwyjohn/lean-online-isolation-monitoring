@@ -13,7 +13,8 @@ After an update with a new value, the window retains the first `d - 1` values of
 Thus the admissible continuations determine membership in each prefix of the window.
 Differentiation excludes repeated values. The theorem `window_eq` recovers the order.
 
-For positive `d`, `written_iff` also gives agreement on the set of all versions.
+For positive `d`, `Admissible.updateStale.written_iff` also gives agreement on the set of all
+versions.
 An update can test if a value has a writer even after the value leaves the window.
 -/
 
@@ -43,17 +44,18 @@ private theorem take_subset [Infinite ν] (m : ℕ) (hm : n + m = d)
   induction m generalizing n l r with
   | zero =>
     obtain rfl : n = d := hm
-    exact mem_window hl hr hs hv
+    exact Admissible.updateStale.mem_window hl hr hs hv
   | succ m ih =>
     obtain ⟨z, hz, _⟩ := unused_value l r k
-    have ha := admissible_update hl (List.take_subset_take_left _ (show n ≤ d by omega) hv)
+    have ha := Admissible.updateStale.update_probe hl
+      (List.take_subset_take_left _ (show n ≤ d by omega) hv)
       hz 0
     have he : v ≠ z := by
       rintro rfl
       exact hz (List.mem_of_mem_take hv)
     have ht := ih (n := n + 1) (by omega) ha ((hs _).mp ha) (hs.append _) (by
-      simp [versions_concat, lastWrite_updateProbe, hv])
-    simpa [versions_concat, lastWrite_updateProbe, he] using ht
+      simp [versions_concat, OnlineChecker.Probe.lastWrite_updateProbe, hv])
+    simpa [versions_concat, OnlineChecker.Probe.lastWrite_updateProbe, he] using ht
 
 omit [DecidableEq κ] [DecidableEq ν] in
 private theorem get_iff_takes {xs : List ν} (h : xs.Nodup) :

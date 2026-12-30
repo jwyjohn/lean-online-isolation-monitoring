@@ -72,7 +72,7 @@ private theorem exists_matches (hl : SI.Within d K V S l) (hs : (checker ℕ ℕ
     · exact decide_eq_true j.isLt
     · rfl
   rw [hi.covers ht hp hv]
-  suffices Reach (graph l) t (Group l (role u)) ↔ query c p i u by
+  suffices _root_.IsolationMonitoring.Reach (graph l) t (Group l (role u)) ↔ query c p i u by
     rw [this]
     refine ⟨fun he => ⟨p,i,ha,he⟩, ?_⟩
     rintro ⟨q,j,hq,he⟩

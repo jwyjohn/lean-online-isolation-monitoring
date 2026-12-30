@@ -24,8 +24,8 @@ For CC through SER, let the checker be correct on all of `A`. A code for its sta
 in `A` that satisfy `Bounded n` requires at least `(n / 2) ^ 2` bits.
 
 The set `Admissible.updateStale d` limits the age of each version that an external read returns.
-For `d ≤ 1`, `SI.Front.sat_small` gives satisfaction at every level.
-The checker with one state needs zero bits. The theorem `SI.Front.needsBits_small_iff`
+For `d ≤ 1`, `Admissible.sat_small` gives satisfaction at every level.
+The checker with one state needs zero bits. The theorem `OnlineChecker.needsBits_small_iff`
 excludes every positive bit lower bound on any class of inputs at these depths.
 In `Sessions.input`, session 0 writes a chain of `d` versions. Each other session reads one of
 these versions. For CC through SER, let the checker be correct on `updateStale d`.
@@ -591,47 +591,72 @@ theorem SI.Within.of_prefix {d K V S : ℕ} {l p : List (Arrival ℕ ℕ)}
     (h : SI.Within d K V S l) (hp : p <+: l) : SI.Within d K V S p :=
   ⟨h.1.of_prefix hp, h.2.of_prefix hp⟩
 
-namespace SI.Front
-
 open History Staleness Admissible OnlineChecker
 
 /-- Triples `(S,K,V)` with positive session and key limits and at least two values. -/
-abbrev RangeLimits := {p : ℕ × ℕ × ℕ // 1 ≤ p.1 ∧ 1 ≤ p.2.1 ∧ 2 ≤ p.2.2}
+abbrev SI.Within.RangeLimits := {p : ℕ × ℕ × ℕ // 1 ≤ p.1 ∧ 1 ≤ p.2.1 ∧ 2 ≤ p.2.2}
 
 /-- The empty input satisfies the promise and all name limits. -/
-theorem within_nil (d K V S : ℕ) : SI.Within d K V S [] :=
+theorem SI.Within.nil (d K V S : ℕ) : SI.Within d K V S [] :=
   ⟨⟨noBlindOverwrite_nil, fresh_nil _⟩, Optimal.namesBelow_nil⟩
 
 variable {κ ν : Type} {d : ℕ}
 
 /-- The only state has a code of zero bits on every class of inputs. -/
-theorem usesBits_unit (P : List (Arrival κ ν) → Prop) : (unitChecker κ ν).UsesBits P 0 :=
+theorem OnlineChecker.usesBits_unit (P : List (Arrival κ ν) → Prop) :
+    (Staleness.unitChecker κ ν).UsesBits P 0 :=
   ⟨fun _ => ⟨0, Nat.two_pow_pos _⟩, fun _ _ _ _ _ => rfl⟩
 
 variable [DecidableEq κ] [DecidableEq ν] {l : List (Arrival κ ν)}
 
 /-- Each input in `updateStale d` with `d ≤ 1` satisfies each isolation level. -/
-theorem sat_small (I : Level) (hd : d ≤ 1) (hl : updateStale d l) : ofTrace l ⊨ I :=
+theorem Admissible.sat_small (I : Level) (hd : d ≤ 1) (hl : updateStale d l) : ofTrace l ⊨ I :=
   sat_of_fresh_one I hl.1.writerFirst.1 (hl.2.mono hd)
 
 /-- At depth zero or one the checker with one state is correct for each level
 on all of `updateStale d`. -/
-theorem monitors_unit (I : Level) (hd : d ≤ 1) :
-    (unitChecker κ ν).Monitors I (updateStale d) :=
-  fun _ hl => ⟨fun _ => sat_small I hd hl, fun _ => rfl⟩
+theorem OnlineChecker.monitors_unit (I : Level) (hd : d ≤ 1) :
+    (Staleness.unitChecker κ ν).Monitors I (updateStale d) :=
+  fun _ hl => ⟨fun _ => Admissible.sat_small I hd hl, fun _ => rfl⟩
 
 /-- At depth zero or one no continuation admissible under `updateStale d`
 after both inputs gives different verdicts at level `I`. -/
-theorem not_distinguishable_small (I : Level) (hd : d ≤ 1) (l r : List (Arrival κ ν)) :
+theorem OnlineChecker.not_distinguishable_small (I : Level) (hd : d ≤ 1)
+    (l r : List (Arrival κ ν)) :
     ¬ Distinguishable I (updateStale d) l r :=
-  (monitors_unit I hd).not_distinguishable_of_run_eq rfl
+  (OnlineChecker.monitors_unit I hd).not_distinguishable_of_run_eq rfl
 
 /-- At depth zero or one, zero is the only bit lower bound on any class `P`
 for all checkers correct at level `I` on `updateStale d`. -/
-theorem needsBits_small_iff (I : Level) (hd : d ≤ 1) {P : List (Arrival κ ν) → Prop}
+theorem OnlineChecker.needsBits_small_iff (I : Level) (hd : d ≤ 1)
+    {P : List (Arrival κ ν) → Prop}
     {b : ℕ} : NeedsBits I (updateStale d) P b ↔ b = 0 :=
-  ⟨fun h => Nat.eq_zero_of_le_zero (h _ (monitors_unit I hd) _ (usesBits_unit P)),
+  ⟨fun h => Nat.eq_zero_of_le_zero
+      (h _ (OnlineChecker.monitors_unit I hd) _ (OnlineChecker.usesBits_unit P)),
     fun h _ _ _ _ => h.symm ▸ Nat.zero_le _⟩
+
+namespace SI.Front
+
+/-- Alias of `IsolationMonitoring.SI.Within.RangeLimits`. -/
+abbrev RangeLimits := IsolationMonitoring.SI.Within.RangeLimits
+
+/-- Alias of `IsolationMonitoring.SI.Within.nil`. -/
+alias within_nil := IsolationMonitoring.SI.Within.nil
+
+/-- Alias of `IsolationMonitoring.OnlineChecker.usesBits_unit`. -/
+alias usesBits_unit := IsolationMonitoring.OnlineChecker.usesBits_unit
+
+/-- Alias of `IsolationMonitoring.Admissible.sat_small`. -/
+alias sat_small := IsolationMonitoring.Admissible.sat_small
+
+/-- Alias of `IsolationMonitoring.OnlineChecker.monitors_unit`. -/
+alias monitors_unit := IsolationMonitoring.OnlineChecker.monitors_unit
+
+/-- Alias of `IsolationMonitoring.OnlineChecker.not_distinguishable_small`. -/
+alias not_distinguishable_small := IsolationMonitoring.OnlineChecker.not_distinguishable_small
+
+/-- Alias of `IsolationMonitoring.OnlineChecker.needsBits_small_iff`. -/
+alias needsBits_small_iff := IsolationMonitoring.OnlineChecker.needsBits_small_iff
 
 end SI.Front
 

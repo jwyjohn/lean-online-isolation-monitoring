@@ -2,17 +2,16 @@ module
 
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactSingle
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowAllOptimal
-public import IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeAll
-public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeAll
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowAllExtended
+public import IsolationMonitoring.Monitoring.Optimal.Comparison
 
 /-!
 # Direct comparisons for the window checkers
 
 `query_guarantees_withinFactor` combines correctness, relative exactness and a
 factor comparison for the CC query checker on every name limit.
-`withinFactor_all` gives the corresponding direct comparisons for the SI front
-checker, the SER window checker and the CC window checker on their all-limit
-families.
+`withinFactor_all` and `withinFactor_extended` give direct comparisons for the
+CC window checker on its all-limit families.
 -/
 
 @[expose] public section
@@ -38,32 +37,6 @@ theorem query_guarantees_withinFactor (d : ℕ) :
 
 end IsolationMonitoring.Optimal.CC.Window
 
-namespace IsolationMonitoring.SI.Front
-
-open OnlineChecker
-
-/-- The all-depth SI front checker compares directly with every checker that
-monitors SI on `Admissible.updateStale d`, on its `RangeLimits` family. -/
-theorem withinFactor_all (d : ℕ) :
-    (allDepthChecker d).WithinFactor .si (Admissible.updateStale d)
-      (fun p : RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1) 2160 0 :=
-  (monitors_tightBits_all d).2.withinFactor
-
-end IsolationMonitoring.SI.Front
-
-namespace IsolationMonitoring.Optimal.SER.Window
-
-open OnlineChecker
-
-/-- The all-depth SER window checker compares directly with every checker that
-monitors SER on `Admissible.updateStale d`, on its `RangeLimits` family. -/
-theorem withinFactor_all (d : ℕ) :
-    (allDepthChecker d).WithinFactor .ser (Admissible.updateStale d)
-      (fun p : SI.Front.RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1) 2160 0 :=
-  (monitors_tightBits_all d).2.withinFactor
-
-end IsolationMonitoring.Optimal.SER.Window
-
 namespace IsolationMonitoring.Optimal.CC.Window.All
 
 open OnlineChecker
@@ -74,6 +47,13 @@ theorem withinFactor_all (d : ℕ) (hd : 2 ≤ d) :
     (windowChecker d).WithinFactor .cc (Admissible.stale d)
       (fun p : Limits d => Within d p.val.2.1 p.val.2.2 p.val.1) 450000 0 :=
   (monitors_tightBits d hd).2.withinFactor
+
+/-- The CC window checker compares directly with every checker that monitors
+CC on `Admissible.stale d`, on its `ExtendedLimits d` family. -/
+theorem withinFactor_extended (d : ℕ) (hd : 2 ≤ d) :
+    (windowChecker d).WithinFactor .cc (Admissible.stale d)
+      (fun p : ExtendedLimits d => Within d p.val.2.1 p.val.2.2 p.val.1) 450000 0 :=
+  (monitors_extended d hd).2.withinFactor
 
 end IsolationMonitoring.Optimal.CC.Window.All
 

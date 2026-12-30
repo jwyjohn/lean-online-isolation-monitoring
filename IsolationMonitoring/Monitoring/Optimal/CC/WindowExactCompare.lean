@@ -25,6 +25,16 @@ open OnlineChecker
 
 variable {d K V S b M : ℕ} {C : OnlineChecker ℕ ℕ}
 
+/-- For `d,V ≥ 2` and positive `K,S`, every code of `b` bits on `All.Within d K V S`
+for a checker correct for CC on all of `Admissible.stale d` satisfies
+`Query.windowBits d K V ≤ 134 * b`. -/
+theorem windowBits_le {C : OnlineChecker ℕ ℕ}
+    (hd : 2 ≤ d) (hk : 1 ≤ K) (hv : 2 ≤ V) (hs : 1 ≤ S)
+    (hm : C.Monitors .cc (Admissible.stale d)) (hb : C.UsesBits (All.Within d K V S) b) :
+    Query.windowBits d K V ≤ 134 * b :=
+  (All.costs (le_min hd hv) hk hs).1.trans
+    (Nat.mul_le_mul_left 134 (All.needsBits_lower hd hk hs hv C hm b hb))
+
 /-- At any depth and name limits, suppose `C` monitors CC on all of `Admissible.stale d`.
 If `C` uses `b` bits on `All.Within d K V S`, the query checker uses at most
 `Query.windowBits d K V + b` bits there. -/

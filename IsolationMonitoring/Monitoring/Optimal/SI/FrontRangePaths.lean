@@ -197,7 +197,7 @@ The extension belongs to `Admissible.updateStale d`. It satisfies SI exactly
 when there is no path of length zero or more from the source to the target. -/
 theorem Valid.probe (h : F.Valid) (hk : k < K) (hv : v+1 < F.count k)
     (hu : u < K) (hb : b < F.count u) :
-    let w := [readProbe S u b, readProbe S k v]
+    let w := [OnlineChecker.Probe.readProbe S u b, OnlineChecker.Probe.readProbe S k v]
     Admissible.updateStale d (F.trace ++ w) ∧
       (ofTrace (F.trace ++ w) ⊨ .si ↔
         ¬ ReflTransGen (graph F.trace) (F.pos k (v+1)) (F.pos u b)) := by
@@ -243,10 +243,12 @@ The extension belongs to `Admissible.updateStale d`. It satisfies SI exactly whe
 the source has no path to the reader group of the updated key. -/
 theorem Valid.group_probe (h : F.Valid) (hk : k < K) (hv : v+1 < F.count k)
     (hu : u < K) (hc : F.count u = 1) :
-    let w := [updateProbe S u 0 1, readProbe S k v]
+    let w := [OnlineChecker.Probe.updateProbe S u 0 1,
+      OnlineChecker.Probe.readProbe S k v]
     Admissible.updateStale d (F.trace ++ w) ∧
       (ofTrace (F.trace ++ w) ⊨ .si ↔
-        ¬ Reach (graph F.trace) (F.pos k (v+1)) (Group F.trace (.readers u))) := by
+        ¬ _root_.IsolationMonitoring.Reach (graph F.trace) (F.pos k (v+1))
+          (Group F.trace (.readers u))) := by
   obtain ⟨σ,hi⟩ := h.inv
   obtain ⟨i,ha,hx⟩ := h.source hi.chains hk hv
   obtain ⟨_,hb,hz⟩ := h.only hu hc

@@ -25,7 +25,7 @@ namespace IsolationMonitoring.OrderInputs
 
 /-- Session `s` updates key 0 after the first write in session 0. -/
 @[expose] public def updated (s : ℕ) : List (Arrival ℕ ℕ) :=
-  [seed 0, SI.Front.updateProbe s 0 0 1]
+  [seed 0, OnlineChecker.Probe.updateProbe s 0 0 1]
 
 /-- Read the first versions of keys 0 and 1. Then write value 1 to keys `i` and `j`. -/
 @[expose] public def twoUpdates (i j : ℕ) : List (Arrival ℕ ℕ) :=

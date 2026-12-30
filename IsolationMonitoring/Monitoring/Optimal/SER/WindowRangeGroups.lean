@@ -151,7 +151,7 @@ theorem distinguishable_cuts (hd : 2 ≤ d) {F G : Cuts B m S} (hne : F ≠ G) :
   by_contra hn
   apply hne
   funext s j
-  apply cut_unique
+  apply Fin.ext_of_lt_iff
   intro i
   obtain ⟨_,hf,hg⟩ := Probes.unused_both (groupSchedule d F).trace (groupSchedule d G).trace
     (B*S+j.val) 0 0

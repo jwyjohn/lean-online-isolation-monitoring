@@ -72,7 +72,7 @@ example : (checker 1).verdictAfter (updated 0 ++ [read 1 (0, 1)]) = true := by d
 -- At depth one every admissible input satisfies SER.
 example (l : List (Arrival ℕ ℕ)) (hl : updateStale 1 l) :
     (checker 1).verdictAfter l = true :=
-  (monitors 1 l hl).mpr (SI.Front.sat_small .ser le_rfl hl)
+  (monitors 1 l hl).mpr (Admissible.sat_small .ser le_rfl hl)
 
 example : (checker 2).run [seed 0, seed 1] = (checker 2).run [seed 1, seed 0] := by
   decide +kernel

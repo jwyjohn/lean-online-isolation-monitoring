@@ -14,9 +14,7 @@ After one write in a fixed session to a fixed key, `nameChecker` can forget the
 value. An external read with no writer in the suffix gives the missing version.
 This checker stores the suffix. Its zero bit bound applies only to single writes.
 For `d ≥ 2`, the query checker needs at least `Nat.clog 2 V` bits on these single
-writes with values below `V`. On the full class `All.Within d K V S`, when
-`d,V ≥ 2` and `K,S ≥ 1`, the window labels cost at most 134 times the number
-of bits of any checker correct for CC on all of `Admissible.stale d`.
+writes with values below `V`.
 -/
 
 @[expose] public section
@@ -26,45 +24,6 @@ namespace IsolationMonitoring.Optimal.CC.Window
 open History ManyKeys OnlineChecker Staleness
 
 variable {d K V S b s k : ℕ} {l r : List (Arrival ℕ ℕ)}
-
-private theorem from_window {p q : List (Arrival ℕ ℕ)} {a : Arrival ℕ ℕ} {x : Version}
-    (hf : Fresh d (l ++ (p ++ a :: q))) (hx : x ∈ a.txn.extReads)
-    (hn : x.2 ∉ versions (p ++ a :: q) x.1) : x.2 ∈ (versions l x.1).take d := by
-  have hm := hf (l ++ p) a ⟨q, by simp⟩ x hx
-  rw [show versions (l ++ p) x.1 = versions p x.1 ++ versions l x.1 by
-    simp [versions], List.take_append] at hm
-  rcases List.mem_append.mp hm with h | h
-  · obtain ⟨c, hc, hw⟩ := mem_versions.mp (List.mem_of_mem_take h)
-    exact False.elim (hn (mem_versions.mpr ⟨c, List.mem_append_left _ hc, hw⟩))
-  exact List.take_subset_take_left _ (Nat.sub_le _ _) h
-
-/-- For any level, suppose both histories satisfy the level. If no key has a value
-in both ordered windows, no continuation in `Admissible.stale d` separates the inputs. -/
-theorem not_distinguishable_of_disjoint {I : Level} (sl : ofTrace l ⊨ I) (sr : ofTrace r ⊨ I)
-    (h : ∀ k v, v ∈ (versions l k).take d → v ∉ (versions r k).take d) :
-    ¬ Distinguishable I (Admissible.stale d) l r := by
-  rintro ⟨w, hl, hr, hn⟩
-  have hw : (ofTrace w).ReadsResolved := by
-    apply readsResolved_ofTrace_iff.mpr
-    intro a ha x hx
-    obtain ⟨p, q, rfl⟩ := List.append_of_mem ha
-    apply mem_versions.mp
-    by_contra he
-    exact h _ _ (from_window hl.2 hx he) (from_window hr.2 hx he)
-  apply hn
-  rw [sat_append_iff hl.1.1 (hl.1.of_prefix (List.prefix_append _ _)).readsResolved hw,
-    sat_append_iff hr.1.1 (hr.1.of_prefix (List.prefix_append _ _)).readsResolved hw,
-    and_iff_right sl, and_iff_right sr]
-
-/-- For `d,V ≥ 2` and positive `K,S`, every code of `b` bits on `All.Within d K V S`
-for a checker correct for CC on all of `Admissible.stale d` satisfies
-`Query.windowBits d K V ≤ 134 * b`. -/
-theorem windowBits_le {C : OnlineChecker ℕ ℕ}
-    (hd : 2 ≤ d) (hk : 1 ≤ K) (hv : 2 ≤ V) (hs : 1 ≤ S)
-    (hm : C.Monitors .cc (Admissible.stale d)) (hb : C.UsesBits (All.Within d K V S) b) :
-    Query.windowBits d K V ≤ 134 * b :=
-  (All.costs (le_min hd hv) hk hs).1.trans
-    (Nat.mul_le_mul_left 134 (All.needsBits_lower hd hk hs hv C hm b hb))
 
 namespace Name
 

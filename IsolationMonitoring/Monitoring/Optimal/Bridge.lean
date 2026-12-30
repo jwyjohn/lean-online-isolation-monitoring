@@ -39,9 +39,10 @@ The removal preserves both abstract histories, so this continuation still separa
   earlier writer when we remove reads without writers from an input in `resolvedUpdate`.
 * `OnlineChecker.Exact.exactRel_noBlindOverwrite`: at each level, `Exact` on `resolvedUpdate`
   implies `ExactRel` on `noBlindOverwrite`.
-* For `updateStale d`, `SI.Front.written_iff` recovers the set of versions from
+* For `updateStale d`, `Admissible.updateStale.written_iff` recovers the set of versions from
   equal admissible continuations at positive depth. The theorems
-  `SI.Front.sameFutures_zero_iff` and `SI.Front.sameFutures_one_iff` characterize
+  `OnlineChecker.SameFutures.updateStale_zero_iff` and
+  `OnlineChecker.SameFutures.updateStale_one_iff` characterize
   equality of admissible continuations at depths zero and one.
 -/
 
@@ -333,11 +334,13 @@ end OnlineChecker
 
 end IsolationMonitoring
 
-namespace IsolationMonitoring.SI.Front
+namespace IsolationMonitoring
 
 open History Staleness Admissible OnlineChecker
 
-section
+namespace OnlineChecker
+
+namespace Probe
 
 variable {κ ν : Type} {d s : ℕ} {k : κ} {v z : ν} {l r : List (Arrival κ ν)}
 
@@ -354,11 +357,21 @@ variable [DecidableEq κ]
 theorem lastWrite_updateProbe : (updateProbe s k v z).txn.lastWrite k = some z := by
   simp [updateProbe, Txn.lastWrite, Txn.bufAux]
 
-variable [DecidableEq ν]
+end Probe
+
+end OnlineChecker
+
+namespace Admissible
+
+open OnlineChecker.Probe
+
+variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν]
+  {d s : ℕ} {k : κ} {v z : ν} {l r : List (Arrival κ ν)}
 
 /-- A read preserves admissibility exactly when its value is in the window. -/
-theorem admissible_read (hl : updateStale d l) :
-    updateStale d (l ++ [readProbe s k v]) ↔ v ∈ (versions l k).take d := by
+theorem updateStale.read_iff (hl : updateStale d l) :
+    updateStale d (l ++ [OnlineChecker.Probe.readProbe s k v]) ↔
+      v ∈ (versions l k).take d := by
   constructor
   · intro h
     exact (fresh_concat.mp h.2).2 (k, v) List.mem_cons_self
@@ -368,9 +381,10 @@ theorem admissible_read (hl : updateStale d l) :
 
 /-- After an input in `updateStale d`, an update can read a value in the window
 and write an unused value on the same key. -/
-theorem admissible_update (hl : updateStale d l) (hv : v ∈ (versions l k).take d)
-    (hz : z ∉ versions l k) (s : ℕ) : updateStale d (l ++ [updateProbe s k v z]) := by
-  have hf : Fresh d (l ++ [updateProbe s k v z]) := by
+theorem updateStale.update_probe (hl : updateStale d l) (hv : v ∈ (versions l k).take d)
+    (hz : z ∉ versions l k) (s : ℕ) :
+    updateStale d (l ++ [OnlineChecker.Probe.updateProbe s k v z]) := by
+  have hf : Fresh d (l ++ [OnlineChecker.Probe.updateProbe s k v z]) := by
     refine fresh_concat.mpr ⟨hl.2, fun p hp => ?_⟩
     obtain rfl : p = (k, v) := List.mem_singleton.mp hp
     exact hv
@@ -378,7 +392,7 @@ theorem admissible_update (hl : updateStale d l) (hv : v ∈ (versions l k).take
   · refine differentiated_ofTrace_concat_iff.mpr ⟨hl.1.writerFirst.1, ?_⟩
     intro b hb u w hw he
     obtain rfl : u = k := List.mem_singleton.mp (Txn.writes_of_lastWrite he)
-    rw [lastWrite_updateProbe] at he
+    rw [OnlineChecker.Probe.lastWrite_updateProbe] at he
     obtain rfl := Option.some.inj he
     exact hz (mem_versions.mpr ⟨b, hb, hw⟩)
   · exact intConsistent_ofTrace_concat_iff.mpr ⟨hl.1.writerFirst.2.1, rfl⟩
@@ -388,56 +402,64 @@ theorem admissible_update (hl : updateStale d l) (hv : v ∈ (versions l k).take
 
 /-- For inputs in `updateStale d` with equal admissible continuations, each value
 in the first window for a key is also in the second window for that key. -/
-theorem mem_window (hl : updateStale d l) (hr : updateStale d r)
+theorem updateStale.mem_window (hl : updateStale d l) (hr : updateStale d r)
     (hs : SameFutures (updateStale d) l r) (hv : v ∈ (versions l k).take d) :
     v ∈ (versions r k).take d :=
-  (admissible_read hr).mp ((hs [readProbe 0 k v]).mp ((admissible_read hl).mpr hv))
+  (updateStale.read_iff hr).mp
+    ((hs [OnlineChecker.Probe.readProbe 0 k v]).mp ((updateStale.read_iff hl).mpr hv))
 
 private theorem written_imp (hd : 0 < d) (hl : updateStale d l) (hr : updateStale d r)
     (hs : SameFutures (updateStale d) l r) (hz : z ∈ versions l k) : z ∈ versions r k := by
   have hpos : 0 < ((versions l k).take d).length := by
     rw [List.length_take]
     exact lt_min hd (List.length_pos_of_mem hz)
-  have hv := mem_window hl hr hs (List.mem_of_getElem? (List.getElem?_eq_getElem hpos))
+  have hv := updateStale.mem_window hl hr hs (List.mem_of_getElem? (List.getElem?_eq_getElem hpos))
   by_contra hn
-  have ha := (hs _).mpr (admissible_update hr hv hn 0)
+  have ha := (hs _).mpr (updateStale.update_probe hr hv hn 0)
   obtain ⟨a, ha', he⟩ := mem_versions.mp hz
   exact (differentiated_ofTrace_concat_iff.mp ha.1.writerFirst.1).2 a ha' k z he
-    lastWrite_updateProbe
+    OnlineChecker.Probe.lastWrite_updateProbe
 
 /-- For positive `d`, admissible inputs with the same admissible continuations agree on the
 existence of a writer of each key and value. This includes versions outside the window. -/
-theorem written_iff (hd : 0 < d) (hl : updateStale d l) (hr : updateStale d r)
+theorem updateStale.written_iff (hd : 0 < d) (hl : updateStale d l) (hr : updateStale d r)
     (hs : SameFutures (updateStale d) l r) (k : κ) (v : ν) :
     v ∈ versions l k ↔ v ∈ versions r k :=
   ⟨written_imp hd hl hr hs, written_imp hd hr hl hs.symm⟩
 
-end
+end Admissible
+
+namespace OnlineChecker
 
 variable {κ ν : Type} [DecidableEq κ] {l r : List (Arrival κ ν)} [DecidableEq ν]
 
-private theorem append_zero (hl : updateStale 0 l) (w : List (Arrival κ ν)) :
-    updateStale 0 (l ++ w) ↔ updateStale 0 w ∧
+open Probe
+
+private theorem append_zero (hl : Admissible.updateStale 0 l) (w : List (Arrival κ ν)) :
+    Admissible.updateStale 0 (l ++ w) ↔ Admissible.updateStale 0 w ∧
       ∀ b ∈ w, ∀ k ∈ b.txn.writeKeys, (versions l k).head? = none := by
-  obtain ⟨hx, hy⟩ := updateStale_zero_iff.mp hl
-  rw [updateStale_zero_iff, updateStale_zero_iff, List.forall_mem_append, List.pairwise_append]
+  obtain ⟨hx, hy⟩ := Admissible.updateStale_zero_iff.mp hl
+  rw [Admissible.updateStale_zero_iff, Admissible.updateStale_zero_iff,
+    List.forall_mem_append, List.pairwise_append]
   constructor
   · rintro ⟨⟨_, ha⟩, _, hb, hw⟩
     exact ⟨⟨ha, hb⟩, fun b h k hk => no_writer_iff.mpr fun a e ht => hw a e b h k ht hk⟩
   · rintro ⟨⟨ha, hb⟩, hw⟩
     exact ⟨⟨hx, ha⟩, hy, hb, fun a e b h k ht hk => no_writer_iff.mp (hw b h k hk) a e ht⟩
 
-private theorem write_zero (hl : updateStale 0 l) (k : κ) (v : ν) :
-    updateStale 0 (l ++ [⟨0, ⟨[.write k v]⟩⟩]) ↔ (versions l k).head? = none := by
-  have hw : updateStale 0 [⟨0, ⟨[.write k v]⟩⟩] :=
-    updateStale_zero_iff.mpr ⟨List.forall_mem_singleton.mpr ⟨rfl, rfl⟩,
+private theorem write_zero (hl : Admissible.updateStale 0 l) (k : κ) (v : ν) :
+    Admissible.updateStale 0 (l ++ [⟨0, ⟨[.write k v]⟩⟩]) ↔
+      (versions l k).head? = none := by
+  have hw : Admissible.updateStale 0 [⟨0, ⟨[.write k v]⟩⟩] :=
+    Admissible.updateStale_zero_iff.mpr ⟨List.forall_mem_singleton.mpr ⟨rfl, rfl⟩,
       List.pairwise_singleton _ _⟩
   rw [append_zero hl, and_iff_right hw, List.forall_mem_singleton]
   exact List.forall_mem_singleton
 
 /-- Two inputs in `updateStale 0` admit the same continuations exactly when
 the same keys have writers. -/
-theorem sameFutures_zero_iff (hl : updateStale 0 l) (hr : updateStale 0 r) :
+theorem SameFutures.updateStale_zero_iff
+    (hl : Admissible.updateStale 0 l) (hr : Admissible.updateStale 0 r) :
     SameFutures (updateStale 0) l r ↔ ∀ k, versions l k = [] ↔ versions r k = [] := by
   constructor
   · intro h k
@@ -456,25 +478,29 @@ theorem sameFutures_zero_iff (hl : updateStale 0 l) (hr : updateStale 0 r) :
     simp only [List.head?_eq_none_iff, h]
 
 private theorem step_one (a : Arrival κ ν) :
-    updateStale 1 (l ++ [a]) ↔ updateStale 1 l ∧ writerFirst (l ++ [a]) ∧
+    Admissible.updateStale 1 (l ++ [a]) ↔
+      Admissible.updateStale 1 l ∧ writerFirst (l ++ [a]) ∧
       (∀ k ∈ a.txn.writeKeys, k ∈ a.txn.extReads.map Prod.fst ∨
         (versions l k).head? = none) ∧
       ∀ kv ∈ a.txn.extReads, (versions l kv.1).head? = some kv.2 := by
-  simp only [updateStale, noBlindOverwrite_concat_iff, fresh_concat, List.take_one,
+  simp only [Admissible.updateStale, noBlindOverwrite_concat_iff, fresh_concat, List.take_one,
     Option.mem_toList, no_writer_iff]
   exact ⟨fun ⟨⟨a,b,c⟩,d,e⟩ => ⟨⟨a,d⟩,b,c,e⟩, fun ⟨⟨a,d⟩,b,c,e⟩ => ⟨⟨a,b,c⟩,d,e⟩⟩
 
 /-- Two inputs in `updateStale 1` admit the same continuations exactly when
 each key has the same latest value, if any, and the same set of versions. -/
-theorem sameFutures_one_iff (hl : updateStale 1 l) (hr : updateStale 1 r) :
+theorem SameFutures.updateStale_one_iff
+    (hl : Admissible.updateStale 1 l) (hr : Admissible.updateStale 1 r) :
     SameFutures (updateStale 1) l r ↔ ∀ k,
       (versions l k).head? = (versions r k).head? ∧
         ∀ v, v ∈ versions l k ↔ v ∈ versions r k := by
   constructor
   · intro h k
-    refine ⟨Option.ext fun v => ?_, written_iff Nat.zero_lt_one hl hr h k⟩
-    have ht := h [readProbe 0 k v]
-    rwa [admissible_read hl, admissible_read hr, List.take_one, List.take_one,
+    refine ⟨Option.ext fun v => ?_,
+      Admissible.updateStale.written_iff Nat.zero_lt_one hl hr h k⟩
+    have ht := h [Probe.readProbe 0 k v]
+    rwa [Admissible.updateStale.read_iff hl, Admissible.updateStale.read_iff hr, List.take_one,
+      List.take_one,
       Option.mem_toList, Option.mem_toList] at ht
   · intro h w
     have hf : SameFutures writerFirst l r := by
@@ -492,4 +518,37 @@ theorem sameFutures_one_iff (hl : updateStale 1 l) (hr : updateStale 1 r) :
       rw [← List.append_assoc, ← List.append_assoc] at hw
       simp only [hw, ih.2, versions_concat, List.head?_append, iff_self, implies_true, and_self]
 
-end IsolationMonitoring.SI.Front
+end OnlineChecker
+
+namespace SI.Front
+
+/-- Alias of `IsolationMonitoring.OnlineChecker.Probe.readProbe`. -/
+alias readProbe := IsolationMonitoring.OnlineChecker.Probe.readProbe
+
+/-- Alias of `IsolationMonitoring.OnlineChecker.Probe.updateProbe`. -/
+alias updateProbe := IsolationMonitoring.OnlineChecker.Probe.updateProbe
+
+/-- Alias of `IsolationMonitoring.OnlineChecker.Probe.lastWrite_updateProbe`. -/
+alias lastWrite_updateProbe := IsolationMonitoring.OnlineChecker.Probe.lastWrite_updateProbe
+
+/-- Alias of `IsolationMonitoring.Admissible.updateStale.read_iff`. -/
+alias admissible_read := IsolationMonitoring.Admissible.updateStale.read_iff
+
+/-- Alias of `IsolationMonitoring.Admissible.updateStale.update_probe`. -/
+alias admissible_update := IsolationMonitoring.Admissible.updateStale.update_probe
+
+/-- Alias of `IsolationMonitoring.Admissible.updateStale.mem_window`. -/
+alias mem_window := IsolationMonitoring.Admissible.updateStale.mem_window
+
+/-- Alias of `IsolationMonitoring.Admissible.updateStale.written_iff`. -/
+alias written_iff := IsolationMonitoring.Admissible.updateStale.written_iff
+
+/-- Alias of `IsolationMonitoring.OnlineChecker.SameFutures.updateStale_zero_iff`. -/
+alias sameFutures_zero_iff := IsolationMonitoring.OnlineChecker.SameFutures.updateStale_zero_iff
+
+/-- Alias of `IsolationMonitoring.OnlineChecker.SameFutures.updateStale_one_iff`. -/
+alias sameFutures_one_iff := IsolationMonitoring.OnlineChecker.SameFutures.updateStale_one_iff
+
+end SI.Front
+
+end IsolationMonitoring

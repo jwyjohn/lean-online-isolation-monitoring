@@ -171,14 +171,21 @@ theorem exists_lastBelow {p : ℕ → Bool} {n i : ℕ} (hi : i < n) (hp : p i =
 
 /-! ### Natural numbers -/
 
-/-- The tests `i < a` for all `i < m` determine a number from `0` through `m`. -/
-theorem SI.Front.cut_unique {m : ℕ} {a b : Fin (m+1)}
+/-- The tests `i < a` for all `i < m` determine the value of `a`. -/
+theorem Fin.ext_of_lt_iff {m : ℕ} {a b : Fin (m+1)}
     (h : ∀ i : Fin m, i.val < a.val ↔ i.val < b.val) : a = b := by
   apply Fin.ext
   rcases lt_trichotomy a.val b.val with he | he | he
   · exact (Nat.lt_irrefl _ ((h ⟨a,by omega⟩).mpr he)).elim
   · exact he
   · exact (Nat.lt_irrefl _ ((h ⟨b,by omega⟩).mp he)).elim
+
+namespace SI.Front
+
+/-- Alias of `IsolationMonitoring.Fin.ext_of_lt_iff`. -/
+alias cut_unique := IsolationMonitoring.Fin.ext_of_lt_iff
+
+end SI.Front
 
 /-- The number of words of length `m` on `n` letters is at most `2 ^ (m * Nat.clog 2 n)`. -/
 theorem pow_le_two_pow_clog (n m : ℕ) : n ^ m ≤ 2 ^ (m * Nat.clog 2 n) := by

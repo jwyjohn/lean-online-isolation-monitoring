@@ -82,7 +82,7 @@ Every checker correct for SI on `Admissible.updateStale d` needs at least this l
 bound on the same class. -/
 theorem tightBits_all (d : ℕ) (hd : 3 ≤ d) :
     (checker ℕ ℕ d).TightBits .si (Admissible.updateStale d)
-      (fun p : RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1)
+      (fun p : SI.Within.RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1)
       (fun p => frontLower d p.val.2.1 p.val.2.2 p.val.1) 2160 0 := by
   constructor
   · rintro ⟨⟨S,K,V⟩,hs,hk,hv⟩

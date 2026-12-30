@@ -17,7 +17,7 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontExactWindow
 
 namespace IsolationMonitoring.SI.Front
 
-open History Staleness Admissible Relation
+open History Staleness Admissible Relation OnlineChecker
 open Incremental (newId)
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν]
@@ -49,17 +49,18 @@ include h
 exactly when this writer has no path to the session. -/
 theorem read_parent (hl : updateStale d l) (hv : ((versions l k).take d)[i + 1]? = some v)
     (s : ℕ) :
-    updateStale d (l ++ [readProbe s k v]) ∧
-      (ofTrace (l ++ [readProbe s k v]) ⊨ .si ↔ ¬ σ.covers (.last s) k i = true) := by
-  have ha := (admissible_read (s := s) hl).mpr (List.mem_of_getElem? hv)
-  have he : (readProbe s k v).txn.extReads = [(k, v)] := rfl
+    updateStale d (l ++ [OnlineChecker.Probe.readProbe s k v]) ∧
+      (ofTrace (l ++ [OnlineChecker.Probe.readProbe s k v]) ⊨ .si ↔
+        ¬ σ.covers (.last s) k i = true) := by
+  have ha := (Admissible.updateStale.read_iff (s := s) hl).mpr (List.mem_of_getElem? hv)
+  have he : (OnlineChecker.Probe.readProbe s k v).txn.extReads = [(k, v)] := rfl
   have hg := (get_version hv).2
   obtain ⟨p, hp⟩ := writer_of_get hg
   obtain ⟨w, hw⟩ := hp.newer (Nat.le_succ i)
   have hc := (h.chains (t := w) hp).mpr ⟨i, rfl, hw⟩
-  have ht : Target l (readProbe s k v) w :=
+  have ht : Target l (OnlineChecker.Probe.readProbe s k v) w :=
     ⟨k, p, (single_read he hg).mpr ⟨rfl, hp⟩, hc⟩
-  have hlast : Latest l (readProbe s k v) := fun _ _ h => nomatch h
+  have hlast : Latest l (OnlineChecker.Probe.readProbe s k v) := fun _ _ h => nomatch h
   refine ⟨ha, ?_⟩
   rw [sat_concat ha.1 h.chains h.acyclic, and_iff_right hlast,
     h.covers hw (List.getElem?_eq_some_iff.mp hv).1 (r := .last s) rfl]
@@ -82,8 +83,9 @@ private theorem two_reads (ha : updateStale d (l ++ [a])) (hl : Latest l a)
     (hr : r.valid d = true)
     (hg : ∀ x, (Writer l u j x ∨ Other l a x) ↔ Group l r x)
     (hv : ((versions l k).take d)[i + 1]? = some v) :
-    updateStale d (l ++ [a, readProbe a.sid k v]) ∧
-      (ofTrace (l ++ [a, readProbe a.sid k v]) ⊨ .si ↔ ¬ σ.covers r k i = true) := by
+    updateStale d (l ++ [a, OnlineChecker.Probe.readProbe a.sid k v]) ∧
+      (ofTrace (l ++ [a, OnlineChecker.Probe.readProbe a.sid k v]) ⊨ .si ↔
+        ¬ σ.covers r k i = true) := by
   have pred (x : TxnId) : Pred l a x ↔ Writer l u j x := by
     constructor
     · rintro (⟨hx, e⟩ | ⟨_, hx⟩)
@@ -103,24 +105,28 @@ private theorem two_reads (ha : updateStale d (l ++ [a])) (hl : Latest l a)
   obtain ⟨p, hp⟩ := writer_of_get (get_version hv).2
   obtain ⟨w, hw⟩ := hp.newer (Nat.le_succ i)
   have hm : w ≠ newId l a := ne_nextId_of_mem hw.mem
-  rw [show l ++ [a, readProbe a.sid k v] = (l ++ [a]) ++ [readProbe a.sid k v] by simp]
+  rw [show l ++ [a, OnlineChecker.Probe.readProbe a.sid k v] =
+      (l ++ [a]) ++ [OnlineChecker.Probe.readProbe a.sid k v] by simp]
   obtain ⟨adm, test⟩ := h'.read_parent ha hv' a.sid
   refine ⟨adm, test.trans (not_congr ?_)⟩
   rw [h'.covers ((writer_keep ha.1 hk).mpr hw) (List.getElem?_eq_some_iff.mp hv').1
       (r := .last a.sid) rfl,
     h.covers hw (List.getElem?_eq_some_iff.mp hv).1 hr, last_new ha.1,
-    graph_concat ha.1 hl, (new_node l a).reach_new, or_iff_right hm, ← reach_or]
-  simp only [Reach, pred, hg]
+    graph_concat ha.1 hl, (new_node l a).reach_new, or_iff_right hm,
+    ← _root_.IsolationMonitoring.Reach.or]
+  simp only [_root_.IsolationMonitoring.Reach, pred, hg]
 
 /-- An unused session reads the version of `u` at lag `j` and then the parent on `k`.
 The extension satisfies SI exactly when the child has no path to the version of `u`. -/
 theorem read_version (hl : updateStale d l) (hs : ∀ c ∈ l, c.sid ≠ s)
     (hb : ((versions l u).take d)[j]? = some b)
     (hv : ((versions l k).take d)[i + 1]? = some v) :
-    updateStale d (l ++ [readProbe s u b, readProbe s k v]) ∧
-      (ofTrace (l ++ [readProbe s u b, readProbe s k v]) ⊨ .si ↔
+    updateStale d (l ++ [OnlineChecker.Probe.readProbe s u b,
+        OnlineChecker.Probe.readProbe s k v]) ∧
+      (ofTrace (l ++ [OnlineChecker.Probe.readProbe s u b,
+        OnlineChecker.Probe.readProbe s k v]) ⊨ .si ↔
         ¬ σ.covers (.version u j) k i = true) := by
-  have ha := (admissible_read (s := s) hl).mpr (List.mem_of_getElem? hb)
+  have ha := (Admissible.updateStale.read_iff (s := s) hl).mpr (List.mem_of_getElem? hb)
   obtain ⟨hj, he⟩ := get_version hb
   refine h.two_reads ha (fun _ _ h => nomatch h) hs rfl he (fun h => nomatch h)
     (decide_eq_true hj) ?_ hv
@@ -133,13 +139,15 @@ to the reader group of `u`. -/
 theorem read_group (hl : updateStale d l) (hs : ∀ c ∈ l, c.sid ≠ s)
     (hb : ((versions l u).take d)[0]? = some b) (hz : z ∉ versions l u)
     (hk : k ≠ u) (hv : ((versions l k).take d)[i + 1]? = some v) :
-    updateStale d (l ++ [updateProbe s u b z, readProbe s k v]) ∧
-      (ofTrace (l ++ [updateProbe s u b z, readProbe s k v]) ⊨ .si ↔
+    updateStale d (l ++ [OnlineChecker.Probe.updateProbe s u b z,
+        OnlineChecker.Probe.readProbe s k v]) ∧
+      (ofTrace (l ++ [OnlineChecker.Probe.updateProbe s u b z,
+        OnlineChecker.Probe.readProbe s k v]) ⊨ .si ↔
         ¬ σ.covers (.readers u) k i = true) := by
-  have ha := admissible_update hl (List.mem_of_getElem? hb) hz s
-  have he : (updateProbe s u b z).txn.extReads = [(u, b)] := rfl
+  have ha := Admissible.updateStale.update_probe hl (List.mem_of_getElem? hb) hz s
+  have he : (OnlineChecker.Probe.updateProbe s u b z).txn.extReads = [(u, b)] := rfl
   have hu := (get_version hb).2
-  have latest : Latest l (updateProbe s u b z) := by
+  have latest : Latest l (OnlineChecker.Probe.updateProbe s u b z) := by
     intro t x ht
     obtain rfl : t = u := List.mem_singleton.mp ht
     rw [single_read he hu, and_iff_right rfl]

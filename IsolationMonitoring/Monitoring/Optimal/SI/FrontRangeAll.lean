@@ -21,11 +21,11 @@ Both bounds are zero for `d ≤ 1`.
 
 namespace IsolationMonitoring.SI.Front
 
-open OnlineChecker
+open OnlineChecker Staleness
 
 /-- Use one state at depths zero and one. At greater depths use `rangeChecker`. -/
 def allDepthChecker (d : ℕ) : OnlineChecker ℕ ℕ :=
-  if d ≤ 1 then unitChecker ℕ ℕ else rangeChecker d
+  if d ≤ 1 then Staleness.unitChecker ℕ ℕ else rangeChecker d
 
 /-- Extend the SI bit lower bound to depths zero and one by zero. -/
 def allDepthLower (d K V S : ℕ) :=
@@ -43,12 +43,12 @@ the full promise needs at least `allDepthLower d K V S` bits on that class. -/
 theorem monitors_tightBits_all (d : ℕ) :
     (allDepthChecker d).Monitors .si (Admissible.updateStale d) ∧
       (allDepthChecker d).TightBits .si (Admissible.updateStale d)
-        (fun p : RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1)
+        (fun p : SI.Within.RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1)
         (fun p => allDepthLower d p.val.2.1 p.val.2.2 p.val.1) 2160 0 := by
   by_cases hd : d ≤ 1
   · simp only [allDepthChecker, allDepthLower, ite_eq_left hd]
-    exact ⟨monitors_unit .si hd, fun _ => usesBits_unit _,
-      fun _ => (needsBits_small_iff .si hd).mpr rfl⟩
+    exact ⟨OnlineChecker.monitors_unit .si hd, fun _ => OnlineChecker.usesBits_unit _,
+      fun _ => (OnlineChecker.needsBits_small_iff .si hd).mpr rfl⟩
   · simp only [allDepthChecker, allDepthLower, ite_eq_right hd]
     exact monitors_tightBits d (Nat.lt_of_not_ge hd)
 
@@ -76,7 +76,8 @@ theorem growth_spec_all (hk : 1 ≤ K) (hs : 1 ≤ S) (hv : 2 ≤ V) :
       ((allDepthGrowth d K V S + 562) / 563) := by
   by_cases hd : d ≤ 1
   · simp only [allDepthChecker, allDepthGrowth, ite_eq_left hd, Nat.mul_zero]
-    exact ⟨monitors_unit .si hd, usesBits_unit _, (needsBits_small_iff .si hd).mpr rfl⟩
+    exact ⟨OnlineChecker.monitors_unit .si hd, OnlineChecker.usesBits_unit _,
+      (OnlineChecker.needsBits_small_iff .si hd).mpr rfl⟩
   · simp only [allDepthChecker, allDepthGrowth, ite_eq_right hd]
     exact growth_spec (Nat.lt_of_not_ge hd) hk hs hv
 

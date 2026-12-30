@@ -20,7 +20,7 @@ different second code. The theorem `two_codes` counts both codes and the project
 
 @[expose] public section
 
-namespace IsolationMonitoring.SI.Front
+namespace IsolationMonitoring.Projection
 
 open Finset
 
@@ -207,5 +207,19 @@ theorem two_codes (f : Table ι a → Fin N)
   · obtain ⟨_,_,rfl⟩ := mem_image.mp (hu hy)
     obtain ⟨_,_,rfl⟩ := mem_image.mp (hu hz)
     simp [project,hi]
+
+end IsolationMonitoring.Projection
+
+namespace IsolationMonitoring.SI.Front
+
+/-- Alias of `IsolationMonitoring.Projection.Table`. -/
+abbrev Table (ι : Type) (a : ℕ) := IsolationMonitoring.Projection.Table ι a
+
+/-- Alias of `IsolationMonitoring.Projection.Avoids`. -/
+abbrev Avoids {ι : Type} {a : ℕ} (s : Finset ι)
+    (x y : Table ι a) : Prop := ∀ i ∈ s, x i ≠ y i
+
+/-- Alias of `IsolationMonitoring.Projection.two_codes`. -/
+alias two_codes := IsolationMonitoring.Projection.two_codes
 
 end IsolationMonitoring.SI.Front

@@ -18,7 +18,7 @@ lower bound for all SER checkers correct on `Admissible.updateStale d`.
 namespace IsolationMonitoring.Optimal.SER.Window
 
 open OnlineChecker
-open SI.Front (RangeLimits lowerBits)
+open SI.Front (lowerBits)
 
 /-- Use the SER checker with bit tests at depth two and the window checker otherwise. -/
 def rangeChecker (d : ℕ) : OnlineChecker ℕ ℕ :=
@@ -36,7 +36,7 @@ at least `lowerBits d K V S` bits on that class. -/
 theorem monitors_tightBits (d : ℕ) (hd : 2 ≤ d) :
     (rangeChecker d).Monitors .ser (Admissible.updateStale d) ∧
       (rangeChecker d).TightBits .ser (Admissible.updateStale d)
-        (fun p : RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1)
+        (fun p : SI.Within.RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1)
         (fun p => lowerBits d p.val.2.1 p.val.2.2 p.val.1) 2160 0 := by
   rcases eq_or_lt_of_le hd with rfl | h
   · simp only [rangeChecker,lowerBits,ite_true]

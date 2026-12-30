@@ -255,6 +255,7 @@ public import IsolationMonitoring.Monitoring.Optimal.SER.Window
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowBits
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowClass
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowCode
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowComparison
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowCorrect
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowCount
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowCountCode
@@ -303,6 +304,7 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontBits
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontChecker
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontClass
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCode
+public import IsolationMonitoring.Monitoring.Optimal.SI.FrontComparison
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCorrect
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCount
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountCode
@@ -366,6 +368,7 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.ManyModel
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyProbes
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyUpdates
 public import IsolationMonitoring.Monitoring.Optimal.Size
+public import IsolationMonitoring.Monitoring.Optimal.StaleDisjoint
 public import IsolationMonitoring.Monitoring.Optimal.Versions
 
 /-!

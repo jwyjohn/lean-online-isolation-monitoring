@@ -54,9 +54,9 @@ theorem run_eq_of_expand_eq (hl : updateStale d l) (hr : updateStale d r)
     change SI.Front.Inv d (expand r) σ at h₂
     apply run_eq_of_read_iff hl hr
     · rintro ⟨k, v⟩
-      change updateStale d (l ++ [SI.Front.readProbe 0 k v]) ↔
-        updateStale d (r ++ [SI.Front.readProbe 0 k v])
-      rw [SI.Front.admissible_read hl, SI.Front.admissible_read hr,
+      change updateStale d (l ++ [OnlineChecker.Probe.readProbe 0 k v]) ↔
+        updateStale d (r ++ [OnlineChecker.Probe.readProbe 0 k v])
+      rw [Admissible.updateStale.read_iff hl, Admissible.updateStale.read_iff hr,
         ← versions_expand l, ← versions_expand r, ← h₁.window, ← h₂.window]
     · rintro ⟨w, hlw, hrw, hn⟩
       apply hn

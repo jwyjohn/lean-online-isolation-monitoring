@@ -257,6 +257,7 @@ import all IsolationMonitoring.Monitoring.Optimal.SER.Window
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowBits
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowClass
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowCode
+import all IsolationMonitoring.Monitoring.Optimal.SER.WindowComparison
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowCorrect
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowCount
 import all IsolationMonitoring.Monitoring.Optimal.SER.WindowCountCode
@@ -305,6 +306,7 @@ import all IsolationMonitoring.Monitoring.Optimal.SI.FrontBits
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontChecker
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontClass
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontCode
+import all IsolationMonitoring.Monitoring.Optimal.SI.FrontComparison
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontCorrect
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontCount
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontCountCode
@@ -368,6 +370,7 @@ import all IsolationMonitoring.Monitoring.Optimal.SI.ManyModel
 import all IsolationMonitoring.Monitoring.Optimal.SI.ManyProbes
 import all IsolationMonitoring.Monitoring.Optimal.SI.ManyUpdates
 import all IsolationMonitoring.Monitoring.Optimal.Size
+import all IsolationMonitoring.Monitoring.Optimal.StaleDisjoint
 import all IsolationMonitoring.Monitoring.Optimal.Versions
 public meta import Lean.Elab.Command
 public meta import Lean.Util.CollectAxioms

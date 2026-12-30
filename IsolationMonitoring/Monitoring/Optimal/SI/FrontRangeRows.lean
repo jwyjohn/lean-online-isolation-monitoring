@@ -21,7 +21,7 @@ This test separates old values from new values.
 
 namespace IsolationMonitoring.SI.Front
 
-open History Staleness Optimal Relation
+open History Staleness Optimal Relation OnlineChecker
 
 variable {K V d i j k v b : ℕ} {l : List (Arrival ℕ ℕ)}
 
@@ -32,7 +32,7 @@ theorem lag_probe (hl : Admissible.updateStale d l) (hs : ofTrace l ⊨ .si)
     (hf : ∀ c ∈ l, c.sid ≠ 1)
     (hb : ((versions l k).take d)[j]? = some b)
     (hv : ((versions l k).take d)[i+1]? = some v) :
-    let w := [readProbe 1 k b,readProbe 1 k v]
+    let w := [OnlineChecker.Probe.readProbe 1 k b, OnlineChecker.Probe.readProbe 1 k v]
     Admissible.updateStale d (l ++ w) ∧ (ofTrace (l ++ w) ⊨ .si ↔ i < j) := by
   have h := run_spec hl.1 hl.2
   cases he : (checker ℕ ℕ d).run l with

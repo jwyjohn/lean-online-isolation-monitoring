@@ -17,7 +17,7 @@ from SI to SER. The session limit on the measured prefix does not apply to the t
 namespace IsolationMonitoring.Optimal.SER.Window
 
 open History Staleness
-open SI.Front (readProbe)
+open OnlineChecker.Probe
 
 variable {I : Level} {d i j k v b : ℕ} {l : List (Arrival ℕ ℕ)}
 
@@ -29,7 +29,7 @@ theorem lag_probe (hi : Level.si ≤ I) (hl : Admissible.updateStale d l)
     (hs : ofTrace l ⊨ .ser) (hf : ∀ c ∈ l, c.sid ≠ 1)
     (hb : ((versions l k).take d)[j]? = some b)
     (hv : ((versions l k).take d)[i+1]? = some v) :
-    let w := [readProbe 1 k b,readProbe 1 k v]
+    let w := [readProbe 1 k b, readProbe 1 k v]
     Admissible.updateStale d (l ++ w) ∧ (ofTrace (l ++ w) ⊨ I ↔ i < j) := by
   have hp := SI.Front.lag_probe hl (hs.mono (Level.le_ser .si)) hf hb hv
   refine ⟨hp.1,fun he => hp.2.mp (he.mono hi),fun hij => ?_⟩

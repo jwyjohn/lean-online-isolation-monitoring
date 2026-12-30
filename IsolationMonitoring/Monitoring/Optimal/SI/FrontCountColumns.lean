@@ -44,8 +44,8 @@ private theorem target_valid (u : ℕ) {j : ℕ} (hj : j < d + 1) :
   | succ j => exact decide_eq_true (show j < d by omega)
 
 private theorem target_reach {u i j : ℕ} {a : TxnId} (hc : Chains l) (hij : i < j)
-    (h : Reach (graph l) a (Group l (targetRole u j))) :
-    Reach (graph l) a (Group l (targetRole u i)) := by
+    (h : _root_.IsolationMonitoring.Reach (graph l) a (Group l (targetRole u j))) :
+    _root_.IsolationMonitoring.Reach (graph l) a (Group l (targetRole u i)) := by
   cases j with
   | zero => omega
   | succ j =>

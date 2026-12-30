@@ -73,6 +73,7 @@ The suffix `*` selects all modules with the given prefix.
 | `Basic`, `SI/FrontClass`, `SER/WindowClass` | Lower bounds from one `SameFutures` class |
 | `Versions` | The value limit bounds the number of versions per key in a differentiated history |
 | `Comparison` | `WithinFactor`; a code from labels of inputs and a correct checker's code |
+| `StaleDisjoint` | No continuation in `stale d` separates inputs with disjoint windows |
 | `NoBlindOverwrite` | `Admissible.updateStale` and its conditions at depths zero and one |
 | `Bridge` | Read and update probes, written values and equal admissible continuations |
 | `LowerBound` | `SI.Within`, `SI.Front.RangeLimits`, zero bits for `d ≤ 1` and lower bounds |
@@ -107,7 +108,8 @@ The suffix `*` selects all modules with the given prefix.
 | `CC/WindowObserve`, `CC/WindowShieldIsolated` | Visible marks and `ExactRel` for isolated keys |
 | `CC/WindowShieldLimit`, `CC/WindowShieldComposition` | Limits of the restrictions at depth two |
 | `CC/WindowExact*` | CC query checker with exactness, bit bounds and checker comparisons |
-| `CC/WindowComparison` | `WithinFactor` for the CC, SI and SER window checkers |
+| `CC/WindowComparison` | `WithinFactor` for the CC query checker and window checker |
+| `SI/FrontComparison`, `SER/WindowComparison` | `WithinFactor` for the SI and SER checkers |
 | `SI/FrontCount*` | SI codes and bounds in the session, key, window and value limits |
 | `SI/FrontRange*` | SI schedules, chains of writers and bounds for value names |
 | `SI/FrontRangeCover`, `SI/FrontRangeProjection` | Imports for covers and table projections |
@@ -316,6 +318,7 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | Correctness, `ExactRel` and the ten comparisons | `Optimal.CC.Window.query_guarantees` |
 | Correctness, `ExactRel` and factor 135 | `Optimal.CC.Window.query_guarantees_withinFactor` |
 | `WithinFactor` 450000 for the CC window checker | `Optimal.CC.Window.All.withinFactor_all` |
+| The same on the larger union of ranges | `Optimal.CC.Window.All.withinFactor_extended` |
 | `WithinFactor` 2160 for the SI checker at every depth | `SI.Front.withinFactor_all` |
 | `WithinFactor` 2160 for the SER checker at every depth | `Optimal.SER.Window.withinFactor_all` |
 | Code from input labels and a correct checker's code | `OnlineChecker.usesBits_add_of_labels` |
@@ -1683,7 +1686,8 @@ and a code of `c * m + c'` bits for `C`.
   factor 135 and additive term 1 for `queryChecker d` on the classes `All.Within d K V S`,
   for all `K`, `V` and `S`.
 - For `2 ≤ d`, `All.withinFactor_all d` gives factor 450000 and additive term zero for
-  `windowChecker d` on the limits in `All.Limits d`.
+  `windowChecker d` on the limits in `All.Limits d`. `All.withinFactor_extended d` gives
+  the same factor on the limits in `All.ExtendedLimits d`.
 - `SI.Front.withinFactor_all d` and `Optimal.SER.Window.withinFactor_all d` give factor
   2160 and additive term zero for the two checkers `allDepthChecker d` on `updateStale d`,
   for the limits in `SI.Front.RangeLimits`.

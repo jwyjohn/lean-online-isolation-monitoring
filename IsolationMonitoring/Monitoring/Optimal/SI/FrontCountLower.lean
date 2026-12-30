@@ -130,7 +130,8 @@ private theorem round_successor (F : Choices d m) (t : Fin (d - 1)) (i : Fin m) 
 Then read version `t.val` of the key in the first group.
 This session lies outside the prefix limit when `S = 2 * m`. -/
 def roundProbe (t : Fin (d - 1)) (i j : Fin m) : List (Arrival ℕ ℕ) :=
-  [readProbe (2*m) (m+j.val) (t.val+1), readProbe (2*m) i.val t.val]
+  [OnlineChecker.Probe.readProbe (2*m) (m+j.val) (t.val+1),
+    OnlineChecker.Probe.readProbe (2*m) i.val t.val]
 
 /-- The probe is admissible after every input of the family. SI holds on the
 extension exactly when the selected bit is false. -/
@@ -158,7 +159,7 @@ theorem roundProbe_iff (F : Choices d m) (t : Fin (d - 1)) (i j : Fin m) :
     refine ⟨had, test.trans ?_⟩
     have hr : (Role.version (m+j.val) b).valid d = true := decide_eq_true (get_version hb).1
     rw [h.covers hq (List.getElem?_eq_some_iff.mp ha).1 hr]
-    have path : Reach (graph (rounds F d)) ⟨i.val,t.val+1⟩
+    have path : _root_.IsolationMonitoring.Reach (graph (rounds F d)) ⟨i.val,t.val+1⟩
         (Group (rounds F d) (.version (m+j.val) b)) ↔ F t i j = true := by
       rw [← path_bit F t i j]
       constructor

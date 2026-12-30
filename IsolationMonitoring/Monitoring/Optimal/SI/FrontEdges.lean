@@ -150,7 +150,8 @@ theorem graph_concat (hl : Latest l a) :
 The extension satisfies SI exactly when the arrival satisfies `Latest` and no child
 of a version that it reads reaches a predecessor of the arrival. -/
 theorem sat_concat (h : Chains l) (hac : Acyclic (graph l)) :
-    ofTrace (l ++ [a]) ⊨ .si ↔ Latest l a ∧ ¬ ∃ t, Target l a t ∧ Reach (graph l) t (Pred l a) := by
+    ofTrace (l ++ [a]) ⊨ .si ↔ Latest l a ∧
+      ¬ ∃ t, Target l a t ∧ _root_.IsolationMonitoring.Reach (graph l) t (Pred l a) := by
   rw [ha.sat_si_iff]
   change _ ∧ Acyclic (graph (l ++ [a])) ↔ _
   constructor

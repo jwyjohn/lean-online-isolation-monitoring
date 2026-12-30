@@ -28,7 +28,7 @@ variable {I : Level} {K V S i n x y b R : ℕ} {l w : List (Arrival ℕ ℕ)}
 
 /-- Session zero writes the first value at key `i` and updates it to the second value. -/
 def duo (i x y : ℕ) : List (Arrival ℕ ℕ) :=
-  [⟨0,⟨[.write i x]⟩⟩,updateProbe 0 i x y]
+  [⟨0,⟨[.write i x]⟩⟩,OnlineChecker.Probe.updateProbe 0 i x y]
 
 private theorem extend (hl : SI.Within 1 i V 1 l) {x y : Fin V} (hne : x ≠ y) :
     SI.Within 1 (i+1) V 1 (l ++ duo i x y) ∧
@@ -48,17 +48,19 @@ private theorem extend (hl : SI.Within 1 i V 1 l) {x y : Fin V} (hne : x ≠ y) 
     simp [versions_concat,ht,a,Txn.lastWrite,Txn.bufAux]
   have ha : Admissible.updateStale 1 (l ++ [a]) :=
     ⟨LowerBound.append_first hl.1.1 hn,fresh_concat.mpr ⟨hl.1.2,fun _ h => nomatch h⟩⟩
-  rw [show l ++ duo i x y = l ++ [a] ++ [updateProbe 0 i x.val y.val] by simp [a,duo]]
-  refine ⟨⟨admissible_update ha (by simp [he]) (by simp [he,Ne.symm (Fin.val_ne_of_ne hne)])
+  rw [show l ++ duo i x y = l ++ [a] ++ [OnlineChecker.Probe.updateProbe 0 i x.val y.val] by
+    simp [a,duo]]
+  refine ⟨⟨Admissible.updateStale.update_probe ha (by simp [he])
+    (by simp [he,Ne.symm (Fin.val_ne_of_ne hne)])
     0,?_⟩,?_,?_⟩
   · apply namesBelow_concat.mpr
     refine ⟨namesBelow_concat.mpr ⟨hl.2.mono le_rfl (Nat.le_succ _) le_rfl,by
-      simp [a,Op.key,Op.val]⟩,by simp [updateProbe,Op.key,Op.val]⟩
-  · rw [versions_concat,lastWrite_updateProbe,he]
+      simp [a,Op.key,Op.val]⟩,by simp [OnlineChecker.Probe.updateProbe,Op.key,Op.val]⟩
+  · rw [versions_concat,OnlineChecker.Probe.lastWrite_updateProbe,he]
     rfl
   · intro k hk
     have h₁ : ¬ a.txn.Writes k := fun h => hk.ne (List.mem_singleton.mp h)
-    have h₂ : ¬ (updateProbe 0 i x.val y.val).txn.Writes k :=
+    have h₂ : ¬ (OnlineChecker.Probe.updateProbe 0 i x.val y.val).txn.Writes k :=
       fun h => hk.ne (List.mem_singleton.mp h)
     rw [versions_concat,versions_concat,Txn.lastWrite_eq_none.mpr h₁,
       Txn.lastWrite_eq_none.mpr h₂]
@@ -67,11 +69,11 @@ private theorem extend (hl : SI.Within 1 i V 1 l) {x y : Fin V} (hne : x ≠ y) 
 private theorem separate (hi : Level.si ≤ I) (C : OnlineChecker ℕ ℕ)
     (hc : C.Monitors I (Admissible.updateStale 2))
     (hl : SI.Within 1 K V 1 l) (hv : versions l i = [y,x]) :
-    C.verdict (C.step (C.run l) (readProbe 0 i x)) ≠
-      C.verdict (C.step (C.run l) (readProbe 0 i y)) := by
+    C.verdict (C.step (C.run l) (OnlineChecker.Probe.readProbe 0 i x)) ≠
+      C.verdict (C.step (C.run l) (OnlineChecker.Probe.readProbe 0 i y)) := by
   have ha : Admissible.updateStale 2 l := ⟨hl.1.1,hl.1.2.mono (by decide)⟩
-  have hy : Admissible.updateStale 1 (l ++ [readProbe 0 i y]) :=
-    (admissible_read hl.1).mpr (by simp [hv])
+  have hy : Admissible.updateStale 1 (l ++ [OnlineChecker.Probe.readProbe 0 i y]) :=
+    (Admissible.updateStale.read_iff hl.1).mpr (by simp [hv])
   have ht := (hc _ ⟨hy.1,hy.2.mono (by decide)⟩).mpr
     (sat_of_fresh_one I hy.1.writerFirst.1 hy.2)
   simp only [verdictAfter,run_concat] at ht
@@ -135,7 +137,8 @@ private theorem colors (hi : Level.si ≤ I) (hc : C.Monitors I (Admissible.upda
     (hu : ∀ x y : Fin V, x ≠ y → ∃ z ∈ u, ∃ w ∈ tails V (i+1) n,
       w.foldl C.step (C.run (l ++ duo i x y)) = z) : V ≤ 2 ^ u.card := by
   classical
-  let color (x : Fin V) (z : ↥u) := C.verdict (C.step z.val (readProbe 0 i x.val))
+  let color (x : Fin V) (z : ↥u) :=
+    C.verdict (C.step z.val (OnlineChecker.Probe.readProbe 0 i x.val))
   have inj : Function.Injective color := by
     intro x y he
     by_contra hne
@@ -193,7 +196,7 @@ private theorem count [DecidableEq C.State] (hi : Level.si ≤ I)
       have h := (ih (extend hl hne).1 (by omega)).1
       simpa only [t,run_append _ (l ++ duo i x y)] using h
     have hU : U.Nonempty := ⟨_,mem_image.mpr ⟨[],empty_mem,rfl⟩⟩
-    obtain ⟨u,hu,hit⟩ := hit_all hU hr s t ht big
+    obtain ⟨u,hu,hit⟩ := Cover.hit_all hU hr s t ht big
       ((card_le_card (filter_subset _ _)).trans upper)
     refine hv.not_ge ((colors (n := n) C hi hc hl u ?_).trans
       (Nat.pow_le_pow_right Nat.zero_lt_two hu))
@@ -209,7 +212,7 @@ theorem pair_card_of_le (hi : Level.si ≤ I) (hc : C.Monitors I (Admissible.upd
     (hv : 2^(R*(b+1)) < V) : R^K ≤ 2^b := by
   classical
   have h := count (n := K) (i := 0) (l := []) C hi hc hh hs hr hv
-    (within_nil 1 0 V 1) (Nat.zero_add _)
+    (SI.Within.nil 1 0 V 1) (Nat.zero_add _)
   exact h.1.trans h.2
 
 /-- At depth two and with at least one session, suppose a checker correct for SI

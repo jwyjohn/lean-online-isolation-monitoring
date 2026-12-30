@@ -31,7 +31,7 @@ file gives two statements about the arrival order.
 
 @[expose] public section
 
-namespace IsolationMonitoring.SI.Front
+namespace IsolationMonitoring.Staleness
 
 /-- A checker with one state that accepts every input. -/
 def unitChecker (κ ν : Type) : OnlineChecker κ ν where
@@ -39,6 +39,13 @@ def unitChecker (κ ν : Type) : OnlineChecker κ ν where
   init := ()
   step _ _ := ()
   verdict _ := true
+
+end IsolationMonitoring.Staleness
+
+namespace IsolationMonitoring.SI.Front
+
+/-- Alias of `IsolationMonitoring.Staleness.unitChecker`. -/
+alias unitChecker := IsolationMonitoring.Staleness.unitChecker
 
 end IsolationMonitoring.SI.Front
 
@@ -158,7 +165,7 @@ theorem serialOrder_arrivalIds (h : Admissible.stale 1 l) :
 /-- For each level, the checker that always accepts is correct on the inputs with arrival
 staleness 1. -/
 theorem trivial_monitors_stale_one (I : Level) :
-    (SI.Front.unitChecker κ ν).Monitors I (Admissible.stale 1) :=
+    (unitChecker κ ν).Monitors I (Admissible.stale 1) :=
   fun _ hl => ⟨fun _ => sat_of_fresh_one I hl.differentiated hl.2, fun _ => rfl⟩
 
 end IsolationMonitoring.Staleness

@@ -123,9 +123,11 @@ variable {a : Layout d K S L}
 a later position on the chain reaches the group. -/
 theorem Placed.exists_cut (_h : Placed l a) (p : Fin (2*S)) (g : TxnId → Prop) :
     ∃ c : Fin (L+1), ∀ i : Fin L, i.val < c.val ↔
-      ∃ j t, i ≤ j ∧ AtPos l a p j t ∧ Reach (graph l) t g := by
+      ∃ j t, i ≤ j ∧ AtPos l a p j t ∧
+        _root_.IsolationMonitoring.Reach (graph l) t g := by
   classical
-  let s := Finset.univ.filter fun j : Fin L => ∃ t, AtPos l a p j t ∧ Reach (graph l) t g
+  let s := Finset.univ.filter fun j : Fin L =>
+    ∃ t, AtPos l a p j t ∧ _root_.IsolationMonitoring.Reach (graph l) t g
   refine ⟨⟨s.sup fun j => j.val + 1,
     Nat.lt_succ_of_le (Finset.sup_le fun j _ => j.isLt)⟩, fun i => ?_⟩
   simp only [Finset.lt_sup_iff, s, Finset.mem_filter, Finset.mem_univ, true_and,
@@ -135,7 +137,8 @@ theorem Placed.exists_cut (_h : Placed l a) (p : Fin (2*S)) (g : TxnId → Prop)
 
 /-- A cut on the chain gives the path test at each occupied position. -/
 theorem Placed.cut_iff (h : Placed l a) {p i t} (ht : AtPos l a p i t) (g : TxnId → Prop) :
-    i.val < (h.exists_cut p g).choose.val ↔ Reach (graph l) t g := by
+    i.val < (h.exists_cut p g).choose.val ↔
+      _root_.IsolationMonitoring.Reach (graph l) t g := by
   rw [(h.exists_cut p g).choose_spec]
   exact ⟨fun ⟨_, _, he, hu, v, hv, hg⟩ => ⟨v, (h.path ht hu he).trans hv, hg⟩,
     fun he => ⟨i, t, le_rfl, ht, he⟩⟩

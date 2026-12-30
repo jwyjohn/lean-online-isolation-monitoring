@@ -24,6 +24,7 @@ The inputs use session 0. The probes use session 1.
 namespace IsolationMonitoring.SI.Front
 
 open History Staleness Optimal OnlineChecker
+open IsolationMonitoring.Projection (Table Avoids two_codes)
 
 variable {q a K V S d : ℕ} {I : Level}
 
@@ -124,7 +125,8 @@ private theorem within_first (x : Table (Coord K q) a) (hv : q*(a+2) < V) (hs : 
     | nil => exact List.prefix_refl _
     | cons r rs ih => exact ih.trans (List.prefix_append _ _)
   have h := hp (freshRows ∅ x)
-  exact (within_both (x := x) (y := x) (s := ∅) (by simp [Avoids]) hv hs hd).of_prefix h
+  exact (within_both (x := x) (y := x) (s := ∅)
+    (by simp [Avoids]) hv hs hd).of_prefix h
 
 private theorem packed_get (f : Coord K q → ℕ) (k : Fin K) (i : Fin q) :
     ((pack f).map fun r => r k)[i.val]? = some (letter i (f (k,i))) := by
@@ -137,7 +139,7 @@ def LagTest (I : Level) (d : ℕ) : Prop :=
   ∀ {l : List (Arrival ℕ ℕ)} {i j k v b : ℕ},
     Admissible.updateStale d l → ofTrace l ⊨ .ser → (∀ c ∈ l, c.sid ≠ 1) →
     ((versions l k).take d)[j]? = some b → ((versions l k).take d)[i+1]? = some v →
-    let w := [readProbe 1 k b,readProbe 1 k v]
+    let w := [OnlineChecker.Probe.readProbe 1 k b, OnlineChecker.Probe.readProbe 1 k v]
     Admissible.updateStale d (l ++ w) ∧ (ofTrace (l ++ w) ⊨ I ↔ i < j)
 
 private theorem separate (lag : LagTest I d)
@@ -147,7 +149,8 @@ private theorem separate (lag : LagTest I d)
       (trace (both x s y)) (trace (both w s z)) := by
   obtain ⟨k,i⟩ := j
   let v := letter i (y (k,i)).val
-  let probe := [readProbe 1 k.val v,readProbe 1 k.val 0]
+  let probe := [OnlineChecker.Probe.readProbe 1 k.val v,
+    OnlineChecker.Probe.readProbe 1 k.val 0]
   have test {x y : Table (Coord K q) a} (h : Avoids s x y) (b : ℕ)
       (hget : ((both x s y).map fun r => r k)[b]? = some v) :
       Admissible.updateStale d (trace (both x s y) ++ probe) ∧

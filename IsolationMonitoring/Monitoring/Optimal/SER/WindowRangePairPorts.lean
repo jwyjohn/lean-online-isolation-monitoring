@@ -19,7 +19,7 @@ version has a second read. Its first transaction precedes this second read.
 namespace IsolationMonitoring.Optimal.SER.Window.Pair
 
 open History Staleness Relation Admissible
-open SI.Front (Role Writer Group Reach graph)
+open SI.Front (Role Writer Group graph)
 
 variable {l : List (Arrival ℕ ℕ)} {σ : State} {c : Core} {x y : TxnId}
   {u v i : ℕ} {r : Role ℕ} {q : Src}
@@ -56,8 +56,10 @@ private theorem first_path (hl : updateStale 2 l) (h : Inv 2 l σ c) (hy : y ∈
 
 private theorem readers (hl : updateStale 2 l) (h : Inv 2 l σ c)
     (hv : ((u,v),0) ∈ σ.slots) :
-    Reach (graph (expand l)) (first x) (Group (expand l) (.readers u)) ↔
-      Reach (ofTrace l).toAbs.serGraph x (Source (ofTrace l) (.rg (u,v))) := by
+    _root_.IsolationMonitoring.Reach (graph (expand l)) (first x)
+        (Group (expand l) (.readers u)) ↔
+      _root_.IsolationMonitoring.Reach (ofTrace l).toAbs.serGraph x
+        (Source (ofTrace l) (.rg (u,v))) := by
   obtain ⟨w,hw,hw'⟩ := slot_writer hl h hv
   have hn : ¬ ∃ t, Target (ofTrace l) (u,v) t :=
     fun e => Nat.lt_irrefl 0 ((h.closed hv).mp ((h.model.closed _).mpr e))
@@ -92,8 +94,9 @@ is valid and the port is active. For each transaction, an SI path from its first
 copy to the label exists exactly when a SER path to the port exists. -/
 theorem label_spec (hl : updateStale 2 l) (h : Inv 2 l σ c) (hr : r ∈ labels σ q) :
     r.valid 2 = true ∧ active σ.live q = true ∧
-    (Reach (graph (expand l)) (first x) (Group (expand l) r) ↔
-      Reach (ofTrace l).toAbs.serGraph x (Source (ofTrace l) q)) := by
+    (_root_.IsolationMonitoring.Reach (graph (expand l)) (first x) (Group (expand l) r) ↔
+      _root_.IsolationMonitoring.Reach (ofTrace l).toAbs.serGraph x
+        (Source (ofTrace l) q)) := by
   cases q with
   | sess s =>
     obtain rfl := Finset.mem_singleton.mp hr

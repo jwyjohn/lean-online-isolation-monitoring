@@ -17,7 +17,7 @@ The theorem `hit_all` gives this bound for each such family.
 
 @[expose] public section
 
-namespace IsolationMonitoring.SI.Front.Pair
+namespace IsolationMonitoring.Cover
 
 open Finset
 
@@ -99,5 +99,12 @@ theorem hit_all (hT : T.Nonempty) (hr : 0 < R) (s : Finset β) (t : β → Finse
       · obtain ⟨x,hx,hx'⟩ := hg i hm
         exact ⟨x,mem_union_left _ hx,hx'⟩
       · exact ⟨x,mem_union_right _ hx,hx'⟩
+
+end IsolationMonitoring.Cover
+
+namespace IsolationMonitoring.SI.Front.Pair
+
+/-- Alias of `IsolationMonitoring.Cover.hit_all`. -/
+alias hit_all := IsolationMonitoring.Cover.hit_all
 
 end IsolationMonitoring.SI.Front.Pair

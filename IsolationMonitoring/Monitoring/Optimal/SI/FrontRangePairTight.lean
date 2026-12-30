@@ -106,7 +106,7 @@ states of `pairChecker` uses at most 1880 times the lower bound on `SI.Within 2 
 Each comparison checker must be correct for SI on all of `Admissible.updateStale 2`. -/
 theorem tightBits_pair :
     pairChecker.TightBits .si (Admissible.updateStale 2)
-      (fun p : RangeLimits => SI.Within 2 p.val.2.1 p.val.2.2 p.val.1)
+      (fun p : SI.Within.RangeLimits => SI.Within 2 p.val.2.1 p.val.2.2 p.val.1)
       (fun p => lowerBits p.val.2.1 p.val.2.2 p.val.1) 1880 0 := by
   constructor
   · rintro ⟨⟨S,K,V⟩,hs,hk,hv⟩

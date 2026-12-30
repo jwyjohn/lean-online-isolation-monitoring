@@ -176,12 +176,12 @@ comparison with `lowerBits` to bounds in terms of `growth`. The lower bound on
 theorem growth_spec_of {C : OnlineChecker ℕ ℕ} {I : Level} (hd : 2 ≤ d)
     (hk : 1 ≤ K) (hs : 1 ≤ S) (hv : 2 ≤ V)
     (h : C.Monitors I (Admissible.updateStale d) ∧ C.TightBits I (Admissible.updateStale d)
-      (fun p : RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1)
+      (fun p : SI.Within.RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1)
       (fun p => lowerBits d p.val.2.1 p.val.2.2 p.val.1) 2160 0) :
     C.Monitors I (Admissible.updateStale d) ∧
     C.UsesBits (SI.Within d K V S) (2160 * growth d K V S) ∧
     NeedsBits I (Admissible.updateStale d) (SI.Within d K V S) ((growth d K V S+562)/563) := by
-  let p : RangeLimits := ⟨(S,K,V),hs,hk,hv⟩
+  let p : SI.Within.RangeLimits := ⟨(S,K,V),hs,hk,hv⟩
   obtain ⟨hm,hu,hl⟩ := h
   obtain ⟨h₁,h₂⟩ := growth_bounds hd hk hs hv
   refine ⟨hm,(hu p).mono_bits (Nat.mul_le_mul_left 2160 h₁),fun C hc b hh => ?_⟩

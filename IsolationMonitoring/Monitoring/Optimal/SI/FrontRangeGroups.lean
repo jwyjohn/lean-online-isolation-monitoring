@@ -88,7 +88,8 @@ theorem cut_lt (s : Fin S) (i : Fin B) : cutKey s i < B*S := by
 private theorem cut_hit (F : Cuts B m S) (hd : 2 ≤ d)
     (s : Fin S) (i : Fin B) (j : Fin m) :
     let A := cutSchedule d F
-    Reach (graph A.trace) (A.pos (cutKey s i) 1) (Group A.trace (.readers (B*S+j.val))) ↔
+    _root_.IsolationMonitoring.Reach (graph A.trace) (A.pos (cutKey s i) 1)
+      (Group A.trace (.readers (B*S+j.val))) ↔
       i.val < (F s j).val := by
   let A := cutSchedule d F
   let u := B*S+j.val
@@ -104,7 +105,8 @@ private theorem cut_hit (F : Cuts B m S) (hd : 2 ≤ d)
       A.count k ≤ v+1 ∧ (A.pos k v).idx = 0 := by
     obtain ⟨hk,_,_⟩ := cut_extra he
     simp [A,cutSchedule,Nat.not_lt.mpr hk]
-  change Reach (graph A.trace) (A.pos (cutKey s i) 1) (Group A.trace (.readers u)) ↔ _
+  change _root_.IsolationMonitoring.Reach (graph A.trace) (A.pos (cutKey s i) 1)
+    (Group A.trace (.readers u)) ↔ _
   rw [hx]
   constructor
   · rintro ⟨w,hp,hw' | ⟨a,t,_,hr,he⟩⟩
@@ -146,7 +148,7 @@ theorem distinguishable_cuts (hd : 2 ≤ d) {F G : Cuts B m S} (hne : F ≠ G) :
   by_contra hn
   apply hne
   funext s j
-  apply cut_unique
+  apply Fin.ext_of_lt_iff
   intro i
   have hk : cutKey s i < B*S+m := (cut_lt s i).trans_le (Nat.le_add_right _ _)
   have hu : B*S+j.val < B*S+m := by omega

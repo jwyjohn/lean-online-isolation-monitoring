@@ -1063,7 +1063,7 @@ accepts is correct on all of `Admissible.updateStale 1` for every level.
 -/
 theorem not_needsBits_one (I : Level) (K V S : ℕ) :
     ¬ NeedsBits I (Admissible.updateStale 1) (SI.Within 1 K V S) 1 := by
-  rw [SI.Front.needsBits_small_iff I le_rfl]
+  rw [OnlineChecker.needsBits_small_iff I le_rfl]
   exact Nat.one_ne_zero
 
 end IsolationMonitoring.Optimal.LowerBound

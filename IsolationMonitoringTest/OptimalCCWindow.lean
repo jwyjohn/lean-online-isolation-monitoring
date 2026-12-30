@@ -60,6 +60,10 @@ example : (windowChecker 2).WithinFactor .cc (Admissible.stale 2)
     (fun p : All.Limits 2 => All.Within 2 p.val.2.1 p.val.2.2 p.val.1) 450000 0 :=
   All.withinFactor_all 2 (by decide)
 
+example : (windowChecker 2).WithinFactor .cc (Admissible.stale 2)
+    (fun p : All.ExtendedLimits 2 => All.Within 2 p.val.2.1 p.val.2.2 p.val.1) 450000 0 :=
+  All.withinFactor_extended 2 (by decide)
+
 /-- Each prefix is admissible and gives the same verdict as reference saturation. -/
 def agrees (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
   l.inits.all fun p => Staleness.isStale d p &&

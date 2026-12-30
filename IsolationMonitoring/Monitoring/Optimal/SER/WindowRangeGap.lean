@@ -36,7 +36,7 @@ theorem front_values_card (hd : 1 ≤ d) (hs : 1 ≤ S)
     (hh : (checker d).UsesBits (SI.Within d K V S) b) : V^K ≤ 2^b := by
   refine SI.Front.card_of_row hd hs hh fun x y hw hw' he => ?_
   have ha : ((checker d).run (singleRow x) : Option State).isSome :=
-    (monitors d _ hw.1).mpr (SI.Front.sat_small .ser le_rfl (one_row x).1)
+    (monitors d _ hw.1).mpr (Admissible.sat_small .ser le_rfl (one_row x).1)
   obtain ⟨σ,hσ⟩ := Option.isSome_iff_exists.mp ha
   obtain ⟨_,hx⟩ := inv_run hw.1 hσ
   obtain ⟨_,hy⟩ := inv_run hw'.1 (he.symm.trans hσ)

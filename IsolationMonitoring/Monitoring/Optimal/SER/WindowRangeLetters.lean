@@ -16,7 +16,7 @@ on `SI.Within d K V S` to checkers correct on all of `Admissible.updateStale d`.
 namespace IsolationMonitoring.Optimal.SER.Window
 
 open History Staleness OnlineChecker
-open SI.Front (Table Avoids)
+open IsolationMonitoring.Projection (Table Avoids)
 open SI.Front.Rows
 
 variable {I : Level} {q a K V S d : ℕ}

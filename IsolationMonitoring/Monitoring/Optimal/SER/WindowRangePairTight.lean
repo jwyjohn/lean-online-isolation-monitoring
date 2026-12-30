@@ -21,7 +21,7 @@ It combines the tag cost with the bound for few sessions or the joint bound.
 namespace IsolationMonitoring.Optimal.SER.Window.Pair
 
 open OnlineChecker
-open SI.Front (RangeLimits fewBits jointBits)
+open SI.Front (fewBits jointBits)
 open SI.Front.Pair (tagBits lowerBits)
 
 variable {K V S b : ℕ}
@@ -46,7 +46,7 @@ theorem needsBits_tags (K V S : ℕ) (hv : 2 ≤ V) (hs : 1 ≤ S) :
 correct for SER on `Admissible.updateStale 2`. -/
 theorem tightBits_pair :
     pairChecker.TightBits .ser (Admissible.updateStale 2)
-      (fun p : RangeLimits => SI.Within 2 p.val.2.1 p.val.2.2 p.val.1)
+      (fun p : SI.Within.RangeLimits => SI.Within 2 p.val.2.1 p.val.2.2 p.val.1)
       (fun p => lowerBits p.val.2.1 p.val.2.2 p.val.1) 1880 0 := by
   refine ⟨fun p => usesBits_of_pair (SI.Front.Pair.tightBits_pair.1 p),?_⟩
   rintro ⟨⟨S,K,V⟩,hs,hk,hv⟩ C hc b hh

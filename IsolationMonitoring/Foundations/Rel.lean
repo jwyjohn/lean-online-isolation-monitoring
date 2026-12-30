@@ -273,11 +273,11 @@ theorem acyclic_extra {τ : Type*} {co base extra : τ → τ → Prop} [IsStric
   obtain ⟨z, hyz, hzx⟩ := TransGen.head'_iff.mp h'
   exact Std.Irrefl.irrefl y ((path y z x (hyz.resolve_right (hn _ _ _ h)) hzx).2 y h)
 
-namespace SI.Front
-
 open Relation
 
 variable {α : Type*} {R : α → α → Prop} {Q : α → Prop} {x y : α}
+
+/-! ### Reachability into a set -/
 
 /-- There is a path of length zero or more from `x` to a node in `Q`. -/
 def Reach (R : α → α → Prop) (x : α) (Q : α → Prop) : Prop :=
@@ -292,12 +292,30 @@ theorem Reach.of_path (h : Reach R y Q) (p : ReflTransGen R x y) : Reach R x Q :
   exact ⟨z, p.trans hz, hq⟩
 
 /-- A node reaches a union exactly when it reaches at least one of the two sets. -/
-theorem reach_or {Q' : α → Prop} : Reach R x (fun y => Q y ∨ Q' y) ↔
+theorem Reach.or {Q' : α → Prop} : Reach R x (fun y => Q y ∨ Q' y) ↔
     Reach R x Q ∨ Reach R x Q' := by
   simp only [Reach, and_or_left, exists_or]
 
 /-- A path to a singleton ends at its only member. -/
-theorem reach_single : Reach R x (fun u => u = y) ↔ ReflTransGen R x y := by simp [Reach]
+theorem Reach.single : Reach R x (fun u => u = y) ↔ ReflTransGen R x y := by simp [Reach]
+
+namespace SI.Front
+
+/-- Alias of `IsolationMonitoring.Reach`. -/
+abbrev Reach (R : α → α → Prop) (x : α) (Q : α → Prop) : Prop :=
+  IsolationMonitoring.Reach R x Q
+
+/-- Alias of `IsolationMonitoring.Reach.self`. -/
+alias Reach.self := IsolationMonitoring.Reach.self
+
+/-- Alias of `IsolationMonitoring.Reach.of_path`. -/
+alias Reach.of_path := IsolationMonitoring.Reach.of_path
+
+/-- Alias of `IsolationMonitoring.Reach.or`. -/
+alias reach_or := IsolationMonitoring.Reach.or
+
+/-- Alias of `IsolationMonitoring.Reach.single`. -/
+alias reach_single := IsolationMonitoring.Reach.single
 
 end SI.Front
 

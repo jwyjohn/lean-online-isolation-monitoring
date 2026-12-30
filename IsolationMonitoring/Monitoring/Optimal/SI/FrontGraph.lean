@@ -59,26 +59,28 @@ theorem old_into (p : ReflTransGen R x n) : x = n := (h.toChange.eq_of_end p).sy
 node. One edge from a predecessor to a target suffices for the second case. -/
 theorem transGen_extend :
     TransGen (extend R P T B n) x y ↔
-      TransGen R x y ∨ (Reach R x P ∧ ∃ t, T t ∧ ReflTransGen R t y) ∨
-        ((Reach R x P ∨ Reach R x B) ∧ y = n) := by
+      TransGen R x y ∨ (_root_.IsolationMonitoring.Reach R x P ∧
+        ∃ t, T t ∧ ReflTransGen R t y) ∨
+        ((_root_.IsolationMonitoring.Reach R x P ∨ _root_.IsolationMonitoring.Reach R x B) ∧
+          y = n) := by
   have c := h.toChange
   constructor
   · intro p
     rcases c.split p with ho | ⟨⟨u, hu, pu⟩, ht⟩ | ⟨⟨u, hu, pu⟩, he⟩
     · exact .inl ho
     · exact .inr (.inl ⟨⟨u, pu, hu⟩, ht⟩)
-    · exact .inr (.inr ⟨reach_or.mp ⟨u, pu, hu⟩, he⟩)
+    · exact .inr (.inr ⟨_root_.IsolationMonitoring.Reach.or.mp ⟨u, pu, hu⟩, he⟩)
   · rintro (p | ⟨⟨z, p, hp⟩, t, ht, q⟩ | ⟨hp, rfl⟩)
     · exact TransGen.mono c.mono _ _ p
     · exact (TransGen.tail' (ReflTransGen.mono c.mono _ _ p) (c.cross hp ht)).trans_left
         (ReflTransGen.mono c.mono _ _ q)
-    · obtain ⟨z, p, he⟩ := reach_or.mpr hp
+    · obtain ⟨z, p, he⟩ := _root_.IsolationMonitoring.Reach.or.mpr hp
       exact TransGen.tail' (ReflTransGen.mono c.mono _ _ p) (c.into he)
 
 /-- In the absence of an old cycle, a cycle exists exactly when an old target reaches
 a predecessor. -/
 theorem acyclic_extend (hac : Acyclic R) :
-    Acyclic (extend R P T B n) ↔ ¬ ∃ t, T t ∧ Reach R t P := by
+    Acyclic (extend R P T B n) ↔ ¬ ∃ t, T t ∧ _root_.IsolationMonitoring.Reach R t P := by
   rw [h.toChange.acyclic_iff hac]
   apply not_congr
   exact ⟨fun ⟨t, u, ht, hu, p⟩ => ⟨t, ht, u, p, hu⟩,
@@ -86,12 +88,14 @@ theorem acyclic_extend (hac : Acyclic R) :
 
 /-- A path to an old target uses only old edges, or goes from a predecessor to a target. -/
 theorem reach_old (hq : ¬ Q n) :
-    Reach (extend R P T B n) x Q ↔ Reach R x Q ∨
-      (Reach R x P ∧ ∃ t, T t ∧ Reach R t Q) := by
+    _root_.IsolationMonitoring.Reach (extend R P T B n) x Q ↔
+      _root_.IsolationMonitoring.Reach R x Q ∨
+      (_root_.IsolationMonitoring.Reach R x P ∧
+        ∃ t, T t ∧ _root_.IsolationMonitoring.Reach R t Q) := by
   constructor
   · rintro ⟨y, p, hy⟩
     rcases reflTransGen_iff_eq_or_transGen.mp p with rfl | p
-    · exact Or.inl (Reach.self hy)
+    · exact Or.inl (_root_.IsolationMonitoring.Reach.self hy)
     rcases h.transGen_extend.mp p with p | ⟨hp, t, ht, p⟩ | ⟨_, rfl⟩
     · exact Or.inl ⟨y, p.to_reflTransGen, hy⟩
     · exact Or.inr ⟨hp, t, ht, y, p, hy⟩
@@ -101,14 +105,17 @@ theorem reach_old (hq : ¬ Q n) :
     · exact ⟨y, (h.transGen_extend.mpr (Or.inr (Or.inl ⟨hp, t, ht, p⟩))).to_reflTransGen, hy⟩
 
 /-- A node reaches some member of `P` after the extension exactly when it did before. -/
-theorem reach_pred : Reach (extend R P T B n) x P ↔ Reach R x P := by
+theorem reach_pred : _root_.IsolationMonitoring.Reach (extend R P T B n) x P ↔
+    _root_.IsolationMonitoring.Reach R x P := by
   rw [h.reach_old h.pred]
   exact ⟨fun he => he.elim id And.left, Or.inl⟩
 
 /-- Each nonempty path to the new node starts with an old path to either kind of
 predecessor. -/
 theorem reach_new :
-    ReflTransGen (extend R P T B n) x n ↔ x = n ∨ Reach R x P ∨ Reach R x B := by
+    ReflTransGen (extend R P T B n) x n ↔
+      x = n ∨ _root_.IsolationMonitoring.Reach R x P ∨
+        _root_.IsolationMonitoring.Reach R x B := by
   rw [reflTransGen_iff_eq_or_transGen, h.transGen_extend]
   constructor
   · rintro (rfl | p | ⟨hp, _⟩ | ⟨he, _⟩)

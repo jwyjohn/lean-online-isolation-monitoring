@@ -26,7 +26,7 @@ the writers of each key form a chain. This file defines graphs for SI and SER.
 * `Admissible.resolvedUpdate`: the same condition for the inputs without a late writer. The
   external read of the key has a writer among the earlier arrivals.
 * `Admissible.updateStale d` combines `noBlindOverwrite` with arrival staleness `d`.
-  The theorems `SI.Front.updateStale_zero_iff` and `SI.Front.updateStale_one_iff`
+  The theorems `Admissible.updateStale_zero_iff` and `Admissible.updateStale_one_iff`
   describe this promise at depths zero and one.
 
 ## Main statements
@@ -380,7 +380,7 @@ theorem updateStale.of_prefix {d : ℕ} {l p : List (Arrival κ ν)}
 
 end Admissible
 
-namespace SI.Front
+namespace Admissible
 
 open History Staleness Admissible OnlineChecker
 
@@ -425,6 +425,16 @@ theorem updateStale_one_iff :
       ∀ p a, p ++ [a] <+: l → ∀ kv ∈ a.txn.extReads,
         (versions p kv.1).head? = some kv.2 := by
   simp only [updateStale, Fresh, List.take_one, Option.mem_toList]
+
+end Admissible
+
+namespace SI.Front
+
+/-- Alias of `IsolationMonitoring.Admissible.updateStale_zero_iff`. -/
+alias updateStale_zero_iff := IsolationMonitoring.Admissible.updateStale_zero_iff
+
+/-- Alias of `IsolationMonitoring.Admissible.updateStale_one_iff`. -/
+alias updateStale_one_iff := IsolationMonitoring.Admissible.updateStale_one_iff
 
 end SI.Front
 

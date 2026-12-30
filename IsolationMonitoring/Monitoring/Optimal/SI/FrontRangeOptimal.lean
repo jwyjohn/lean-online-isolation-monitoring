@@ -39,7 +39,7 @@ on `SI.Within d K V S`. Every checker correct for SI on the full promise needs a
 theorem monitors_tightBits (d : ℕ) (hd : 2 ≤ d) :
     (rangeChecker d).Monitors .si (Admissible.updateStale d) ∧
       (rangeChecker d).TightBits .si (Admissible.updateStale d)
-        (fun p : RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1)
+        (fun p : SI.Within.RangeLimits => SI.Within d p.val.2.1 p.val.2.2 p.val.1)
         (fun p => lowerBits d p.val.2.1 p.val.2.2 p.val.1) 2160 0 := by
   rcases eq_or_lt_of_le hd with rfl | h
   · simp only [rangeChecker,lowerBits,ite_true]

@@ -31,7 +31,7 @@ preserves SER and gives an input in `SI.Within 1 (i+n) V 1`. -/
 theorem sat_tail (hl : SI.Within 1 i V 1 l) (hw : w ∈ tails V i n) :
     SI.Within 1 (i+n) V 1 (l ++ w) ∧ ofTrace (l ++ w) ⊨ .ser := by
   have h := (SI.Front.Pair.tail_spec hl hw).1
-  exact ⟨h,SI.Front.sat_small .ser le_rfl h.1⟩
+  exact ⟨h,Admissible.sat_small .ser le_rfl h.1⟩
 
 variable (C : OnlineChecker ℕ ℕ)
 

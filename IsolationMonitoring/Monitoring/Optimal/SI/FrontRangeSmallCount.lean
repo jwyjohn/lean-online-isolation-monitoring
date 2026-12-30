@@ -34,7 +34,7 @@ private theorem successful (hd : d ≤ 1) (hl : updateStale d l) :
   cases he : (checker ℕ ℕ d).run l with
   | none =>
     rw [he] at h
-    exact (h (sat_small .si hd hl)).elim
+    exact (h (Admissible.sat_small .si hd hl)).elim
   | some σ =>
     rw [he] at h
     exact ⟨σ, rfl, h⟩
@@ -61,7 +61,7 @@ theorem ncard_front_zero (K V S : ℕ) :
   · rintro ⟨l, hl, rfl⟩
     exact run_zero hl.1
   · rintro (rfl : σ = some Core.empty)
-    exact ⟨[], within_nil _ _ _ _, rfl⟩
+    exact ⟨[], SI.Within.nil _ _ _ _, rfl⟩
 
 /-- At depth zero the SI front checker needs zero bits on all admissible inputs. -/
 theorem usesBits_front_zero :
@@ -91,7 +91,7 @@ private theorem realize (hs : 1 ≤ S) (x : Fin K → Option (Fin V)) (t : Finse
     ∃ l, SI.Within 1 K V S l ∧ ∀ k : Fin K,
       (versions l k.val).head? = if k ∈ t then (x k).map Fin.val else none := by
   induction t using Finset.induction_on with
-  | empty => exact ⟨[], within_nil _ _ _ _, by simp⟩
+  | empty => exact ⟨[], SI.Within.nil _ _ _ _, by simp⟩
   | @insert i t hi ih =>
     obtain ⟨l, hl, he⟩ := ih
     cases hv : x i with
@@ -138,7 +138,7 @@ theorem ncard_front_one (K V S : ℕ) :
       refine ⟨fun hl => List.eq_nil_iff_forall_not_mem.mpr fun a ha =>
         Nat.not_lt_zero _ (hl.2 a ha).1, ?_⟩
       rintro (rfl : l = [])
-      exact within_nil _ _ _ _
+      exact SI.Within.nil _ _ _ _
     rw [h, Set.image_singleton, Set.ncard_singleton]
   · rename_i hs
     refine (latestCode_bijOn K V (Nat.pos_of_ne_zero hs)).ncard_eq.trans ?_
@@ -173,8 +173,9 @@ theorem not_tightBits_one (hk : 1 ≤ K) (hs : 1 ≤ S)
       (fun v : {V : ℕ // 2 ≤ V} => SI.Within 1 K v.val S) L c c' := by
   intro h
   let V := 2^c' + 2
-  have hu := h.usesBits (n := ⟨V, Nat.le_add_left _ _⟩) (monitors_unit .si le_rfl)
-    (usesBits_unit _)
+  have hu := h.usesBits (n := ⟨V, Nat.le_add_left _ _⟩)
+    (OnlineChecker.monitors_unit .si le_rfl)
+    (OnlineChecker.usesBits_unit _)
   rw [Nat.mul_zero, Nat.zero_add, usesBits_front_one_iff hs,
     Nat.clog_le_iff_le_pow Nat.one_lt_two] at hu
   have he : V+1 ≤ (V+1)^K := by simpa using Nat.pow_le_pow_right (Nat.succ_pos V) hk
