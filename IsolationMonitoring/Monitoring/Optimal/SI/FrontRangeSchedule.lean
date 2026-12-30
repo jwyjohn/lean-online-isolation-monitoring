@@ -74,11 +74,10 @@ def transaction (F : Schedule d K S n) (t : TxnId) : Txn ℕ ℕ :=
 
 private theorem spec (r w : List (ℕ × ℕ)) :
     let a : Txn ℕ ℕ := ⟨(r.map fun p => .read p.1 p.2) ++ w.map fun p => .write p.1 p.2⟩
-    a.IntConsistent ∧ a.extReads = r ∧
-      ∀ k, a.lastWrite k = Txn.bufAux (fun _ => none) (w.map fun p => .write p.1 p.2) k := by
-  simp only [Txn.IntConsistent, Txn.extReads, Txn.lastWrite]
+    a.IntConsistent ∧ a.extReads = r := by
+  simp only [Txn.IntConsistent, Txn.extReads]
   induction r with
-  | cons p r ih => exact ⟨ih.1, congrArg (p :: ·) ih.2.1, ih.2.2⟩
+  | cons p r ih => exact ⟨ih.1, congrArg (p :: ·) ih.2⟩
   | nil =>
     have hw (f : ℕ → Option ℕ) :
         Txn.intConsAux f (w.map fun p => .write p.1 p.2) = true ∧
@@ -86,20 +85,7 @@ private theorem spec (r w : List (ℕ × ℕ)) :
       induction w generalizing f with
       | nil => exact ⟨rfl,rfl⟩
       | cons p w ih => exact ih _
-    exact ⟨(hw _).1, (hw _).2, fun _ => rfl⟩
-
-private theorem buf_mem (w : List (ℕ × ℕ)) (f : ℕ → Option ℕ)
-    (h : Txn.bufAux f (w.map fun p => .write p.1 p.2) k = some v) :
-    f k = some v ∨ (k,v) ∈ w := by
-  induction w generalizing f with
-  | nil => exact Or.inl h
-  | cons p w ih =>
-    rcases ih (Function.update f p.1 (some p.2)) h with hv | hm
-    · by_cases hk : k = p.1
-      · simp [hk] at hv
-        exact Or.inr (List.mem_cons.mpr (Or.inl (Prod.ext hk hv.symm)))
-      · exact Or.inl (by simpa [hk] using hv)
-    · exact Or.inr (List.mem_cons_of_mem _ hm)
+    exact hw _
 
 /-- Each transaction writes at most one version per key. -/
 theorem Valid.pos_inj (h : F.Valid) (hk : k < K) {w : ℕ} (hv : v < F.count k)
@@ -118,7 +104,7 @@ private theorem Valid.mem_pairs (h : F.Valid) :
 theorem Valid.ext (h : F.Valid) :
     (k,v) ∈ (F.transaction t).extReads ↔ k < K ∧ v < F.count k ∧
       ((v+1 < F.count k ∧ F.pos k (v+1) = t) ∨ F.extra t k v = true) := by
-  rw [transaction, (spec (F.reads t) (F.writes t)).2.1]
+  rw [transaction, (spec (F.reads t) (F.writes t)).2]
   simp only [Schedule.reads, List.mem_filter, h.mem_pairs, Bool.or_eq_true, decide_eq_true_eq,
     and_assoc]
 
@@ -127,8 +113,8 @@ theorem Valid.last (h : F.Valid) :
     (F.transaction t).lastWrite k = some v ↔ k < K ∧ v < F.count k ∧ F.pos k v = t := by
   have imp {w : ℕ} (he : (F.transaction t).lastWrite k = some w) :
       k < K ∧ w < F.count k ∧ F.pos k w = t := by
-    rw [transaction, (spec (F.reads t) (F.writes t)).2.2] at he
-    have hm := (buf_mem (F.writes t) _ he).resolve_left (by simp)
+    have hm : (k,w) ∈ F.writes t := by
+      simpa [transaction, List.mem_map] using Txn.mem_ops_of_lastWrite he
     simpa only [writes, List.mem_filter, h.mem_pairs, decide_eq_true_eq, and_assoc] using hm
   refine ⟨imp, ?_⟩
   rintro ⟨hk,hv,hp⟩

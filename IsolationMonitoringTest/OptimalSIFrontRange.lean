@@ -13,6 +13,11 @@ the window separately. It violates the staleness condition.
 For each of the three schedules, the rows of letters and the pairs of values,
 check the limits on two inputs. Check that a common admissible continuation
 separates them. Evaluate the bit bounds at small limits.
+
+Compare the selected checker with SI search at depths zero through three.
+Check the two inequalities for the growth formula. Count the states after
+one write with eight possible values. Test which reads and updates are
+admissible at depths zero and one.
 -/
 
 namespace IsolationMonitoring.OptimalSIFrontRange
@@ -93,5 +98,74 @@ def letters (x y : Fin 2) :=
 #guard Pair.lowerBits 2 16 5 == 8
 #guard Pair.lowerBits 16 16 1 == 24
 #guard chainBits 2 2 2 1 4 == 75
+
+/-! ### The checker for depths of at least two -/
+
+/-- Check admissibility and SI search on every prefix. Check the final verdict. -/
+def checkPrefixes (c : OnlineChecker ℕ ℕ) (d : ℕ) (l : List (Arrival ℕ ℕ))
+    (expected : Bool) : Bool :=
+  c.verdictAfter l == expected && l.inits.all fun p =>
+    decide (updateStale d p) && (c.verdictAfter p == Reference.search .si (ofTrace p))
+
+/-- Compare the checker for depths of at least two with SI search. -/
+def rangeAgrees (d : ℕ) := checkPrefixes (rangeChecker d) d
+
+#guard rangeAgrees 2 (twoKeys ++ [readProbe 1 0 3, readProbe 1 1 0]) true
+#guard rangeAgrees 2 (twoKeys ++ [readProbe 1 0 259, readProbe 1 1 1]) false
+#guard rangeAgrees 2 (shifted ++ [updateProbe 1 0 1 3]) false
+#guard rangeAgrees 3 (shifted ++ [readProbe 1 0 0, readProbe 1 0 2]) true
+#guard rangeAgrees 3 (shifted ++ [readProbe 1 0 2, readProbe 1 0 0]) false
+#guard rangeAgrees 3 (letters 0 1 ++ [readProbe 1 0 1, readProbe 1 0 0]) true
+#guard rangeAgrees 3 (letters 1 0 ++ [readProbe 1 0 1, readProbe 1 0 0]) false
+
+#guard bandBits 3 2 4 5 == 147
+#guard manyBits 3 2 4 5 == 8
+#guard frontLower 3 4 9 1 == 8
+#guard frontLower 4 2 2 2 == 2
+#guard lowerBits 2 2 16 5 == 8
+#guard lowerBits 3 2 4 5 == 8
+#guard pathCost 3 4 1 == 61
+#guard nameCost 2 2 16 == 12
+#guard nameCost 3 2 4 == 18
+#guard growth 3 2 4 5 == 57
+#guard growth 2 2 16 5 == 43
+
+/-- Evaluate both inequalities of `growth_bounds` at the given limits. -/
+def growthOK (d K V S : ℕ) : Bool :=
+  let b := lowerBits d K V S
+  let g := growth d K V S
+  decide (b ≤ g ∧ g ≤ 563*b)
+
+#guard growthOK 2 1 8 1 && growthOK 2 2 16 5 && growthOK 2 4 3 1
+#guard growthOK 3 2 4 5 && growthOK 3 4 9 1 && growthOK 4 2 2 2
+
+/-- Each input writes one of eight values on the only key. -/
+def singleWrites : List (List (Arrival ℕ ℕ)) :=
+  (List.range 8).map fun v => [⟨0,⟨[.write 0 v]⟩⟩]
+
+#guard singleWrites.all fun l => decide (SI.Within 2 1 8 1 l)
+#guard (singleWrites.map (checker ℕ ℕ 2).run).toFinset.card == 8
+#guard (singleWrites.map Pair.pairChecker.run).toFinset.card == 1
+
+/-! ### The checker for all depths -/
+
+/-- Session 0 reads its two writes in one transaction. Session 1 writes a second key. -/
+def internalReads : List (Arrival ℕ ℕ) :=
+  [⟨0,⟨[.write 0 0, .read 0 0, .write 0 1, .read 0 1]⟩⟩, ⟨1,⟨[.write 1 1]⟩⟩]
+
+#guard checkPrefixes (allDepthChecker 0) 0 internalReads true
+#guard !decide (updateStale 0 (internalReads ++ [readProbe 1 0 1]))
+#guard !decide (updateStale 0 (internalReads ++ [updateProbe 1 0 1 2]))
+#guard checkPrefixes (allDepthChecker 1) 1
+  (internalReads ++ [readProbe 1 0 1, updateProbe 1 0 1 2, readProbe 0 0 2]) true
+#guard !decide (updateStale 1 (internalReads ++ [⟨1,⟨[.write 0 2]⟩⟩]))
+#guard !decide (updateStale 1 (shifted ++ [readProbe 1 0 1]))
+#guard checkPrefixes (allDepthChecker 2) 2 (shifted ++ [readProbe 0 0 1]) false
+#guard checkPrefixes (allDepthChecker 3) 3 (shifted ++ [readProbe 1 0 0]) true
+#guard (([] :: singleWrites).map (checker ℕ ℕ 0).run).toFinset.card == 1
+#guard (([] :: singleWrites).map (checker ℕ ℕ 1).run).toFinset.card == 9
+#guard [0,1].all fun d => allDepthLower d 2 4 5 == 0 && allDepthGrowth d 2 4 5 == 0
+#guard [2,3].all fun d => allDepthLower d 2 4 5 == lowerBits d 2 4 5 &&
+  allDepthGrowth d 2 4 5 == growth d 2 4 5
 
 end IsolationMonitoring.OptimalSIFrontRange

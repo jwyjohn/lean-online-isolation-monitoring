@@ -2,6 +2,7 @@ module
 
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontRangePaths
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountRounds
+public import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # A lower bound from blocks of keys with shared sessions
@@ -59,13 +60,11 @@ theorem block_valid (F : Blocks d B m) : (blockSchedule F).Valid := by
 
 private theorem coords {i n : ℕ} (hi : i < n) (b : ℕ) :
     (i+n*b)%n = i ∧ (i+n*b)/n = b := by
-  simp [Nat.add_mul_div_left _ _ (Nat.zero_lt_of_lt hi),Nat.mod_eq_of_lt hi,
-    Nat.div_eq_of_lt hi]
+  have h := finProdFinEquiv.symm_apply_apply (Fin.last b, (⟨i,hi⟩ : Fin n))
+  exact ⟨congrArg (fun p => p.2.val) h, congrArg (fun p => p.1.val) h⟩
 
-private theorem coord_lt {i n : ℕ} (hi : i < n) (b : Fin B) : i+n*b.val < B*n := by
-  have h := Nat.mul_le_mul_left n b.isLt
-  rw [Nat.mul_succ,Nat.mul_comm n B] at h
-  omega
+private theorem coord_lt {i n : ℕ} (hi : i < n) (b : Fin B) : i+n*b.val < B*n :=
+  (finProdFinEquiv (b, (⟨i,hi⟩ : Fin n))).isLt
 
 /-- A choice at the common round of two transactions. -/
 private def chosen (F : Blocks d B m) (x y : TxnId) : Prop :=

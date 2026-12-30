@@ -1,22 +1,20 @@
 module
 
-public import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-public import Mathlib.Algebra.Order.BigOperators.Group.Finset
-public import Mathlib.Algebra.BigOperators.Ring.Finset
+public import Mathlib.Combinatorics.Enumerative.DoubleCounting
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # A small set that meets each large subset
 
-Consider at most `2^b` subsets of a nonempty finite set and a positive integer `R`.
-Assume each subset has relative size at least `1/R`. Choose an element that meets
+Let `0 < R`. Consider at most `2^b` subsets of a nonempty finite set `T`.
+Each subset `U` must satisfy `T.card ≤ R * U.card`. Choose an element that meets
 as many remaining subsets as possible. After `R` choices at most half remain.
 Thus `R * (b+1)` elements suffice to meet all the subsets.
 
-In the application at depth two, each state after a pair of writes gives one subset
-of states after writes to other keys. A read in the writer session must still
-distinguish the two values in each of these states.
+In the pair family, session 0 writes each pair and then writes pairs on larger keys.
+Each state after a pair gives a set of states after these extensions, including the
+empty extension. In each such state a read in session 0 distinguishes the two values.
 -/
 
 @[expose] public section
@@ -33,14 +31,9 @@ private theorem hit_many (hT : T.Nonempty) (s : Finset β) (t : β → Finset α
   let n (x : α) := (s.filter fun i => x ∈ t i).card
   obtain ⟨x,hx,hm⟩ := T.exists_max_image n hT
   have eq : ∑ y ∈ T, n y = ∑ i ∈ s, (t i).card := by
-    simp only [n,card_filter]
-    rw [sum_comm]
-    apply sum_congr rfl
-    intro i hi
-    rw [← card_filter]
-    exact congrArg card (show T.filter (fun y => y ∈ t i) = t i by
-      ext y
-      rw [mem_filter,and_iff_right_of_imp (fun hy => ht i hi hy)])
+    refine (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
+      (s := s) (t := T) (fun i x => x ∈ t i)).symm.trans ?_
+    exact sum_congr rfl fun i hi => congrArg card (filter_mem_eq_of_subset (ht i hi))
   refine ⟨x,hx,?_⟩
   apply Nat.le_of_mul_le_mul_left _ (card_pos.mpr hT)
   calc

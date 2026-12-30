@@ -1,11 +1,13 @@
 module
 
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeTimes
+public import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # A lower bound from groups of readers
 
-Each of `S` sessions updates its own `B` keys in order after initialization.
+Assume `2 ≤ d` and `1 ≤ S`. Each of `S` sessions updates its own `B` keys in order
+after initialization.
 Another `m` keys each have one version. Each session reads each such key after
 a selected number of its updates. The read can be in the next update transaction.
 The reader group includes the initial writer and the direct predecessors of the
@@ -32,7 +34,8 @@ def cutRead (F : Cuts B m S) (t : TxnId) (k v : ℕ) : Bool :=
     decide (v = 0 ∧ t.idx = (F ⟨t.sid,h.2.2⟩ ⟨k-B*S,by omega⟩).val + 1)
   else false
 
-/-- Session zero initializes the last `m` keys. The other keys have two versions. -/
+/-- For `2 ≤ d` and `1 ≤ S`, session 0 initializes the last `m` keys.
+Each of the first `B*S` keys has two versions. -/
 def cutSchedule (d : ℕ) (F : Cuts B m S) : Schedule d (B*S+m) S (B+2) where
   count k := if k < B*S then 2 else 1
   pos k v := if k < B*S then ⟨k/B, if v = 0 then 0 else k%B+1⟩ else ⟨0,0⟩
@@ -76,10 +79,8 @@ theorem cut_valid (F : Cuts B m S) (hd : 2 ≤ d) (hs : 1 ≤ S) : (cutSchedule 
 def cutKey (s : Fin S) (i : Fin B) : ℕ := i.val + B*s.val
 
 private theorem cut_lt (s : Fin S) (i : Fin B) : cutKey s i < B*S := by
-  have h := Nat.mul_le_mul_left B s.isLt
-  rw [Nat.mul_succ] at h
-  unfold cutKey
-  omega
+  rw [Nat.mul_comm B S]
+  exact (finProdFinEquiv (s,i)).isLt
 
 private theorem cut_hit (F : Cuts B m S) (hd : 2 ≤ d)
     (s : Fin S) (i : Fin B) (j : Fin m) :

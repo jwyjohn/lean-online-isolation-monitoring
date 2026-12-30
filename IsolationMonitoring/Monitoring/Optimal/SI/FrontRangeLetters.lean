@@ -10,8 +10,8 @@ public import Mathlib.Data.List.OfFn
 
 Each key has `q` old values, then zero, then `q` new values. Reserve a separate
 alphabet for each row. The new entry at a selected coordinate differs from its
-old entry. At the other coordinates use a reserved letter. The update sequence
-after zero depends only on the new table and the selected coordinates.
+old entry. At the other coordinates use a reserved letter. The selected coordinates
+and the new table determine the updates after zero.
 
 `values_card` applies the count for two successive codes. It bounds the number of
 tables in terms of the bits on `SI.Within d K V S` of any checker correct for SI on

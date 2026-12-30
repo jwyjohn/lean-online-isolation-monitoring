@@ -215,6 +215,7 @@ import all IsolationMonitoring.Monitoring.Optimal.SI.FrontGraph
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontInv
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontOptimal
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontPath
+import all IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeAll
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeBandCode
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeBands
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeBlocks
@@ -238,6 +239,9 @@ import all IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeProjection
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeRows
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeSchedule
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeSession
+import all IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeSmall
+import all IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeSmallCount
+import all IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeSmallFutures
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeTight
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeTimes
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeValues

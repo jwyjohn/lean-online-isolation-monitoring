@@ -77,8 +77,8 @@ private theorem window_cost (hd : 2 ≤ d) :
     _ = 9 * (t * Nat.log 2 (t+1)) := by ring
     _ ≤ _ := Nat.mul_le_mul_left 9 hp
 
-/-- The cost of the depth, key and session limits per window cell is at most
-69 times the lower bound for `2 ≤ d` and `1 ≤ S ≤ K`. -/
+/-- Assume `2 ≤ d` and `1 ≤ S ≤ K`. The total cost of the depth, key and session
+limits for all `K*d` window cells is at most `69 * fewBits d K S`. -/
 theorem few_cost (hd : 2 ≤ d) (hs : 1 ≤ S) (hk : S ≤ K) :
     K*d * (Nat.clog 2 (d+1) + Nat.clog 2 (K+1) + S) ≤ 69 * fewBits d K S := by
   have hw : K * Nat.log 2 (Nat.factorial d) ≤ fewBits d K S := le_max_left _ _
