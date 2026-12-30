@@ -1080,7 +1080,8 @@ all of `updateStale 2`.
   is exact on the inputs there with `Optimal.NamesBelow S K V` (`not_exact`).
   This includes the query checker. The original `Optimal.CC.Window.windowChecker 2`
   also fails `ExactRel` on `stale 2` (`not_exactRel_two`).
-- `Optimal.CC.Window.queryChecker` keeps the window cells and a decision tree.
+- At depth at least two, `Optimal.CC.Window.queryChecker` keeps the window cells and a
+  decision tree until it rejects. At depths zero and one it keeps its initial state.
   Each test uses a list of requests. Each request names a row and a live version that
   leaves the window on the next write of its key. A response gives failure or the
   marks of sources with room for another write.
@@ -1148,6 +1149,9 @@ all of `updateStale 2`.
   Thus `shieldChecker 2` fails `ExactRel` on `stale 2` (`not_exactRel_shield_two`).
   By `monitors_project`, no common admissible continuation separates the second pair at CC.
   Thus `exactRel_query` gives equal query states within each of the two pairs.
+  `Shield.together_apart` proves the same properties for the inputs `Shield.together` and
+  `Shield.apart`. In `Shield.together`, two older versions of one writer supply each other,
+  and no source can add a path to either version (`Shield.together_supplies`).
 - `SamePartition` requires an online checker to give equal states exactly when a restriction
   of the original window runs gives equal states on admissible inputs.
   On `stale 2`, no online checker has this property for `shield 2 ∘ project 2`
