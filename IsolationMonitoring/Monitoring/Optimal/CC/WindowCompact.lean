@@ -34,16 +34,6 @@ def Recoverable (σ : State) : Prop :=
   ∀ i a t, (i, a, t) ∈ σ.paths ↔ ∃ y : Version, (i, y, some y.1) ∈ σ.paths ∧
     (.inr y, a, some y.1) ∈ σ.paths ∧ Tag a t y.1 (y ≠ a)
 
-private theorem frontier_own {H : History ℕ ℕ} (hg : Inv H g) :
-    Hits g.le (frontier g i) y (some y.1) ↔ y ∈ frontier g i := by
-  rw [hits_key]
-  constructor
-  · rintro ⟨z, hz, hk, he⟩
-    cases i with
-    | inl s => exact (hg.sess s).down hg hz hk he
-    | inr x => exact (hg.past x).down hg hz hk he
-  · exact fun hy => ⟨y, hy, rfl, hg.refl (frontier_mem hg hy)⟩
-
 private theorem recover {H : History ℕ ℕ} (hg : Inv H g)
     (ht : Tracks g g.vers g.le σ.paths) : Recoverable σ := by
   intro i a t

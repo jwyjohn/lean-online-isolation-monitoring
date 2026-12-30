@@ -17,6 +17,7 @@ state equality and the sizes of both finite sets after 300 reads.
 `checkProject` compares the two runs at each prefix and checks idempotence.
 `coveredTag` tests a difference that remains after projection at window size two.
 `checkShield` checks the restriction, its idempotence and the reference verdict.
+`mutualSupply` checks two older versions that supply each other without adding a path.
 `coveredOwn` tests a tag of the source key after the first version expires.
 `splitAfterRead` checks both orders of composition of the restrictions.
 `checkCompact` reconstructs the marks when each key has at most two versions.
@@ -212,6 +213,26 @@ def checkShield (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
 #guard (projectChecker 2).run Shield.chain = (projectChecker 2).run Shield.chainRead
 #guard (shieldChecker 2).run Shield.chain ≠ (shieldChecker 2).run Shield.chainRead
 
+/-- In the first input the older versions have the same writer. They supply each
+other, and no live source adds a path to either version. Check the two sets of origins
+and the tag that distinguishes the shield states after the two inputs. -/
+def mutualSupply (l r : List (Arrival ℕ ℕ)) : Bool := Id.run do
+  let some σ := ((windowChecker 2).run l : Option State) | return false
+  let some τ := ((windowChecker 2).run r : Option State) | return false
+  let some p := ((shieldChecker 2).run l : Option State) | return false
+  let some q := ((shieldChecker 2).run r : Option State) | return false
+  let tag : Index × Mark := (.inr (1, 0), (0, 0), some 1)
+  return decide (Shield.Supplies σ.paths (0, 0) (1, 0) ∧ Shield.Supplies σ.paths (1, 0) (0, 0) ∧
+    (∀ a ∈ σ.cells.image Prod.fst, ¬ Projection.CanAdd σ.paths a (0, 0) ∧
+      ¬ Projection.CanAdd σ.paths a (1, 0)) ∧
+    Shield.origins 2 σ.cells σ.paths = σ.cells.image Prod.fst ∧
+    Shield.origins 2 τ.cells τ.paths = {(0, 1), (1, 1)} ∧ tag ∈ p.paths ∧ tag ∉ q.paths)
+
+#guard [Shield.together, Shield.apart].all (checkShield 2)
+#guard mutualSupply Shield.together Shield.apart
+#guard (projectChecker 2).run Shield.together = (projectChecker 2).run Shield.apart
+#guard (shieldChecker 2).run Shield.together ≠ (shieldChecker 2).run Shield.apart
+
 /-- Both younger versions reach value 0. Session 0 can read value 1 after
 value 0 expires. The younger versions already have conflicts in this session. -/
 def coveredOwn : Bool := Id.run do
@@ -346,6 +367,8 @@ def checkQuery (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
 #guard (queryChecker 2).run (repeated 300) = (queryChecker 2).run (repeated 1)
 #guard (queryChecker 2).run (Forget.twoWrites 0 1) = (queryChecker 2).run oldRead
 #guard (queryChecker 2).run Shield.chain = (queryChecker 2).run Shield.chainRead
+#guard [Shield.together, Shield.apart].all (checkQuery 2)
+#guard (queryChecker 2).run Shield.together = (queryChecker 2).run Shield.apart
 #guard [Cover.first, Cover.second].all (checkQuery 2)
 #guard (queryChecker 2).run Cover.first = (queryChecker 2).run Cover.second
 

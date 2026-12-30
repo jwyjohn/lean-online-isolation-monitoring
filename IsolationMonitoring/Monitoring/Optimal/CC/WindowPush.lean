@@ -118,6 +118,18 @@ theorem frontier_mem (hg : Inv H g) (hx : x ∈ frontier g i) : x ∈ g.vers := 
   | inl => exact hg.sess_mem hx
   | inr => exact (hg.past_mem hx).2
 
+/-- In a graph with invariant `Inv`, a version hits its own key in a frontier
+exactly when it belongs to that frontier. -/
+theorem frontier_own {y : Version} (hg : Inv H g) :
+    Hits g.le (frontier g i) y (some y.1) ↔ y ∈ frontier g i := by
+  rw [hits_key]
+  constructor
+  · rintro ⟨z, hz, hk, he⟩
+    cases i with
+    | inl s => exact (hg.sess s).down hg hz hk he
+    | inr x => exact (hg.past x).down hg hz hk he
+  · exact fun hy => ⟨y, hy, rfl, hg.refl (frontier_mem hg hy)⟩
+
 /-- The update gives the path marks of the full graph for any subset of the old sources
 and the new writes. Both graphs describe histories, and the new saturation is acyclic. -/
 theorem Tracks.push (h : Tracks g L r B) (hg : Inv H g) (hr : Extends g r)

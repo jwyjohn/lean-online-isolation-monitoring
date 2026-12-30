@@ -8,9 +8,9 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowOrigins
 First keep conflicts and tags of origins. A key is isolated in this table if
 only sources of that key can have a tag for the key. Consider a source with
 no room on an isolated key whose other live versions all have room.
-Remove a tag in a row if each supplier already has that tag in the row.
+Remove a tag in a row if each live supplier already has that tag in the row.
 For a tag of the source key, also require the conflict test in `Guard`.
-Keep the tag in the version rows of the source key.
+This second restriction keeps the tag in the version rows of the source key.
 
 `shield` performs both restrictions. `shield_idem` proves idempotence.
 `Related.same` shows that removing any subset of the covered tags gives
@@ -38,7 +38,7 @@ def Isolated (B : Table) (k : ℕ) : Prop :=
 def Outside (i : Index) (k : ℕ) : Bool :=
   i.elim (fun _ => true) (fun x => x.1 != k)
 
-/-- The row is outside the version rows of the source key. Every supplier
+/-- The row is outside the version rows of the source key. Every live supplier
 has a conflict there. Each live version of that key has a path from the
 source or has a conflict in this row. -/
 def Guard (C : Finset Cell) (B : Table) (i : Index) (a : Version) : Prop :=
@@ -46,7 +46,7 @@ def Guard (C : Finset Cell) (B : Table) (i : Index) (a : Version) : Prop :=
   (∀ b ∈ C.image Prod.fst, b.1 = a.1 → (.inr b, a, some a.1) ∈ B ∨ (i, b, none) ∈ B) ∧
   ∀ b ∈ C.image Prod.fst, Supplies B b a → (i, b, none) ∈ B
 
-/-- Test the row and all live versions of the source key. -/
+/-- Test the row, all live versions of the source key and all live suppliers. -/
 instance (C : Finset Cell) (B : Table) (i : Index) (a : Version) :
     Decidable (Guard C B i a) := by
   unfold Guard
@@ -55,7 +55,7 @@ instance (C : Finset Cell) (B : Table) (i : Index) (a : Version) :
   · infer_instance
   exact @Finset.decidableDforallFinset _ _ _ (fun _ _ => inferInstance)
 
-/-- A tag of the last source on an isolated key is covered if every supplier
+/-- A tag of the last source on an isolated key is covered if every live supplier
 has it in the same row. A tag of the source key must also satisfy `Guard`. -/
 def Covered (d : ℕ) (C : Finset Cell) (B : Table) (i : Index) (a : Version) (k : ℕ) : Prop :=
   Last d C a ∧ Isolated B a.1 ∧ (k = a.1 → Guard C B i a) ∧
@@ -85,7 +85,7 @@ structure Related (d : ℕ) (C : Finset Cell) (B D : Table) : Prop where
 variable {d k : ℕ} {C : Finset Cell} {A : Finset Version} {B D : Table}
   {i : Index} {a b x : Version} {t : Option ℕ}
 
-/-- Each supplier of the last source on an isolated key has room. -/
+/-- Each live supplier of the last source on an isolated key has room. -/
 theorem Isolated.room (h : Isolated B a.1) (ha : Last d C a)
     (hb : b ∈ C.image Prod.fst) (hs : Supplies B b a) : Room d C b := by
   obtain ⟨hn, j, hj, _⟩ := supplies_iff.mp hs
@@ -171,7 +171,7 @@ private theorem Related.isolated (h : Related d C B D)
   obtain ⟨_, j, hj, _⟩ := supplies_iff.mp hu
   exact (show b.1 = a.1 from hc.2.1 _ hj rfl).symm.trans (hi _ hh rfl)
 
-/-- The restriction keeps the tag of a source key in every version row of that key. -/
+/-- Related tables agree on tags of the source key in all version rows of that key. -/
 theorem Related.own (h : Related d C B D) (hk : b.1 = a.1) :
     (Sum.inr b, a, some a.1) ∈ B ↔ (Sum.inr b, a, some a.1) ∈ D := by
   refine ⟨fun m => by_contra fun hn => ?_, fun m => h.sub m⟩

@@ -5,11 +5,11 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowShieldReads
 /-!
 # Covered tags after a write
 
-When a last source stays in the window, the transaction has no last write
-of its key. Each new supplier then had a witness before the write.
-If a covered tag reaches a new writer, all the suppliers also reach it.
-`Related.store` proves that the two updated tables still differ only by
-covered tags.
+Assume that all sources are live and no last write repeats a live version.
+If a last source stays live, the transaction does not write its key.
+Each supplier after the write then had a witness before the write.
+If a covered tag reaches a new writer, all live suppliers also reach it.
+`Related.store` proves that the two updated tables still differ only by covered tags.
 -/
 
 @[expose] public section
@@ -33,13 +33,13 @@ theorem untouched (ha : a ∈ (slide d C T).image Prod.fst) (hw : a ∉ T.writes
     exact hr ⟨_, hu, rfl, hn.symm ▸ ht⟩
   · exact hw hm
 
-/-- Each cell of a key without a write has the same lag as before. -/
+/-- For a key without a write, the slide keeps exactly the old cells of lag below `d`. -/
 theorem cell_untouched (h : ¬ T.Writes a.1) (n : ℕ) :
     (a, n) ∈ slide d C T ↔ n < d ∧ (a, n) ∈ C := by
   have hn : a ∉ T.writes := fun m => h (Txn.writes_of_lastWrite (Txn.mem_writes.mp m))
   simp [mem_slide, h, hn]
 
-/-- On a key without a write, a version with room after the step had room before it. -/
+/-- If the transaction does not write the key, the slide preserves the room test. -/
 theorem room_untouched (h : ¬ T.Writes a.1) :
     Room d (slide d C T) a ↔ Room d C a := by
   constructor
@@ -74,9 +74,7 @@ theorem supplier_store (h : Supplies (store B s rs W L) b a)
         rw [ite_eq_left hidx]
         exact mem_written.mpr (.inl hh)⟩)
     rcases mem_written.mp he with hp | ⟨_, z, hz, ht⟩
-    · rcases parent_iff.mp hp with h | ⟨x, hx, h⟩
-      · exact ⟨hne, _, h, fun m => hf (parent_iff.mpr (.inl m))⟩
-      · exact ⟨hne, _, h, fun m => hf (parent_iff.mpr (.inr ⟨x, hx, m⟩))⟩
+    · exact supplies_iff.mp (supplies_parent hf hp hne)
     · exact (hw z hz (by simpa [Tag, eq_comm] using ht)).elim
   next hidx =>
     exact ⟨hne, j, he, fun m => hn (mem_replaceRows.mpr ⟨hi, ha, by
@@ -181,8 +179,8 @@ theorem Related.store (h : Related d C B D) (hb : Projection.Bounded C B)
   obtain ⟨hi, ha, he⟩ := mem_replaceRows.mp hm
   have nope : ¬ (if i ∈ indices s T.writes then (a, t) ∈ written (parents D s rs) T.writes
       else (i, a, t) ∈ D) := fun m => hn (mem_replaceRows.mpr ⟨hi, ha, m⟩)
-  have fresh {u : Option ℕ} (hp : (a, u) ∈ parents B s rs) : a ∉ T.writes := by
-    rcases parent_iff.mp hp with hp | ⟨_, _, hp⟩ <;> exact hf _ (hb _ _ _ hp)
+  have fresh {u : Option ℕ} (hp : (a, u) ∈ parents B s rs) : a ∉ T.writes :=
+    hf _ (hb.parent_mem hp)
   split at he
   next hit =>
     rw [ite_eq_left hit, mem_written, not_or] at nope

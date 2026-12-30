@@ -5,15 +5,16 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowObserve
 /-!
 # Relative exactness with isolated full keys
 
-If a key fills its window, assume no live version of another key reaches
-a writer of that key. A supplier of the oldest live version is a different version
-of the same key. It has room for another write. A read of each of the two
+At each successful prefix, assume that no live version of another key reaches
+a writer of a key with a full window. A live supplier of the oldest live version
+has the same key and has room for another write. A read of each of the two
 versions lets a probe test a tag of the older source unless the supplier
 already has the mark. On the source key the probe tests a conflict.
 
 `hidden_mark` locates every remaining difference that no continuation observes.
 `exactRel_shield_isolated` compares the restricted states on this class.
-`exactRel_shield_one_key` applies to all inputs with writes on at most one key.
+`exactRel_shield_one_key` applies to inputs in `Admissible.stale d`
+with writes on at most one key.
 Both results permit all continuations in `Admissible.stale d`.
 -/
 

@@ -128,12 +128,6 @@ private theorem cross (hl : Tags.Good (d + 1) l g) (hr : Tags.Good (d + 1) r h)
   rw [hp', hq', not_iff_not] at ht
   simpa only [Tags.Has, hb] using ht
 
-private theorem own_hit (hl : Tags.Good d l g) :
-    Hits g.le (g.sess s) x (some x.1) ↔ x ∈ g.sess s := by
-  rw [hits_key]
-  refine ⟨fun ⟨_, hy, hk, he⟩ => (hl.live.inv.sess s).down hl.live.inv hy hk he, ?_⟩
-  exact fun hx => ⟨x, hx, rfl, hl.live.inv.refl (frontier_mem (i := .inl s) hl.live.inv hx)⟩
-
 private theorem session (hl : Tags.Good (d + 1) l g) (hr : Tags.Good (d + 1) r h)
     (hn : ¬ Distinguishable .cc (Admissible.stale (d + 1)) l r)
     (hx : x.2 ∈ (versions l x.1).take (d + 1)) (hy : x.2 ∈ (versions r x.1).take (d + 1))
@@ -148,8 +142,8 @@ private theorem session (hl : Tags.Good (d + 1) l g) (hr : Tags.Good (d + 1) r h
     obtain ⟨hp, hq⟩ := hm.resolve_left (by simp)
     by_cases he : x.1 = k
     · subst k
-      rw [own_hit hl, own_hit hr]
-      exact own hl hr hn hp hq s
+      exact (frontier_own (i := .inl s) (y := x) hl.live.inv).trans
+        ((own hl hr hn hp hq s).trans (frontier_own (i := .inl s) hr.live.inv).symm)
     exact cross hl hr hn hp hq he s
 
 private theorem copy (hl : Tags.Good d l g) (hs : g.sess s = ∅)
@@ -265,8 +259,8 @@ private theorem recent_reads (hc : Recent d l C) (s : ℕ) (y x : Version) :
   exact hc a n
 
 /-- Assume successful inputs in `Admissible.stale (d + 1)` with the indicated
-graphs and common cells. Version `y` has room, has the key of `x`, and is
-outside the future of `x` in both graphs. If the inputs are indistinguishable,
+graphs and common cells. Version `x` is live. Version `y` has room, has the key
+of `x`, and is outside the future of `x` in both graphs. If the inputs are indistinguishable,
 the disjunction of the two path tests agrees in each retained row. -/
 theorem via_peer (hl : Tags.Good (d + 1) l g) (hr : Tags.Good (d + 1) r h)
     (hn : ¬ Distinguishable .cc (Admissible.stale (d + 1)) l r)
@@ -288,8 +282,8 @@ theorem via_peer (hl : Tags.Good (d + 1) l g) (hr : Tags.Good (d + 1) r h)
 
 variable {σ τ : State}
 
-/-- A successful window run at depth at least two gives a full graph, a
-correct cell table and exactly the path marks for its live rows and sources. -/
+/-- Assume `2 ≤ d` and an input in `Admissible.stale d`. A successful window run
+gives a full graph, a correct cell table and exactly the path marks for live rows and sources. -/
 theorem graph (hd : 2 ≤ d) (hl : Admissible.stale d l)
     (hs : (windowChecker d).run l = some σ) :
     ∃ g, Tags.Good d l g ∧ Recent d l σ.cells ∧

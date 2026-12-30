@@ -9,7 +9,7 @@ The old origins and the new versions contain all origins after a successful
 step. The first restriction therefore commutes with a step up to the final
 normal form. The second restriction removes covered tags. The read and
 write lemmas preserve that relation. `step_shield` combines these results
-on successful prefixes at depth at least two.
+on successful prefixes at depth at least two when the extension belongs to `Admissible.stale d`.
 -/
 
 @[expose] public section
@@ -17,15 +17,12 @@ on successful prefixes at depth at least two.
 namespace IsolationMonitoring.Optimal.CC.Window
 
 open ManyKeys
-open Projection (Room trim mem_trim parent_iff parent_trim)
+open Projection (Room trim mem_trim)
 
 namespace Shield
 
 variable {C : Finset Cell} {T : Txn ℕ ℕ} {d s : ℕ} {B : Table} {A : Finset Version}
-  {rs : List Version} {a : Version} {t : Option ℕ}
-
-private theorem bound_trim (h : Projection.Bounded C B) : Projection.Bounded C (trim A B) :=
-  fun i x t m => h i x t (mem_trim.mp m).1
+  {rs : List Version}
 
 private theorem closed_trim (h : Closed C B A) : Closed C (trim A B) A := by
   intro U hu hs
@@ -61,48 +58,14 @@ private theorem origins_store (h : Closed C B A) (hb : Projection.Bounded C B)
   exact Finset.mem_union.mpr ((Finset.mem_union.mp (slide_subset (live ha))).imp_left
     fun m => hold (Finset.mem_inter.mpr ⟨ha, m⟩))
 
-private theorem parent_bound (h : Projection.Bounded C B)
-    (hm : (a, t) ∈ parents B s rs) : a ∈ C.image Prod.fst := by
-  rcases parent_iff.mp hm with m | ⟨_, _, m⟩ <;> exact h _ _ _ m
-
 private theorem trim_store (h : Closed C B A) (hb : Projection.Bounded C B)
     (hf : ∀ x ∈ C.image Prod.fst, x ∉ T.writes) (hr : ∀ x, Room d C x → x ∈ A)
     (s : ℕ) (rs : List Version) :
     let C' := slide d C T
     normal d C' (store B s rs T.writes (C'.image Prod.fst)) =
       normal d C' (store (trim A B) s rs T.writes (C'.image Prod.fst)) := by
-  apply normal_eq (origins_store h hb hf hr)
-    (origins_store (closed_trim h) (bound_trim hb) hf hr)
-  intro i x t hx
-  simp only [store, mem_replaceRows]
-  refine and_congr_right fun _ => and_congr_right fun hl => ?_
-  have ok (e : x ∈ C.image Prod.fst) : x ∈ A ∨ t = none :=
-    hx.imp_left fun m => (Finset.mem_union.mp m).resolve_right (hf x e)
-  split
-  · have hp : (x, t) ∈ parents (trim A B) s rs ↔ (x, t) ∈ parents B s rs := by
-      rw [parent_trim]
-      exact and_iff_left_iff_imp.mpr fun e => ok (parent_bound hb e)
-    rw [mem_written, mem_written, hp]
-    by_cases hw : x ∈ T.writes
-    · simp [hw]
-    by_cases hu : x ∈ A
-    · have he : x ∈ (parents (trim A B) s rs).image Prod.fst ↔
-          x ∈ (parents B s rs).image Prod.fst := by
-        rw [Finset.mem_image, Finset.mem_image]
-        refine exists_congr ?_
-        rintro ⟨a, u⟩
-        refine and_congr_left ?_
-        rintro rfl
-        exact parent_trim.trans (and_iff_left (.inl hu))
-      rw [he]
-    · obtain rfl := hx.resolve_left (by simp [hu, hw])
-      have hno := untouched hl hw (mt (hr x) hu)
-      have hn : ¬ ∃ z ∈ T.writes, Tag x none z.1 (z ≠ x) := by
-        rintro ⟨z, hz, ht⟩
-        have he := (ht.resolve_left (by simp)).2.1
-        exact hno (he ▸ Txn.writes_of_lastWrite (Txn.mem_writes.mp hz))
-      simp [hn]
-  · exact (mem_trim.trans (and_iff_left_iff_imp.mpr fun m => ok (hb _ _ _ m))).symm
+  exact normal_eq (origins_store h hb hf hr) (origins_store (closed_trim h) hb.trim hf hr)
+    (Projection.store_trim hb hf hr s rs)
 
 private theorem follows_trim {g : Graph} {H : History ℕ ℕ} (hg : Inv H g)
     (hl : C.image Prod.fst ⊆ g.vers) (ht : Tracks g (C.image Prod.fst) g.le B) :
@@ -118,9 +81,9 @@ private theorem follows_trim {g : Graph} {H : History ℕ ℕ} (hg : Inv H g)
 
 end Shield
 
-/-- With `d ≥ 2` and a next arrival in `Admissible.stale d`, a successful
-prefix gives the same restricted result whether the step starts from the
-full window state or its normal form. This includes rejection by the step. -/
+/-- Assume `2 ≤ d`, `Admissible.stale d (l ++ [a])` and a successful window run on `l`.
+The step on `a` gives the same restricted result from the full state and its normal form.
+This includes rejection by the step. -/
 theorem step_shield {d : ℕ} {l : List (Arrival ℕ ℕ)} {a : Arrival ℕ ℕ} {σ : State}
     (hd : 2 ≤ d) (hw : Admissible.stale d (l ++ [a]))
     (hs : (windowChecker d).run l = some σ) :
@@ -133,7 +96,7 @@ theorem step_shield {d : ℕ} {l : List (Arrival ℕ ℕ)} {a : Arrival ℕ ℕ}
     (hits_past hg (extends_old hg) (hl hx)).mpr (hg.refl (hl hx))⟩)
   have he := (Projection.scan_trim hg (extends_old hg) hl hrs a.sid a.txn.extReads hrs ht hp).1
   have h := Shield.related_cut.scan (d := d) (Shield.follows_trim (A := A) hg hl ht)
-    (Shield.bound_trim hb) a.sid a.txn.extReads a.txn.extReads hrs
+    hb.trim a.sid a.txn.extReads a.txn.extReads hrs
   simp only [State.step]
   change _ = ((scan (σ.cells.image Prod.fst) a.sid a.txn.extReads
     (Shield.cut d σ.cells (trim A σ.paths)) a.txn.extReads).map _).map _
@@ -151,7 +114,7 @@ theorem step_shield {d : ℕ} {l : List (Arrival ℕ ℕ)} {a : Arrival ℕ ℕ}
     rw [hu]
     obtain ⟨hc', hb'⟩ := hc.scan hb hrs hq
     have hi := Shield.trim_store hc' hb' hf (fun _ => Shield.room_mem) a.sid a.txn.extReads
-    have hj := (hr.store (Shield.bound_trim hb') hf a.sid a.txn.extReads).same
+    have hj := (hr.store hb'.trim hf a.sid a.txn.extReads).same
     exact congrArg (fun D => some (State.mk (slide d σ.cells a.txn) D)) (hi.trans hj)
 
 end IsolationMonitoring.Optimal.CC.Window

@@ -6,14 +6,14 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowShield
 # Read inference with covered tags
 
 If a read supplies a new path through an isolated key, the source has that key.
-A supplier of a last source already has each covered tag of the source.
+A live supplier of a last source already has each covered tag of the source.
 A covered tag of the source key cannot supply a new path. A read would
 either use an existing path or encounter a conflict.
 A read of another key can propagate a covered tag to a new key. The same
-read propagates the tag of each supplier.
+read propagates the tag of each live supplier.
 
 `Related.scan` proves that the two scans fail together or return related tables.
-It needs bounded sources and transitivity of the key tags in the larger table.
+It requires live reads in `xs`, bounded sources and transitive key tags in the larger table.
 -/
 
 @[expose] public section
@@ -90,7 +90,9 @@ private theorem supplies_link (hs : Supplies (link C s rs B x) b a) :
   · exact .inr ⟨hi, or_iff_not_imp_left.mpr fun hn =>
       supplies_iff.mpr ⟨hn, j, hm, hf'⟩⟩
 
-private theorem supplies_parent (hn : (x, none) ∉ parents B s rs)
+/-- A parent tag from `b ≠ x` to the key of `x` gives a supplier of `x`
+when the parent marks contain no conflict for `x`. -/
+theorem supplies_parent (hn : (x, none) ∉ parents B s rs)
     (hp : (b, some x.1) ∈ parents B s rs) (hne : b ≠ x) : Supplies B b x := by
   apply supplies_iff.mpr
   rcases parent_iff.mp hp with hp | ⟨y, hy, hp⟩

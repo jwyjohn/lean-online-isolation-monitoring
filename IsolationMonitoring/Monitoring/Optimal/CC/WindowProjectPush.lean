@@ -28,9 +28,14 @@ variable {d : ℕ} {C : Finset Cell} {B D : Table} {A W L : Finset Version}
 def Bounded (C : Finset Cell) (B : Table) : Prop :=
   ∀ i a t, (i, a, t) ∈ B → a ∈ C.image Prod.fst
 
-private theorem parent_mem (h : Bounded C B) (hm : (a, t) ∈ Window.parents B s rs) :
+/-- If all sources are live, each source in the parent marks is live. -/
+theorem Bounded.parent_mem (h : Bounded C B) (hm : (a, t) ∈ Window.parents B s rs) :
     a ∈ C.image Prod.fst := by
   rcases parent_iff.mp hm with e | ⟨_, _, e⟩ <;> exact h _ _ _ e
+
+/-- Trimming tags preserves the condition that all sources are live. -/
+theorem Bounded.trim (h : Bounded C B) : Bounded C (Projection.trim A B) :=
+  fun i a t m => h i a t (mem_trim.mp m).1
 
 private theorem add_store (h : Bounded C B) (hx : x ∈ L)
     (hw : ∀ z ∈ W, z.1 ≠ x.1) (he : CanAdd (store B s rs W L) a x) :
@@ -51,7 +56,7 @@ private theorem add_store (h : Bounded C B) (hx : x ∈ L)
         exact hf (mem_replaceRows.mpr ⟨hi, hx, by
           rw [ite_eq_left hu]
           exact mem_written.mpr (.inl hh)⟩)
-      refine ⟨parent_mem h hm, canAdd_iff.mpr ⟨hn', ?_⟩⟩
+      refine ⟨h.parent_mem hm, canAdd_iff.mpr ⟨hn', ?_⟩⟩
       rcases parent_iff.mp hm with e | ⟨y, hy, e⟩
       · exact ⟨_, e, fun hh => hc (parent_iff.mpr (.inl hh))⟩
       · exact ⟨_, e, fun hh => hc (parent_iff.mpr (.inr ⟨y, hy, hh⟩))⟩
@@ -113,7 +118,7 @@ private theorem store_iff (h : Bounded C B)
     exact and_iff_left_iff_imp.mpr fun e => ok (h _ _ _ e)
   have hp : (a, t) ∈ Window.parents (trim A B) s rs ↔ (a, t) ∈ Window.parents B s rs := by
     rw [parent_trim]
-    exact and_iff_left_iff_imp.mpr fun e => ok (parent_mem h e)
+    exact and_iff_left_iff_imp.mpr fun e => ok (h.parent_mem e)
   simp only [store, mem_replaceRows, mem_written, hm, hp]
   by_cases hw : a ∈ W
   · simp [hw]
@@ -132,6 +137,24 @@ private theorem store_iff (h : Bounded C B)
       rintro ⟨z, hz, ht⟩
       exact hkey z hz (ht.resolve_left (by simp)).2.1
     simp [hn]
+
+/-- Assume that all sources are live, no last write repeats a live version and
+`A` includes each version with room. Trimming to `A` before the update preserves
+all resulting conflicts and all tags of sources in `A` or in the last writes. -/
+theorem store_trim (hb : Bounded C B) (hf : ∀ x ∈ C.image Prod.fst, x ∉ T.writes)
+    (hr : ∀ x, Room d C x → x ∈ A) (s : ℕ) (rs : List Version) :
+    let L := (slide d C T).image Prod.fst
+    ∀ i a t, a ∈ A ∪ T.writes ∨ t = none →
+      ((i, a, t) ∈ store B s rs T.writes L ↔ (i, a, t) ∈ store (trim A B) s rs T.writes L) := by
+  intro L i a t ht
+  by_cases hx : a ∈ L
+  · apply Iff.symm
+    apply store_iff hb hf
+    by_cases ha : a ∈ A ∪ T.writes
+    · exact .inl ha
+    simp only [Finset.mem_union, not_or] at ha
+    exact .inr ⟨ht.resolve_left (by simp [ha]), (no_room hx ha.2 (mt (hr a) ha.1)).2⟩
+  · simp only [store, mem_replaceRows, hx, false_and, and_false]
 
 private theorem project_eq (hb : retained d C B ⊆ A) (hd : retained d C D ⊆ A)
     (he : ∀ i a t, a ∈ A ∨ t = none → ((i, a, t) ∈ B ↔ (i, a, t) ∈ D)) :
@@ -159,17 +182,8 @@ private theorem project_store (h : Closed C B A) (hb : Bounded C B)
     intro U hu hs
     exact h U hu fun x hx => (hs x hx).imp_right fun ⟨a, ha, he⟩ =>
       ⟨a, ha, (add_trim.mp he).2⟩
-  have hb' : Bounded C (trim A B) := fun _ _ _ he => hb _ _ _ (mem_trim.mp he).1
-  refine project_eq (retained_store h hb hf hr s rs) (retained_store hc hb' hf hr s rs) ?_
-  intro i a t ht
-  by_cases hx : a ∈ (slide d C T).image Prod.fst
-  · apply Iff.symm
-    apply store_iff hb hf
-    by_cases ha : a ∈ A ∪ T.writes
-    · exact .inl ha
-    simp only [Finset.mem_union, not_or] at ha
-    exact .inr ⟨ht.resolve_left (by simp [ha]), (no_room hx ha.2 (mt (hr a) ha.1)).2⟩
-  · simp only [store, mem_replaceRows, hx, false_and, and_false]
+  exact project_eq (retained_store h hb hf hr s rs) (retained_store hc hb.trim hf hr s rs)
+    (store_trim hb hf hr s rs)
 
 /-- Assume `2 ≤ d` and a successful prefix with an extension in `Admissible.stale d`.
 The full graph contains the live versions. These versions include each external

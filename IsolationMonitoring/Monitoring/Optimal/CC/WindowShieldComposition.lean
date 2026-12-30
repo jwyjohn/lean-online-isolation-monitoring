@@ -28,7 +28,7 @@ def SamePartition (C : OnlineChecker ℕ ℕ) (d : ℕ) (f : State → State) : 
   ∀ l r, Admissible.stale d l → Admissible.stale d r →
     (C.run l = C.run r ↔ restrictedRun d f l = restrictedRun d f r)
 
-private theorem split_after_read {d : ℕ} {f : State → State}
+private theorem split_after_arrival {d : ℕ} {f : State → State}
     {l r : List (Arrival ℕ ℕ)} {a : Arrival ℕ ℕ}
     (hl : Admissible.stale d (l ++ [a])) (hr : Admissible.stale d (r ++ [a]))
     (he : restrictedRun d f l = restrictedRun d f r)
@@ -46,7 +46,7 @@ window run followed by `project` and then `shield` on `Admissible.stale 2`.
 A read of key 1 in session 2 makes the composed states of `Cover.pair` differ. -/
 theorem not_shield_after_project (C : OnlineChecker ℕ ℕ) :
     ¬ SamePartition C 2 (shield 2 ∘ project 2) := by
-  refine split_after_read (l := Cover.first) (r := Cover.second)
+  refine split_after_arrival (l := Cover.first) (r := Cover.second)
     (a := Probes.read 2 (1, 2)) ?_ ?_ ?_ ?_ C
   · exact stale_append_read_iff.mpr ⟨Cover.pair.1, by decide +kernel⟩
   · exact stale_append_read_iff.mpr ⟨Cover.pair.2.1, by decide +kernel⟩
@@ -80,7 +80,7 @@ A read of key 2 in session 2 makes the composed states differ after `Shield.link
 and `Shield.linksRead`. -/
 theorem not_project_after_shield (C : OnlineChecker ℕ ℕ) :
     ¬ SamePartition C 2 (project 2 ∘ shield 2) := by
-  refine split_after_read (l := Shield.links) (r := Shield.linksRead)
+  refine split_after_arrival (l := Shield.links) (r := Shield.linksRead)
     (a := Probes.read 2 (2, 0)) ?_ ?_ ?_ ?_ C
   · exact stale_append_read_iff.mpr ⟨Shield.links_stale, by decide +kernel⟩
   · exact stale_append_read_iff.mpr ⟨stale_append_read_iff.mpr
