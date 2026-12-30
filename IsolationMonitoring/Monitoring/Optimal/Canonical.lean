@@ -2,6 +2,7 @@ module
 
 public import IsolationMonitoring.Monitoring.Optimal.Basic
 public import IsolationMonitoring.Monitoring.Optimal.Comparison
+public import IsolationMonitoring.Monitoring.Forget.StateMap
 
 /-!
 # Canonical non-executable checkers
@@ -9,10 +10,10 @@ public import IsolationMonitoring.Monitoring.Optimal.Comparison
 `Canonical.Rel` joins inputs with the same admissible continuations and the same
 verdict after every common admissible continuation. `checker` uses the quotient
 of this relation as its state type. It is noncomputable and is not an algorithm.
-Inside each class of inputs with the same admissible continuations, no correct
-checker has fewer states. Across such classes the canonical checker can have
-more states than a correct checker. `usesBits_labels` bounds this by the bits of
-a label.
+On each class of inputs with the same admissible continuations, a correct
+checker reaches at least as many states as the canonical checker. Across such
+classes the canonical checker can have more states than a correct checker.
+`usesBits_labels` bounds this by the bits of a label.
 -/
 
 @[expose] public section
@@ -83,8 +84,10 @@ noncomputable def verdict (I : Level) (A : List (Arrival κ ν) → Prop) :
     · have hr : A r := (h.1.admissible_iff).mp hl
       simp only [hl, hr]
       congr 1
-      exact congrArg (fun p : Prop => decide p)
-        (propext (by simpa using h.2 [] (by simpa using hl)))
+      have he : ofTrace l ⊨ I ↔ ofTrace r ⊨ I :=
+        by simpa using h.2 [] (by simpa using hl)
+      by_cases hp : ofTrace l ⊨ I <;> by_cases hq : ofTrace r ⊨ I <;>
+        simp_all
     · have hr : ¬ A r := fun hr => hl ((h.1.admissible_iff).mpr hr)
       simp [hl, hr])
 
@@ -92,21 +95,14 @@ noncomputable def verdict (I : Level) (A : List (Arrival κ ν) → Prop) :
 is noncomputable and is not an algorithm. It proves existence of a canonical
 state partition only. -/
 noncomputable def checker (I : Level) (A : List (Arrival κ ν) → Prop) :
-    OnlineChecker κ ν where
-  State := Quotient (setoid I A)
-  init := Quotient.mk (setoid I A) []
-  step q a := Quotient.map (fun l => l ++ [a]) (fun l r h => by
-    change Rel I A l r at h
-    exact rel_append I A h a) q
-  verdict := verdict I A
+    OnlineChecker κ ν :=
+  Forget.quotientChecker (setoid I A)
+    (fun _l _r a h => rel_append I A h a) (verdict I A)
 
 private theorem run_eq_class (I : Level) (A : List (Arrival κ ν) → Prop)
     (l : List (Arrival κ ν)) : (checker I A).run l = Quotient.mk (setoid I A) l := by
-  induction l using List.reverseRecOn with
-  | nil => rfl
-  | append_singleton l a ih =>
-    rw [OnlineChecker.run_concat, ih]
-    rfl
+  exact Forget.run_quotientChecker (setoid I A)
+    (fun _l _r a h => rel_append I A h a) (verdict I A) l
 
 /-- The canonical checker reaches equal states exactly for related inputs. The
 checker is noncomputable and is not an algorithm. -/

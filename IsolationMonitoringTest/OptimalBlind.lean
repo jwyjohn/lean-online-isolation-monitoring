@@ -301,4 +301,53 @@ example : ofTrace (Narrow.input narrowTwoFalse ++ Narrow.probe narrowTwoTrue) �
     narrowTwoFalse = narrowTwoTrue :=
   Narrow.probe_iff (by decide) (by decide) narrowTwoFalse narrowTwoTrue
 
+def canonicalSample : Arrival ℕ ℕ := ⟨0, ⟨[.write 0 0]⟩⟩
+
+def oneStateChecker : OnlineChecker ℕ ℕ where
+  State := Unit
+  init := ()
+  step := fun _ _ => ()
+  verdict := fun _ => true
+
+example : oneStateChecker.Monitors .si (fun l : List (Arrival ℕ ℕ) => l = []) := by
+  intro l hl
+  subst l
+  decide
+
+example : oneStateChecker.run [] = oneStateChecker.run [canonicalSample] := rfl
+
+example :
+    ((Canonical.checker .si (fun l : List (Arrival ℕ ℕ) => l = [])).run []) ≠
+      ((Canonical.checker .si (fun l : List (Arrival ℕ ℕ) => l = [])).run
+        [canonicalSample]) := by
+  intro h
+  have hr := (Canonical.run_eq_iff .si
+    (fun l : List (Arrival ℕ ℕ) => l = []) [] [canonicalSample]).mp h
+  have hf := hr.1 []
+  simp at hf
+
+example :
+    (Canonical.checker .si
+      (Admissible.stale 3 : List (Arrival ℕ ℕ) → Prop)).Monitors .si
+      (Admissible.stale 3) :=
+  (Canonical.guarantees_withinFactor (I := .si) (d := 3) (by decide) (by decide)).1
+
+example :
+    (Canonical.checker .si (Admissible.stale 2)).WithinFactor .si
+      (Admissible.stale 2)
+      (fun p : {p : ℕ × ℕ × ℕ // 2 ≤ p.1 ∧ 3 ≤ p.2.1 ∧ 2 ≤ p.2.2} =>
+        CC.Window.All.Within 2 p.val.2.1 p.val.2.2 p.val.1) 362 0 :=
+  Canonical.withinFactor_narrow (I := .si) (d := 2) (by decide) (by decide)
+
+example :
+    let D := 3 * 2
+    let B := 2 * D + D * D
+    (Lag.checker 2 .si).Monitors .si (Admissible.stale 2) ∧
+    (Lag.checker 2 .si).TightBits .si (Admissible.stale 2)
+      (fun (V : {v : ℕ // 2 ≤ v}) l =>
+        Admissible.stale 2 l ∧ NamesBelow 2 3 V.val l)
+      (fun V => V.val - 1) (3 * (2 + B + 2 + D + 3 + 1)) (Lag.bits 2 3 1 2) := by
+  simpa using (Lag.monitors_tightBits_narrow (I := .si) (d := 2) (K := 3) (S := 2)
+    (by decide) (by decide) (by decide) (by decide))
+
 end IsolationMonitoring.Optimal.Blind

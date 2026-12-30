@@ -2,6 +2,7 @@ module
 
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Bounds
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Lag
+public import IsolationMonitoring.Monitoring.Optimal.Blind.Narrow
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Schedule
 
 /-!
@@ -20,7 +21,9 @@ positions and the written keys. Count the last window separately. This gives
 each prefix. It gives no bound on the time or extra space of a step or verdict.
 
 `monitors_tightBits` fixes `d ≥ 2`, `K ≥ 4` and `S ≥ 1` and varies `V ≥ 2`.
-It gives correctness and a comparison with lower bound `V-1` for SI and SER.
+`monitors_tightBits_narrow` uses `d ≥ 2`, `K ≥ 3`, and `S ≥ 2`.
+Both statements give correctness and a comparison with lower bound `V-1` for
+SI and SER.
 
 `usesBits_packed` counts the session of each writer with a ceiling logarithm.
 For each block it also permits a code by first and last reads. `wide_bounds`
@@ -458,6 +461,26 @@ theorem monitors_tightBits (hi : .si ≤ I) (hd : 2 ≤ d) (hk : 4 ≤ K) (hs : 
       (fun V => V.val-1) (K*(d+B+S+D+K+1)) (bits d K 1 S) := by
   refine ⟨monitors hi d,fun V => (usesBits I d K V.val S).mono_bits ?_,
     fun V => needsBits_slots hi hd hk (by have := V.property; omega) hs⟩
+  obtain ⟨_ | v,hv⟩ := V
+  · omega
+  simp only [bits,Nat.succ_sub_one]
+  exact le_of_eq (by ring)
+
+/-- Fix `d ≥ 2`, `K ≥ 3`, and `S ≥ 2`. The lag checker monitors SI or SER on all
+of `stale d`. For every `V ≥ 2`, each checker correct there needs at least
+`V-1` bits on `NamesBelow S K V`. The lag code uses
+`K*(d+B+S+D+K+1)` times this bound plus `bits d K 1 S`, where
+`D = K*d` and `B = S*D+D*D`. -/
+theorem monitors_tightBits_narrow (hi : .si ≤ I) (hd : 2 ≤ d) (hk : 3 ≤ K)
+    (hs : 2 ≤ S) :
+    let D := K*d
+    let B := S*D + D*D
+    (checker d I).Monitors I (Admissible.stale d) ∧
+    (checker d I).TightBits I (Admissible.stale d)
+      (fun (V : {v : ℕ // 2 ≤ v}) l => Admissible.stale d l ∧ NamesBelow S K V.val l)
+      (fun V => V.val-1) (K*(d+B+S+D+K+1)) (bits d K 1 S) := by
+  refine ⟨monitors hi d,fun V => (usesBits I d K V.val S).mono_bits ?_,
+    fun V => Narrow.needsBits_narrow hi hd hk (by have := V.property; omega) hs⟩
   obtain ⟨_ | v,hv⟩ := V
   · omega
   simp only [bits,Nat.succ_sub_one]

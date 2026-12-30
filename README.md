@@ -481,6 +481,7 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | Code for lag states with name limits | `Optimal.Blind.Lag.bits`, `Optimal.Blind.Lag.usesBits` |
 | Correctness, linear code and linear lower bound | `Optimal.Blind.Lag.linear_bounds` |
 | Lag `V-1` bound: `d≥2`, `K≥4`, `S≥1`, all `V≥2` | `Optimal.Blind.Lag.monitors_tightBits` |
+| The same for `d≥2`, `K≥3`, `S≥2` | `Optimal.Blind.Lag.monitors_tightBits_narrow` |
 | Wide lower bound: `d≥2`, `K≥4`, `V≥2`, `S≥1` | `Optimal.Blind.needsBits_wide` |
 | Wide input and its bounds | `Optimal.Blind.Wide.input`, `Optimal.Blind.Wide.input_spec` |
 | Wide probe and its bounds | `Optimal.Blind.Wide.probe`, `Optimal.Blind.Wide.stale_probe` |
@@ -504,6 +505,7 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | A shared state of a correct checker gives a shared state | `Optimal.Canonical.run_eq_of_run_eq` |
 | Its code from labels and a correct checker's code | `Optimal.Canonical.usesBits_labels` |
 | Factor 362 for it at SI and SER, `K ≥ 4` | `Optimal.Blind.Canonical.withinFactor` |
+| The same for `K ≥ 3`, `S ≥ 2` | `Optimal.Blind.Canonical.withinFactor_narrow` |
 | On `stale d`, equal lag states and writes give equal states | `Optimal.Blind.Lag.same_writes` |
 | Counts of operations, transactions, session slots and distinct keys | `Params`, `History.params` |
 | One constant `c` gives `f p ≤ c * (g p + 1)` for every `p` | `BoundedBy f g` |
@@ -1060,6 +1062,7 @@ The comparisons with the broadest ranges in this section are these.
   `15 * S * K * d * (13 + 4 * Nat.clog 2 (3 * d + 1))`. No theorem gives one factor
   for all limits to an executable checker. `Blind.Canonical.withinFactor` gives factor
   362 for `K ≥ 4` to a checker that is not executable.
+  `Blind.Canonical.withinFactor_narrow` gives it for `K ≥ 3` with `S ≥ 2`.
 
 - For CC, let `m = K / 3`, `a = m * (d - 1)` and `W = a + a * m`.
   Let `U = valueWriters d K V = a + min V a * m`.
@@ -1385,10 +1388,12 @@ all of `updateStale 2`.
   between a code and a lower bound is `15 * S * K * d * (13 + 4 * Nat.clog 2 (3 * d + 1))`
   (`Optimal.Blind.Lag.schedule_bounds`). It depends on `d`, `K` and `S`, not on `V`.
   For `K ≥ 3`, `S ≥ 2` and `V ≥ 2`, `Optimal.Blind.Narrow.needsBits_narrow` gives the lower
-  bound `V - 1`.
+  bound `V - 1`, and `Optimal.Blind.Lag.monitors_tightBits_narrow` states the comparison
+  as `TightBits` for fixed `d ≥ 2`, `K ≥ 3` and `S ≥ 2`.
   No theorem gives one constant factor for all limits to an executable checker.
   `Optimal.Blind.Canonical.withinFactor` gives factor 362 for `K ≥ 4` to the checker
   `Optimal.Canonical.checker`, which is not executable.
+  `Optimal.Blind.Canonical.withinFactor_narrow` gives it for `K ≥ 3` with `S ≥ 2`.
 - For the SI front checker and the SER window checker, let `Q` be a subset of `updateStale d`.
   Each input in `Q` must admit the same continuations as one fixed input.
   Let a checker correct on `updateStale d` reach finitely many states on `Q`.
@@ -2306,8 +2311,10 @@ The factor between the code and the lower bound depends on `d`, `K` and `S`.
 For `K ≥ 5` and `V ≥ 4`, `Lag.schedule_bounds` gives a code and a lower bound with the
 factor `15 * S * K * d * (13 + 4 * Nat.clog 2 (3 * d + 1))`.
 For `d ≥ 2`, `K ≥ 3`, `S ≥ 2` and `V ≥ 2`, `Narrow.needsBits_narrow` gives the lower bound
-`V - 1` (see the paragraph on three keys). For `K = 3`, no theorem states the comparison
-with the lag code as `TightBits`.
+`V - 1` (see the paragraph on three keys). For fixed `d ≥ 2`, `K ≥ 3` and `S ≥ 2`,
+`Lag.monitors_tightBits_narrow` states the comparison with the lag code as `TightBits`
+over the limits `V ≥ 2`. The factor and the additive term are those of
+`Lag.monitors_tightBits`.
 For fixed `d ≥ 2`, the other limits are `K ≤ 2` with `S ≥ 1`, and `K = 3` with `S = 1`.
 There the window term in `lower` grows as `Nat.clog 2 (V + 1)`. The lag code is linear in
 `V`. No theorem gives matching bounds in this range.
@@ -2356,11 +2363,13 @@ term zero for `Optimal.Canonical.checker I (Admissible.stale d)` on `stale d` wi
 `Optimal.NamesBelow S K V`. The label has `K * V` bits for the sets of versions and
 `Query.windowBits d K V` bits for the windows. `needsBits_wide` and `window_le_bits`
 compare these bits with the code of a correct checker.
-Thus for four or more keys a checker exists whose code is within one constant factor of
-the code of each correct checker, for all limits. No theorem gives an executable
-checker with this property. For `K ≤ 3`, no theorem states this comparison. For `K = 3`
-and `S ≥ 2`, `Narrow.needsBits_narrow` gives the lower bound `V - 1` for a correct
-checker; the comparison for `Optimal.Canonical.checker` is not stated as a theorem.
+`Optimal.Blind.Canonical.withinFactor_narrow` gives the same factor and additive term for
+`2 ≤ d`, `2 ≤ S`, `3 ≤ K` and `2 ≤ V`. For `K = 3` it uses `Narrow.needsBits_narrow` in
+place of `needsBits_wide`.
+Thus for four or more keys, and for three keys with two or more sessions, a checker
+exists whose code is within one constant factor of the code of each correct checker.
+No theorem gives an executable checker with this property. For `K ≤ 2`, and for `K = 3`
+with `S = 1`, no theorem states this comparison.
 
 On `Admissible.updateStale d`, fix `K ≥ 1`, `S ≥ 1` and `d ≥ 2`.
 The SI and SER bounds for `V ≥ 2` grow as `log log V` at depth two and as `log V` at greater

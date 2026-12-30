@@ -38,7 +38,8 @@ def row (f : Fin n → Bool) (i : ℕ) : Arrival ℕ ℕ :=
   let k := Slots.letter f i
   ⟨0,Wide.batch ([0,1,2].erase k) [0,1,2] i (i+1)⟩
 
-/-- The session 0 input after the anchor and all rows. -/
+/-- The input contains the session 0 initial writer, the session 1 anchor read,
+and the `n` session 0 rows. -/
 def input (f : Fin n → Bool) : List (Arrival ℕ ℕ) :=
   initial :: anchor :: (List.range n).map (row f)
 
@@ -46,7 +47,8 @@ def input (f : Fin n → Bool) : List (Arrival ℕ ℕ) :=
 def put (g : Fin n → Bool) (i : ℕ) : Arrival ℕ ℕ :=
   ⟨1,Wide.batch [] [Slots.letter g i] 0 (n+1+i)⟩
 
-/-- Session 0 reads the previous relay value and writes the next relay value. -/
+/-- Session 0 reads value `n` of key `c` when `i = 0`, then reads the previous
+relay value for later `i`, and writes the next relay value. -/
 def relay (n c i : ℕ) : Arrival ℕ ℕ :=
   ⟨0,Wide.batch [c] [c] (if i = 0 then n else 2*n+i) (2*n+1+i)⟩
 
@@ -1071,9 +1073,9 @@ theorem probe_iff {I : Level} (hi : .si ≤ I) (hn : 1 ≤ n)
   ⟨fun h => si_probe_eq hn (h.mono hi),
     fun e => e ▸ (sat_match f hn).mono (Level.le_ser I)⟩
 
-/-- For SI or SER at depth at least two, three keys and two sessions need `V - 1`
-bits on the name-limited inputs. The counted inputs use session 0 and session 1.
-The probes use three keys and can use values outside the name limits. -/
+/-- If `.si ≤ I`, `2 ≤ d`, `3 ≤ K`, `2 ≤ V`, and `2 ≤ S`, each checker that
+monitors `I` on all of `Admissible.stale d` needs `V - 1` bits on the
+name-limited inputs. The counted inputs use session 0 and session 1. -/
 theorem needsBits_narrow {d K V S : ℕ} {I : Level}
     (hi : .si ≤ I) (hd : 2 ≤ d) (hk : 3 ≤ K) (hv : 2 ≤ V) (hs : 2 ≤ S) :
     NeedsBits I (Admissible.stale d)
