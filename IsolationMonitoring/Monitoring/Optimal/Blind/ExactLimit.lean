@@ -7,9 +7,14 @@ public import IsolationMonitoring.Monitoring.Forget.Insert
 /-!
 # A lag-state counterexample to relative exactness
 
-The pair in this file has the same ordered versions and different lag states. Both inputs satisfy
-every level from Snapshot Isolation to Serializability. Every common admissible continuation keeps
-their verdicts equal. The pair proves that the lag checker is not relatively exact at depth two.
+`mid` is `[writer, empty]`. `right` is `[writer, Probes.read 0 (0, 0)]`.
+For `2 ≤ d`, `same_futures` proves that the inputs have the same futures under
+`Admissible.stale d`. For `2 ≤ d` and any `I`, `lag_run_ne` proves that
+`Lag.checker d I` has different runs on the inputs. For any `d` and `.si ≤ I`,
+`not_distinguishable` proves that no `Admissible.stale d` continuation
+distinguishes the inputs. For `2 ≤ d` and `.si ≤ I`, `not_exactRel` proves
+that `Lag.checker d I` is not relatively exact for `Admissible.stale d`, and
+`not_exact` proves that it is not exact for that class.
 -/
 
 @[expose] public section
@@ -485,7 +490,7 @@ private lemma co_order (w : List (Arrival ℕ ℕ)) {I : Level} (hi : .si ≤ I)
       exact (Forget.insertAt_of_ne htn ht₁).mpr hcoedge
   exact ⟨co', hst, hle, hax⟩
 
-/-- The first input has arrival staleness `d`. -/
+/-- For every `d : ℕ`, the input `mid` belongs to `Admissible.stale d`. -/
 theorem mid_stale (d : ℕ) : Admissible.stale d mid := by
   refine ⟨by decide, ?_⟩
   exact OnlineChecker.fresh_of_extReads_eq_nil (by
@@ -493,7 +498,7 @@ theorem mid_stale (d : ℕ) : Admissible.stale d mid := by
     simp [mid] at ha
     rcases ha with rfl | rfl <;> rfl)
 
-/-- The writer has arrival staleness at every depth. -/
+/-- For every `d : ℕ`, the input `[writer]` belongs to `Admissible.stale d`. -/
 theorem writer_stale (d : ℕ) : Admissible.stale d [writer] := by
   refine ⟨by decide, ?_⟩
   exact OnlineChecker.fresh_of_extReads_eq_nil (by
@@ -501,7 +506,7 @@ theorem writer_stale (d : ℕ) : Admissible.stale d [writer] := by
     rw [List.mem_singleton.mp ha]
     rfl)
 
-/-- The second input has arrival staleness at least one. -/
+/-- For `1 ≤ d`, the input `right` belongs to `Admissible.stale d`. -/
 theorem right_stale {d : ℕ} (hd : 1 ≤ d) : Admissible.stale d right := by
   change Admissible.stale d ([writer] ++ [⟨0, ⟨[.read 0 0]⟩⟩])
   rw [Staleness.stale_append_read_iff]
@@ -550,7 +555,8 @@ theorem lag_run_ne {d : ℕ} (hd : 2 ≤ d) (I : Level) :
     · omega
   exact hmid (ho ▸ hright)
 
-/-- The two inputs have the same ordered versions and therefore the same admissible futures. -/
+/-- For `2 ≤ d`, `mid` and `right` have the same futures under
+`Admissible.stale d`. -/
 theorem same_futures {d : ℕ} (hd : 2 ≤ d) :
     SameFutures (Admissible.stale d) mid right := by
   apply Optimal.CC.Window.sameFutures_of_versions
@@ -574,7 +580,9 @@ theorem sat_levels {I : Level} (hi : .si ≤ I) :
     exact ⟨Staleness.sat_of_fresh_one _ hl.1.1 hl.2,
       Staleness.sat_of_fresh_one _ hr.1.1 hr.2⟩
 
-/-- The pair packages the proven lag-state facts and the level assumptions. -/
+/-- For `2 ≤ d` and `.si ≤ I`, `mid` and `right` belong to `Admissible.stale d`,
+both traces satisfy `I`, they have the same `Admissible.stale d` futures, and
+`Lag.checker d I` has different runs on them. -/
 theorem pair_data {d : ℕ} (hd : 2 ≤ d) {I : Level} (hi : .si ≤ I) :
     Admissible.stale d mid ∧ Admissible.stale d right ∧
       ofTrace mid ⊨ I ∧ ofTrace right ⊨ I ∧

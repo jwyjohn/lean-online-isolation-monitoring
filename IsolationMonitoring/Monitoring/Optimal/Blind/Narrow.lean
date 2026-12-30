@@ -52,11 +52,13 @@ relay value for later `i`, and writes the next relay value. -/
 def relay (n c i : ℕ) : Arrival ℕ ℕ :=
   ⟨0,Wide.batch [c] [c] (if i = 0 then n else 2*n+i) (2*n+1+i)⟩
 
-/-- Session 1 reads the last relay value. -/
+/-- Session 1 reads value `3 * n` at key `c`. For `1 ≤ n`, this is the value
+that the last relay of `probe` writes. -/
 def check (n c : ℕ) : Arrival ℕ ℕ := ⟨1,Wide.batch [c] [] (3*n) 0⟩
 
 /-- The probe starts with a relay and alternates puts with relays, then checks
-the last relay value. -/
+`3 * n` at key `c`. For `1 ≤ n`, this is the value that the last relay of
+`probe` writes. -/
 def probe (g : Fin n → Bool) : List (Arrival ℕ ℕ) :=
   let c := Slots.letter g (n-1)
   [relay n c 0] ++
@@ -259,7 +261,7 @@ private theorem input_latest_one (f : Fin n → Bool) (hn : 1 ≤ n) (k : ℕ) (
   rw [he,versions_concat,row_write]
   simp [hk]
 
-private theorem core_latest (f g : Fin n → Bool) (_hn : 1 ≤ n) {p : ℕ}
+private theorem core_latest (f g : Fin n → Bool) {p : ℕ}
     (hp : p < n) :
     2*n+1+p ∈
       (versions (input f ++ core g p) (Slots.letter g (n-1))).take 1 := by
@@ -276,10 +278,6 @@ private theorem core_latest (f g : Fin n → Bool) (_hn : 1 ≤ n) {p : ℕ}
     simp only [ite_eq_left hpn]
     rw [← List.append_assoc,← List.append_assoc,versions_concat,versions_concat]
     simp [relay_write]
-
-private theorem relay_value (n c i : ℕ) :
-    (relay n c i).txn.extReads = [(c,if i = 0 then n else 2*n+i)] := by
-  exact (Wide.batch_ok _ _ _ _).2
 
 private theorem mem_take_two_cons {x y : ℕ} {l : List ℕ}
     (h : x ∈ (l.take 1)) : x ∈ (y :: l).take 2 := by
@@ -365,7 +363,7 @@ private theorem append_put (f g : Fin n → Bool) (p : ℕ) (hp : p < n)
     exact put_preserves_window f g p hx'
 
 private theorem old_ne_relay (f g : Fin n → Bool) (hn : 1 ≤ n) (p : ℕ)
-    (_hp : p+1 < n) {a : Arrival ℕ ℕ}
+    {a : Arrival ℕ ℕ}
     (ha : a ∈ input f ++ core g p ++ [put g p]) (k : ℕ) :
     a.txn.lastWrite k ≠ some (2*n+1+(p+1)) := by
   rcases List.mem_append.mp ha with ha | ha
@@ -390,7 +388,7 @@ private theorem old_ne_relay (f g : Fin n → Bool) (hn : 1 ≤ n) (p : ℕ)
     omega
 
 private theorem append_relay (f g : Fin n → Bool) (hn : 1 ≤ n) (p : ℕ)
-    (hp : p+1 < n) {l : List (Arrival ℕ ℕ)}
+    {l : List (Arrival ℕ ℕ)}
     (hl : l = input f ++ core g p ++ [put g p])
     (ha : Admissible.stale 2 l)
     (hx : 2*n+1+p ∈ (versions l (Slots.letter g (n-1))).take 2) :
@@ -407,10 +405,10 @@ private theorem append_relay (f g : Fin n → Bool) (hn : 1 ≤ n) (p : ℕ)
     · intro he'
       have hprefix : a ∈ input f ++ core g p ++ [put g p] := by
         simpa [hl] using h
-      apply old_ne_relay f g hn p hp hprefix k
+      apply old_ne_relay f g hn p hprefix k
       exact he.trans he'.symm
     · simp
-  · simpa [relay_value,Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using hx
+  · simpa [relay_read,Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using hx
   · rw [versions_concat,relay_write]
     simp
 
@@ -435,18 +433,18 @@ private theorem extension (f g : Fin n → Bool) (hn : 1 ≤ n) (p : ℕ) (hp : 
       rw [relay_write]
       split <;> simp
       omega
-    · simpa [relay_value] using hv
+    · simpa [relay_read] using hv
     · rw [versions_concat,relay_write]
       simp
   | succ p ih =>
     have hp' : p < n := by omega
     have hi := ih (by omega)
-    have hlatest := core_latest f g hn hp'
+    have hlatest := core_latest f g hp'
     have hput := append_put f g p hp' (l := input f ++ core g p) rfl hi.1 hlatest
     rw [core_step]
     by_cases hlast : p+1 < n
     · simp only [ite_eq_left hlast]
-      have hrelay := append_relay f g hn p hlast
+      have hrelay := append_relay f g hn p
         (l := input f ++ core g p ++ [put g p]) rfl hput.1 hput.2
       refine ⟨?_,?_⟩
       · simpa [List.append_assoc] using hrelay.1
@@ -462,7 +460,7 @@ private theorem core_check (f g : Fin n → Bool) (hn : 1 ≤ n) :
       3*n ∈ (versions (input f ++ core g n) (Slots.letter g (n-1))).take 2 := by
   obtain ⟨p,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0)
   have ha := extension f g (by omega) p (by omega)
-  have hl := core_latest f g (by omega) (by omega : p < p+1)
+  have hl := core_latest f g (by omega : p < p+1)
   have hp := append_put f g p (by omega) (l := input f ++ core g p) rfl ha.1 hl
   have hv : 3*(p+1) = 2*(p+1)+1+p := by omega
   refine ⟨?_,?_⟩
@@ -857,7 +855,7 @@ private theorem txn_relay (hn : 1 ≤ n) (f g : Fin n → Bool) (hi : i < n) :
   rw [List.getElem_map]
   simp [hs,List.getElem_range]
 
-private theorem txn_check (_hn : 1 ≤ n) (f g : Fin n → Bool) :
+private theorem txn_check (f g : Fin n → Bool) :
     C n ∈ hist f g ∧ (hist f g).txn (C n) = (check n (Slots.letter g (n-1))).txn := by
   apply txn_ofTrace_of_getElem?
   change ((input f ++ probe g).filter (fun a => a.sid = 1))[n+1]? =
@@ -879,7 +877,7 @@ private theorem relay_edge (hn : 1 ≤ n) (p : ℕ)
     (hist f g).toAbs.wrK (Slots.letter g (n-1)) (Q n p) (Q n (p+1)) := by
   refine mem_toAbs_reads.mpr ⟨2*n+(p+1),?_,
     (writer?_eq_some_iff (stale_probe hn f g).1.1).mpr ?_⟩
-  · rw [(txn_relay (n := n) (i := p+1) hn f g (by omega)).2,relay_value]
+  · rw [(txn_relay (n := n) (i := p+1) hn f g (by omega)).2,relay_read]
     simp
   · refine ⟨(txn_relay (n := n) (i := p) hn f g (by omega)).1,?_⟩
     rw [(txn_relay (n := n) (i := p) hn f g (by omega)).2,relay_write]
@@ -890,7 +888,7 @@ private theorem first_relay_edge (hn : 1 ≤ n) (f g : Fin n → Bool) :
     (hist f g).toAbs.wrK (Slots.letter g (n-1)) (R n) (Q n 0) := by
   refine mem_toAbs_reads.mpr ⟨n,?_,
     (writer?_eq_some_iff (stale_probe hn f g).1.1).mpr ?_⟩
-  · rw [(txn_relay (n := n) (i := 0) hn f g (by omega)).2,relay_value]
+  · rw [(txn_relay (n := n) (i := 0) hn f g (by omega)).2,relay_read]
     simp
   · refine ⟨(txn_zero f g le_rfl).1,?_⟩
     exact data f g le_rfl (Slots.letter_lt g (n-1))
@@ -899,7 +897,7 @@ private theorem check_edge (hn : 1 ≤ n) (f g : Fin n → Bool) :
     (hist f g).toAbs.wrK (Slots.letter g (n-1)) (Q n (n-1)) (C n) := by
   refine mem_toAbs_reads.mpr ⟨3*n,?_,
     (writer?_eq_some_iff (stale_probe hn f g).1.1).mpr ?_⟩
-  · rw [(txn_check hn f g).2,check_read]
+  · rw [(txn_check f g).2,check_read]
     simp
   · refine ⟨(txn_relay (n := n) (i := n-1) hn f g (by omega)).1,?_⟩
     rw [(txn_relay (n := n) (i := n-1) hn f g (by omega)).2,relay_write]
@@ -958,10 +956,10 @@ private theorem last_before_relay {co : TxnId → TxnId → Prop}
         omega⟩
   have hr : ((hist f g).toAbs.reads (C n))[0]? =
       some (Slots.letter g (n-1),Q n (n-1)) := by
-    rw [History.toAbs_reads,(txn_check hn f g).2,check_read]
+    rw [History.toAbs_reads,(txn_check f g).2,check_read]
     simp [History.resolve,hwq]
   have hp : (hist f g).toAbs.rel (P (n-1)) (C n) :=
-    .inl ⟨rfl,by simp [C]; omega,(txn_check hn f g).1⟩
+    .inl ⟨rfl,by simp [C]; omega,(txn_check f g).1⟩
   have hpc : Premise.pc (hist f g).toAbs co (P (n-1)) (C n) 0 := by
     exact ⟨P (n-1),Relation.ReflTransGen.refl,hp⟩
   have hw : (hist f g).toAbs.Writes (P (n-1)) (Slots.letter g (n-1)) := by

@@ -270,6 +270,9 @@ def narrowTrue : Fin 1 → Bool := fun _ => true
 def narrowTwoFalse : Fin 2 → Bool := fun _ => false
 def narrowTwoTrue : Fin 2 → Bool := fun _ => true
 
+#guard decide (Admissible.stale 1 (Narrow.input narrowTwoFalse))
+#guard decide (Optimal.NamesBelow 2 3 3 (Narrow.input narrowTwoFalse))
+
 example : Admissible.stale 2
     (Narrow.input narrowFalse ++ Narrow.probe narrowFalse) :=
   Narrow.stale_probe (by decide) narrowFalse narrowFalse
