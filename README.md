@@ -74,6 +74,7 @@ The suffix `*` selects all modules with the given prefix.
 | `Versions` | The value limit bounds the number of versions per key in a differentiated history |
 | `Comparison` | `WithinFactor`; a code from labels of inputs and a correct checker's code |
 | `StaleDisjoint` | No continuation in `stale d` separates inputs with disjoint windows |
+| `Canonical` | A checker that is not executable; its states are classes of inputs |
 | `NoBlindOverwrite` | `Admissible.updateStale` and its conditions at depths zero and one |
 | `Bridge` | Read and update probes, written values and equal admissible continuations |
 | `LowerBound` | `SI.Within`, `SI.Front.RangeLimits`, zero bits for `d ≤ 1` and lower bounds |
@@ -139,6 +140,7 @@ The suffix `*` selects all modules with the given prefix.
 | `Blind/Lag`, `Blind/LagBits` | An SI and SER checker with lags and a code linear in `V` |
 | `Blind/Wide`, `Blind/Schedule` | SI and SER lower bounds that grow with the keys |
 | `Blind/LagLower` | A lower bound for the states of the checker with lags |
+| `Blind/Canonical` | Factor 362 at SI and SER for the checker of `Canonical` |
 
 `IsolationMonitoringTest.lean` imports the executable checks and the axiom audit from
 `IsolationMonitoringTest/`. The modules `OptimalCCWindowFew` and `OptimalBlind` test the
@@ -474,6 +476,14 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | This code and the bound `(K - 3) * (V - 1)` | `Optimal.Blind.Lag.wide_bounds` |
 | This code within a factor of the bound from rounds | `Optimal.Blind.Lag.schedule_bounds` |
 | Lower bound for the checker with lags alone | `Optimal.Blind.Lag.table_bits` |
+| Same continuations and same results on them | `Optimal.Canonical.Rel` |
+| Checker with the classes of this relation as states | `Optimal.Canonical.checker` |
+| Equal states exactly for related inputs | `Optimal.Canonical.run_eq_iff` |
+| Its correctness on `A` | `Optimal.Canonical.monitors` |
+| `ExactRel` for it on each class | `Optimal.Canonical.exactRel` |
+| A shared state of a correct checker gives a shared state | `Optimal.Canonical.run_eq_of_run_eq` |
+| Its code from labels and a correct checker's code | `Optimal.Canonical.usesBits_labels` |
+| Factor 362 for it at SI and SER, `K ≥ 4` | `Optimal.Blind.Canonical.withinFactor` |
 | Equal lag states give equal tables with values | `Optimal.Blind.Lag.same_writes` |
 | Counts of operations, transactions, session slots and distinct keys | `Params`, `History.params` |
 | One constant `c` gives `f p ≤ c * (g p + 1)` for every `p` | `BoundedBy f g` |
@@ -1024,7 +1034,9 @@ The strongest comparisons in this section are these.
   and a lower bound of `max (lower d K V S) (V - 1)` bits for fixed `d ≥ 2`, `K ≥ 4`,
   `S ≥ 1` and `V ≥ 2`. For `K ≥ 5` and `V ≥ 4`, `Lag.schedule_bounds` gives a code and a
   lower bound with the factor `15 * S * K * d * (13 + 4 * Nat.clog 2 (3 * d + 1))`.
-  No theorem gives one factor for all limits.
+  No theorem gives one factor for all limits to an executable checker.
+  `Blind.Canonical.withinFactor` gives factor 362 for `K ≥ 4` to a checker that is not
+  executable.
 
 - For CC, let `m = K / 3`, `a = m * (d - 1)` and `W = a + a * m`.
   Let `U = valueWriters d K V = a + min V a * m`.
@@ -1346,7 +1358,9 @@ all of `updateStale 2`.
   comparison as `TightBits` over the limits `V ≥ 2`. For `K ≥ 5` and `V ≥ 4`, the factor
   between a code and a lower bound is `15 * S * K * d * (13 + 4 * Nat.clog 2 (3 * d + 1))`
   (`Optimal.Blind.Lag.schedule_bounds`). It depends on `d`, `K` and `S`, not on `V`.
-  No theorem gives one constant factor for all limits.
+  No theorem gives one constant factor for all limits to an executable checker.
+  `Optimal.Blind.Canonical.withinFactor` gives factor 362 for `K ≥ 4` to the checker
+  `Optimal.Canonical.checker`, which is not executable.
 - For the SI front checker and the SER window checker, let `Q` be a subset of `updateStale d`.
   Each input in `Q` must admit the same continuations as one fixed input.
   Let a checker correct on `updateStale d` reach finitely many states on `Q`.
@@ -2263,6 +2277,33 @@ The lag code is linear in `V`. No theorem gives matching bounds in this range.
 For `V ≥ 2`, `Lag.table_bits` with `q = 1` and `m = K - 1` shows that each code of the lag
 checker has at least `(V - 1) * (K - 1 + S)` bits there.
 Neither checker has a bound on the time or work space of a step or verdict.
+
+**A checker that is not executable.** `Optimal.Canonical.Rel I A l r` says that `l` and
+`r` admit the same continuations under `A` and that each such continuation gives the
+same result for `I` after `l` and after `r`. The states of
+`Optimal.Canonical.checker I A` are the classes of this relation. The definition is
+`noncomputable`: this checker is not an algorithm. The statements show only that such a
+checker exists. They hold for each level `I` and each set `A`.
+
+- `Optimal.Canonical.monitors` gives correctness on `A`. `Optimal.Canonical.exactRel`
+  gives `ExactRel` on each class of inputs.
+- `Optimal.Canonical.run_eq_of_run_eq`: let two inputs admit the same continuations. If
+  a checker correct for `I` on `A` has one state after the two inputs, then this checker
+  has one state after them.
+- `Optimal.Canonical.usesBits_labels`: let a label of `f` bits determine the admissible
+  continuations of the inputs in `Q`, and let a correct checker have a code of `b` bits
+  on `Q`. Then this checker has a code of `f + b` bits on `Q`.
+
+For SI and SER, let `2 ≤ d`, `1 ≤ S`, `4 ≤ K` and `2 ≤ V`.
+`Optimal.Blind.Canonical.withinFactor` gives `WithinFactor` with factor 362 and additive
+term zero for `Optimal.Canonical.checker I (Admissible.stale d)` on `stale d` with
+`Optimal.NamesBelow S K V`. The label has `K * V` bits for the sets of versions and
+`Query.windowBits d K V` bits for the windows. `needsBits_wide` and `window_le_bits`
+compare these bits with the code of a correct checker.
+Thus for four or more keys a checker exists whose code is within one constant factor of
+the code of each correct checker, for all limits. No theorem gives an executable
+checker with this property. For `K ≤ 3`, no theorem compares the `K * V` bits of the
+label with the code of a correct checker.
 
 On `Admissible.updateStale d`, fix `K ≥ 1`, `S ≥ 1` and `d ≥ 2`.
 The SI and SER bounds for `V ≥ 2` grow as `log log V` at depth two and as `log V` at greater

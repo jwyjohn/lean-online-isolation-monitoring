@@ -98,6 +98,7 @@ public import IsolationMonitoring.Monitoring.VectorTime.Family
 public import IsolationMonitoring.Monitoring.Optimal.Basic
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Bits
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Bounds
+public import IsolationMonitoring.Monitoring.Optimal.Blind.Canonical
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Checker
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Correct
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Example
@@ -234,6 +235,7 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowValueNames
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowValueRange
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowValueTags
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowValues
+public import IsolationMonitoring.Monitoring.Optimal.Canonical
 public import IsolationMonitoring.Monitoring.Optimal.Comparison
 public import IsolationMonitoring.Monitoring.Optimal.EmptyInput
 public import IsolationMonitoring.Monitoring.Optimal.EraseReads

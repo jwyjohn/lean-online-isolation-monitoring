@@ -21,6 +21,22 @@ namespace IsolationMonitoring.Optimal.Blind
 
 open History CC.Window CC.Window.Few SingleSession
 
+example :
+    (IsolationMonitoring.Optimal.Canonical.checker .si
+      (Admissible.stale 2 : List (Arrival ℕ ℕ) → Prop)).Monitors .si
+      (Admissible.stale 2) :=
+  IsolationMonitoring.Optimal.Canonical.monitors .si
+    (Admissible.stale 2 : List (Arrival ℕ ℕ) → Prop)
+
+example :
+    (IsolationMonitoring.Optimal.Canonical.checker .ser
+      (Admissible.stale 2 : List (Arrival ℕ ℕ) → Prop)).WithinFactor
+      .ser (Admissible.stale 2)
+      (fun p : {p : ℕ × ℕ × ℕ // 1 ≤ p.1 ∧ 4 ≤ p.2.1 ∧ 2 ≤ p.2.2} =>
+        CC.Window.All.Within 2 p.val.2.1 p.val.2.2 p.val.1) 362 0 :=
+  IsolationMonitoring.Optimal.Blind.Canonical.withinFactor
+    (I := .ser) (d := 2) (by decide) (by decide)
+
 #guard Staleness.isStale 2 reverseOrder && decide (NamesBelow 2 1 2 reverseOrder)
 #guard !decide (Admissible.noBlindOverwrite reverseOrder)
 #guard Reference.search .si (ofTrace reverseOrder)
