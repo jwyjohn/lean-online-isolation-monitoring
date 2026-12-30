@@ -12,6 +12,7 @@ import all IsolationMonitoring.Foundations.ListOrder
 import all IsolationMonitoring.Foundations.RestrictedClosure
 import all IsolationMonitoring.Foundations.Counting
 import all IsolationMonitoring.Foundations.Cover
+import all IsolationMonitoring.Foundations.FinsetSort
 import all IsolationMonitoring.Foundations.Projection
 import all IsolationMonitoring.Model.Op
 import all IsolationMonitoring.Model.Txn
@@ -150,6 +151,7 @@ import all IsolationMonitoring.Monitoring.Optimal.CC.WindowCorrect
 import all IsolationMonitoring.Monitoring.Optimal.CC.WindowCover
 import all IsolationMonitoring.Monitoring.Optimal.CC.WindowExactAdvance
 import all IsolationMonitoring.Monitoring.Optimal.CC.WindowExactBatch
+import all IsolationMonitoring.Monitoring.Optimal.CC.WindowExactBits
 import all IsolationMonitoring.Monitoring.Optimal.CC.WindowExactChecker
 import all IsolationMonitoring.Monitoring.Optimal.CC.WindowExactMatch
 import all IsolationMonitoring.Monitoring.Optimal.CC.WindowExactObserve

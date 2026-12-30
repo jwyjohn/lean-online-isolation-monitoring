@@ -100,6 +100,11 @@ def codeJoint : Bool :=
 
 #guard codeJoint
 
+example : slot {(1, 0), (0, 0)} 0 = (0, 0) := by decide +kernel
+
+example : checker.run [writeAt 0 (0, 0), writeAt 1 (1, 0)] =
+    checker.run [writeAt 1 (1, 0), writeAt 0 (0, 0)] := by decide +kernel
+
 /-- Two independent writes followed by `n` reads of the first version in its own session. -/
 def repeated (n : ℕ) : List (Arrival ℕ ℕ) :=
   [writeAt 0 (0, 0), writeAt 1 (0, 1)] ++ List.replicate n (Probes.read 0 (0, 0))

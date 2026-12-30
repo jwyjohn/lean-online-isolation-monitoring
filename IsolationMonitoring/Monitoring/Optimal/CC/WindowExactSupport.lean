@@ -72,7 +72,7 @@ theorem support_answer (d : ℕ) (C : Finset Cell) (B : Table) :
 private theorem filter_eq (he : es.filter (atRows U) = fs.filter (atRows U))
     (p : Request → Bool) :
     (es.filter p).filter (atRows U) = (fs.filter p).filter (atRows U) := by
-  simpa only [List.filter_filter,Bool.and_comm] using congrArg (List.filter p) he
+  rw [List.filter_comm (atRows U) p es, List.filter_comm (atRows U) p fs, he]
 
 private theorem resolve_skip (h : T.rows ⊆ U) (d : ℕ) (C : Finset Cell)
     (he : es.filter (atRows U) = fs.filter (atRows U)) :
@@ -93,7 +93,7 @@ private theorem resolve_rows (h : T.rows ⊆ U)
 
 private theorem prior_skip (h : indices a.sid a.txn.writes ⊆ U) (es : List Request) :
     (prior a es).filter (atRows U) = (prior a (es.filter (atRows U))).filter (atRows U) := by
-  simp only [prior,List.filter_append]
+  simp only [prior,earlierTests,List.filter_append]
   apply congrArg
   induction es with
   | nil => rfl

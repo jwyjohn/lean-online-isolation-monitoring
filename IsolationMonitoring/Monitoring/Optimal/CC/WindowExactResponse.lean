@@ -6,9 +6,9 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactStore
 # Responses to requests for the oldest live versions
 
 A response reports failure or the marks of sources that have room for a write.
-`resolve` computes this result for arbitrary legal requests from the responses
-for versions without room. It moves those requests to the front. The remaining
-requests use only the marks in the response.
+On a valid table, `resolve` computes this result for legal requests from the
+responses for versions without room. It moves those requests to the front.
+The remaining requests use only the marks in the response.
 -/
 
 @[expose] public section

@@ -102,7 +102,11 @@ structure Graph (ν : Type) where
   pairs : Finset (ν × ν)
   /-- At most one current version for each session. -/
   sessions : Finmap (fun _ : ℕ => ν)
-  deriving DecidableEq
+
+/-- Compare the versions, pairs and session maps of two graphs. -/
+instance instDecidableEqGraph : DecidableEq (Graph ν)
+  | ⟨v, p, s⟩, ⟨w, q, t⟩ =>
+    decidable_of_iff (v = w ∧ p = q ∧ s = t) (by simp only [Graph.mk.injEq])
 
 namespace Graph
 

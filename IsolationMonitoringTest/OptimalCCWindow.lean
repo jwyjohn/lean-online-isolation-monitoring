@@ -26,8 +26,11 @@ state equality and the sizes of both finite sets after 300 reads.
 `checkLimited` tests the ten links of five active sources with six source versions.
 `checkRounds` reads the same value after two different rounds of blind writes.
 `checkQuery` compares the query checker with reference saturation.
+`Kernel` checks the request order, both results of `Query.EqualTests`, state equality
+and rejection after a read.
 `twoRequests` tests a difference that needs two requests.
-`crossed` tests a covered tag in the presence of a third key.
+In `crossed` a third key prevents isolation. The window states differ by one tag.
+The query states agree.
 -/
 
 namespace IsolationMonitoring.Optimal.CC.Window
@@ -371,6 +374,52 @@ def checkQuery (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
 #guard (queryChecker 2).run Shield.together = (queryChecker 2).run Shield.apart
 #guard [Cover.first, Cover.second].all (checkQuery 2)
 #guard (queryChecker 2).run Cover.first = (queryChecker 2).run Cover.second
+
+namespace Kernel
+
+/-- The state after two writes of one key in session 0. -/
+def base : State :=
+  ((windowChecker 2).run (Forget.twoWrites 0 1) : Option State).get (by decide +kernel)
+
+/-- After the two writes, session 1 reads the older version. -/
+def readOld : State :=
+  ((windowChecker 2).run oldRead : Option State).get (by decide +kernel)
+
+/-- Each version has its own writer session. -/
+def separate : State :=
+  ((windowChecker 2).run [writeAt 0 (0, 0), writeAt 1 (0, 1)] : Option State).get
+    (by decide +kernel)
+
+example : (Query.ordered 2 base.cells {.inl 0, .inl 1}).length = 2 := by decide +kernel
+example : Query.EqualTests 2 base.cells base.paths readOld.paths := by decide +kernel
+example : ¬ Query.EqualTests 2 base.cells base.paths separate.paths := by decide +kernel
+
+#guard Query.EqualTests 2 base.cells base.paths readOld.paths
+#guard ¬ Query.EqualTests 2 base.cells base.paths separate.paths
+
+/-- Two sessions write distinct keys. -/
+def independent := [writeAt 0 (0, 0), writeAt 1 (1, 0)]
+
+example : (windowChecker 2).run independent = (windowChecker 2).run independent.reverse := by
+  decide +kernel
+
+example : (queryChecker 2).run independent = (queryChecker 2).run independent.reverse := by
+  decide +kernel
+
+example :
+    Query.Tree.test (.inl 0, (0, 0))
+        (.result (some {(.inl 0, (0, 0), some 0), (.inl 0, (0, 1), some 0)})) (.result none) =
+    Query.Tree.test (.inl 0, (0, 0))
+        (.result (some {(.inl 0, (0, 1), some 0), (.inl 0, (0, 0), some 0)})) (.result none) := by
+  decide +kernel
+
+example : (queryChecker 2).verdictAfter (Forget.twoWrites 0 1 ++ [Probes.read 0 (0, 0)]) =
+    false := by decide +kernel
+
+example : (Subsets.fields (fun _ : Subsets.Field 1 2 3 => true)).length = 2 := by
+  decide +kernel
+
+end Kernel
 
 /-- The two responses agree for the empty list and each single hidden request.
 Two requests make the extra read visible. A continuation confirms the difference. -/

@@ -1,10 +1,10 @@
 module
 
+public import IsolationMonitoring.Foundations.FinsetSort
 public import IsolationMonitoring.Monitoring.Optimal.Basic
 public import IsolationMonitoring.Monitoring.Optimal.CC.ManyCorrect
 public import IsolationMonitoring.Monitoring.Optimal.LowerBound
 public import IsolationMonitoring.Monitoring.Optimal.Size
-public import Mathlib.Data.Finset.Sort
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Prod
@@ -74,7 +74,7 @@ theorem card_vers (he : checker.run l = some g) : g.vers.card ≤ numVersions l 
 
 /-- The version at index `i` in lexicographic order. Unused indices have the pair `(0, 0)`. -/
 def slot (V : Finset Version) (i : ℕ) : Version :=
-  ofLex (((V.map toLex.toEmbedding).sort (· ≤ ·))[i]?.getD (toLex (0, 0)))
+  ofLex ((sortFinset (· ≤ ·) (V.map toLex.toEmbedding))[i]?.getD (toLex (0, 0)))
 
 theorem exists_slot {V : Finset Version} (h : V.card ≤ n) (hx : x ∈ V) :
     ∃ i : Fin n, slot V i = x := by
@@ -83,7 +83,7 @@ theorem exists_slot {V : Finset Version} (h : V.card ≤ n) (hx : x ∈ V) :
   obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hm
   have hi' := (List.getElem?_eq_some_iff.mp hi).1
   rw [Finset.length_sort, Finset.card_map] at hi'
-  exact ⟨⟨i, hi'.trans_le h⟩, by simp [slot, hi]⟩
+  exact ⟨⟨i, hi'.trans_le h⟩, by simp [slot, sortFinset_eq, hi]⟩
 
 /-- A Boolean matrix with `n` rows and `n` columns. -/
 abbrev Bits (n : ℕ) := Fin n × Fin n → Bool

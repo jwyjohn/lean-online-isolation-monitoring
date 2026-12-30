@@ -5,8 +5,8 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactResponse
 /-!
 # Update the responses after an arrival
 
-For each list of requests, first process the reads of the transaction and
-the requests on untouched keys. A response on the old window suffices.
+For each legal request list on the new window, first process the reads of
+the transaction and the requests on untouched keys. A response on the old window suffices.
 Process the other requests after the write. Each such request reads a new
 version or an old version that had room. `advance_eq` proves the update on
 each admissible extension of a successful prefix at depth at least two.
@@ -28,10 +28,13 @@ private theorem before_ok {a : Arrival ℕ ℕ} {e : Request} (he : before a e =
   unfold Untouched
   exact of_decide_eq_true he
 
+/-- For requests on untouched keys, expand each replaced row into its parents. -/
+def earlierTests (a : Arrival ℕ ℕ) (es : List Request) :=
+  (es.filter (before a)).flatMap (pull a.sid a.txn.extReads a.txn.writes)
+
 /-- The requests evaluated on the window before the update of the rows. -/
 def prior (a : Arrival ℕ ℕ) (es : List Request) :=
-  reads a.sid a.txn.extReads ++
-    (es.filter (before a)).flatMap (pull a.sid a.txn.extReads a.txn.writes)
+  reads a.sid a.txn.extReads ++ earlierTests a es
 
 /-- The response after the arrival, from the responses before it.
 A failed arrival or a failed request gives `none`. -/
@@ -109,15 +112,16 @@ private theorem combine {g p : Graph} {r q : Order} {D : Table}
   dsimp only
   rw [resolve_eq h (legal_prior u he),answer,answer,apply_select hn he (before a),
     apply_store hv u hf ht,Option.map_bind,Option.bind_map,Option.bind_map]
-  have hp : applyRows (live C) B (prior a es) =
-      applyRows (live C) D ((es.filter (before a)).flatMap
-        (pull a.sid a.txn.extReads a.txn.writes)) := by
+  have hp : applyRows (live C) B (prior a es) = applyRows (live C) D (earlierTests a es) := by
     rw [prior,apply_append,hs,Option.bind_some]
+  unfold earlierTests at hp
   rw [← hp]
   exact Option.bind_congr fun _ hd => after_store h u he hd
 
-/-- The old responses determine all the new responses. The empty list tests
-success of the step. The input with the new arrival must be in `Admissible.stale d`. -/
+/-- At depth at least two, let the window run succeed on the prefix.
+Let the extension by one arrival belong to `Admissible.stale d`.
+The old responses determine the new response to each legal list on the new window.
+The empty list tests success of the step. -/
 theorem advance_eq (hd : 2 ≤ d) (hw : Admissible.stale d (l ++ [a]))
     (hs : (windowChecker d).run l = some σ)
     (he : Legal (live (slide d σ.cells a.txn)) es) :

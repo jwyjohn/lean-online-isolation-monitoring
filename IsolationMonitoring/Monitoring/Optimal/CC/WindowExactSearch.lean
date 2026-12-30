@@ -64,8 +64,7 @@ private theorem finish_prepare (he : Hidden d (slide d C a.txn) es) (T : Tree) :
     List.filter_eq_self.mpr (earlier_last he)
   have hn : (earlierTests a es).filter (fun e => !last d C e) = [] :=
     List.filter_eq_nil_iff.mpr fun e m => by simp [earlier_last he e m]
-  have eq : prior a es = reads a.sid a.txn.extReads ++ earlierTests a es := rfl
-  simp only [finish,prepare,Tree.get_sweep,advance,resolve,eq,List.filter_append,ho,hn,
+  simp only [finish,prepare,Tree.get_sweep,advance,resolve,prior,List.filter_append,ho,hn,
     List.append_nil,Option.bind_map,Function.comp_def]
 
 /-- Shared search and full enumeration give equal trees for every window,

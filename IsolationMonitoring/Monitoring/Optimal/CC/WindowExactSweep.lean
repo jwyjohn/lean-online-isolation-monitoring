@@ -36,10 +36,6 @@ theorem Tree.get_sweep (T : Tree) (yes : List Request) (f : Option Table → Opt
     simp only [sweep,h,ite_false,get_node,get,List.mem_append,false_or,ih,jh]
     split <;> rfl
 
-/-- For requests on untouched keys, expand each replaced row into its parents. -/
-def earlierTests (a : Arrival ℕ ℕ) (es : List Request) :=
-  (es.filter (before a)).flatMap (pull a.sid a.txn.extReads a.txn.writes)
-
 /-- Interpret the remaining requests on a tree of intermediate answers.
 The tree already accounts for the reads and writes of the arrival. -/
 def finish (d : ℕ) (N : Finset Cell) (a : Arrival ℕ ℕ) (T : Tree) (es : List Request) :=

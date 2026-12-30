@@ -7,9 +7,10 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowObserve
 
 A request consists of a row and a live version. It adds the edges of a read
 with that row as its parent. The row index stays fixed. `applyRows` performs
-these requests without replacing rows. A successful list of requests gives
-the least extension of the writer order that satisfies all its constraints.
-The result depends only on the set of requests.
+these requests without replacing rows. On a valid table, a successful legal
+list gives the least safe extension of the writer order that satisfies its
+constraints. For legal lists on a valid table, the result depends only on
+the set of requests.
 -/
 
 @[expose] public section
@@ -132,21 +133,8 @@ private theorem tracks_link (h : Valid g L r B) (hx : x ∈ L)
     (hc : ¬ conflict r P x = true) :
     Valid g L (extend r P x) (spread B (incoming B L M x) x) := by
   obtain ⟨H,hg⟩ := h.inv
-  refine ⟨h.inv, h.live, safe_extend h.safe hc, ?_⟩
-  intro i a t
-  have hi : a ∈ incoming B L M x ↔ a ∈ L ∧ Hits r P a (some x.1) ∧ ¬ r a x = true := by
-    simp only [incoming, Finset.mem_filter, hm, mem_lookup, h.tracks _ _ _, frontier, keep,
-      decide_eq_true hx, true_and, hits_past hg h.safe.toExtends (h.live hx)]
-    by_cases ha : a ∈ L <;> simp [ha]
-  rw [mem_spread, hi, h.tracks, hits_extend h.safe.toExtends hc]
-  constructor
-  · rintro (⟨hj,ha,he⟩ | ⟨⟨ha,hp,hn⟩, k,hk,ht⟩)
-    · exact ⟨hj,ha,.inl he⟩
-    obtain ⟨hj,_,hh⟩ := (h.tracks _ _ _).mp hk
-    exact ⟨hj,ha,.inr ⟨⟨hp,hn⟩,k,hh,ht⟩⟩
-  · rintro ⟨hj,ha,he | ⟨⟨hp,hn⟩,k,hh,ht⟩⟩
-    · exact .inl ⟨hj,ha,he⟩
-    exact .inr ⟨⟨ha,hp,hn⟩,k,(h.tracks _ _ _).mpr ⟨hj,hx,hh⟩,ht⟩
+  exact ⟨h.inv, h.live, safe_extend h.safe hc,
+    h.tracks.spread_of_marks hg h.safe.toExtends h.live hx hm hc⟩
 
 /-- Assume a valid table, a live target and exact marks of a parent frontier
 in the graph. If the frontier gives the constraints of the request list,

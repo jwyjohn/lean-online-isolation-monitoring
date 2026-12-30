@@ -10,6 +10,7 @@ public import IsolationMonitoring.Foundations.ListOrder
 public import IsolationMonitoring.Foundations.RestrictedClosure
 public import IsolationMonitoring.Foundations.Counting
 public import IsolationMonitoring.Foundations.Cover
+public import IsolationMonitoring.Foundations.FinsetSort
 public import IsolationMonitoring.Foundations.Projection
 public import IsolationMonitoring.Model.Op
 public import IsolationMonitoring.Model.Txn
@@ -148,6 +149,7 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCorrect
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCover
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactAdvance
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactBatch
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactBits
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactChecker
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactMatch
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactObserve

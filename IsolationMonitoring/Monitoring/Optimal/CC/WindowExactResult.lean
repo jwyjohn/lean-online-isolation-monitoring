@@ -5,10 +5,12 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactObserve
 /-!
 # Relative exactness of the CC query checker
 
-`Query.probes` gives a finite list of tests for two window states. Agreement
-on their cells and on these tests excludes every distinguishing continuation.
-Conversely, for two successful inputs with the same futures, each difference
-in a response implies that a continuation separates the inputs.
+`Query.probes` gives a finite list of tests for two window states.
+Take two inputs in `Admissible.stale d` with successful window runs.
+Agreement on their cells and on these tests excludes every distinguishing continuation.
+Conversely, assume depth at least two and the same admissible continuations.
+A difference on a finite test implies that a common admissible continuation
+separates the inputs.
 
 `exactRel_query` applies at every depth. The comparison is on each class
 of inputs that have the same admissible continuations in `Admissible.stale d`.

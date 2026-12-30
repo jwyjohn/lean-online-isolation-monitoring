@@ -5,8 +5,9 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactWrite
 /-!
 # Common probes for requests on CC windows
 
-Two successful prefixes can use the same fresh names for a request. A version
-row needs two reads. A session row also needs a write on an unselected key.
+Two successful prefixes can use the same fresh names for a request.
+The probe uses two reads for a version row. For a session row, it first
+writes on an unselected key.
 `agree` proves that on prefixes with the same futures and no separation, every
 list of selected requests gives the same success bit and, on success, the
 same selected marks of sources with room.

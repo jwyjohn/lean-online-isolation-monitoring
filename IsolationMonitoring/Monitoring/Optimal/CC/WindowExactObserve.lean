@@ -5,8 +5,9 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactProbe
 /-!
 # Equality of the CC query responses
 
-For two successful inputs of depth at least two with the same admissible
-continuations, indistinguishability implies equality of each legal response.
+At depth at least two, take two inputs in `Admissible.stale d` with successful
+window runs and the same admissible continuations. If no continuation separates
+the inputs, the responses agree on each legal list.
 For a requested output mark the probe selects its row and key as well as
 all sessions in the request list.
 -/

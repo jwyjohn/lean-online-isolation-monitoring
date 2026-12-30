@@ -7,7 +7,8 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.ManyProbes
 # Inferred edges in the CC window
 
 `Tracks` relates the path table to the graph of `ManyKeys`. During inference the frontiers
-stay fixed and the order grows. `Tracks.spread` gives the new marks after a successful read.
+stay fixed and the order grows. `Tracks.spread_of_marks` accepts the marks of any parent
+frontier. `Tracks.spread` gives the new marks after a successful read.
 Among the sources in the window, exactly those in `incoming` gain a path to the read writer.
 For these sources, the cycle test excludes a return path. Thus the keys of the targets suffice
 even for the test for a path to a different version. `scan_spec` gives the result for all reads.
@@ -127,13 +128,21 @@ theorem hits_past (hg : Inv H g) (hr : Extends g r) (hx : x ∈ g.vers) :
     exact hr.trans hay (hr.mono (hg.past_le hy))
   · exact fun h => ⟨x, hg.past_self hx, rfl, h⟩
 
+/-- Let the table track an extension of a graph with invariant `Inv`.
+Let `M` give the marks of frontier `P` on a window of graph versions that contains `x`.
+The incoming sources are the live sources that hit the key of `x` in `P` and do not reach `x`. -/
+theorem Tracks.incoming_of_marks (h : Tracks g L r B) (hg : Inv H g) (hr : Extends g r)
+    (hl : L ⊆ g.vers) (hx : x ∈ L) (hm : ∀ a t, (a, t) ∈ M ↔ a ∈ L ∧ Hits r P a t) :
+    a ∈ incoming B L M x ↔ a ∈ L ∧ Hits r P a (some x.1) ∧ ¬ r a x = true := by
+  simp only [Window.incoming, Finset.mem_filter, hm, mem_lookup, h _ _ _, keep,
+    frontier, decide_eq_true hx, true_and, hits_past hg hr (hl hx)]
+  by_cases ha : a ∈ L <;> simp [ha]
+
 theorem Tracks.incoming (h : Tracks g L r B) (hg : Inv H g) (hr : Extends g r)
     (hl : L ⊆ g.vers) (hrs : ∀ x ∈ rs, x ∈ L) (hx : x ∈ L) :
     a ∈ incoming B L (Window.parents B s rs) x ↔
-      a ∈ L ∧ Hits r (g.parents s rs) a (some x.1) ∧ ¬ r a x = true := by
-  simp only [Window.incoming, Finset.mem_filter, h.parents hrs, mem_lookup, h _ _ _, keep,
-    frontier, decide_eq_true hx, true_and, hits_past hg hr (hl hx)]
-  by_cases ha : a ∈ L <;> simp [ha]
+      a ∈ L ∧ Hits r (g.parents s rs) a (some x.1) ∧ ¬ r a x = true :=
+  h.incoming_of_marks hg hr hl hx (fun _ _ => h.parents hrs)
 
 /-- If the read passes the cycle test, a path through a new edge cannot return to its
 source. This permits the use of just the target key for a new path. -/
@@ -158,14 +167,15 @@ theorem hits_extend (hr : Extends g r) (hc : ¬ conflict r P x = true) :
     exact hc (hits_conflict.mp ⟨z, hz, hr.trans hxy hyz, Or.inr
       ⟨rfl, he, fun eq => hn (eq ▸ hyz)⟩⟩)
 
-/-- The marks after one successful read describe the order with its inferred edges. -/
-theorem Tracks.spread (h : Tracks g L r B) (hg : Inv H g) (hr : Extends g r)
-    (hl : L ⊆ g.vers) (hrs : ∀ x ∈ rs, x ∈ L) (hx : x ∈ L)
-    (hc : ¬ conflict r (g.parents s rs) x = true) :
-    Tracks g L (extend r (g.parents s rs) x)
-      (spread B (Window.incoming B L (Window.parents B s rs) x) x) := by
+/-- Let the table track an extension of a graph with invariant `Inv`.
+Let `M` give the marks of frontier `P` on a window of graph versions that contains `x`.
+If `P` has no conflict for `x`, the updated table tracks the order extended by this read. -/
+theorem Tracks.spread_of_marks (h : Tracks g L r B) (hg : Inv H g) (hr : Extends g r)
+    (hl : L ⊆ g.vers) (hx : x ∈ L) (hm : ∀ a t, (a, t) ∈ M ↔ a ∈ L ∧ Hits r P a t)
+    (hc : ¬ conflict r P x = true) :
+    Tracks g L (extend r P x) (spread B (Window.incoming B L M x) x) := by
   intro i a t
-  simp only [mem_spread, h _ _ _, h.incoming hg hr hl hrs hx, hits_extend hr hc]
+  simp only [mem_spread, h _ _ _, h.incoming_of_marks hg hr hl hx hm, hits_extend hr hc]
   constructor
   · rintro (⟨hi, ha, e⟩ | ⟨⟨ha, hp⟩, k, ⟨hi, _, hk⟩, ht⟩)
     · exact ⟨hi, ha, Or.inl e⟩
@@ -173,6 +183,14 @@ theorem Tracks.spread (h : Tracks g L r B) (hg : Inv H g) (hr : Extends g r)
   · rintro ⟨hi, ha, e | ⟨hp, k, hk, ht⟩⟩
     · exact Or.inl ⟨hi, ha, e⟩
     · exact Or.inr ⟨⟨ha, hp⟩, k, ⟨hi, hx, hk⟩, ht⟩
+
+/-- The marks after one successful read describe the order with its inferred edges. -/
+theorem Tracks.spread (h : Tracks g L r B) (hg : Inv H g) (hr : Extends g r)
+    (hl : L ⊆ g.vers) (hrs : ∀ x ∈ rs, x ∈ L) (hx : x ∈ L)
+    (hc : ¬ conflict r (g.parents s rs) x = true) :
+    Tracks g L (extend r (g.parents s rs) x)
+      (spread B (Window.incoming B L (Window.parents B s rs) x) x) :=
+  h.spread_of_marks hg hr hl hx (fun _ _ => h.parents hrs) hc
 
 /-- For reads inside the window, the two procedures fail together. On success the new
 table describes the full order after inference, with the same rows and sources. -/

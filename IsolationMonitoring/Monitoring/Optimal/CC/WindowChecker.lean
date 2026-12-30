@@ -43,7 +43,10 @@ structure State where
   cells : Finset Cell
   /-- The path marks in each frontier. -/
   paths : Table
-  deriving DecidableEq
+
+/-- Compare the two sets of cells and the two sets of path marks separately. -/
+instance instDecidableEqState : DecidableEq State
+  | ⟨c, p⟩, ⟨b, q⟩ => decidable_of_iff (c = b ∧ p = q) (by simp only [State.mk.injEq])
 
 /-- The initial state. -/
 def State.empty : State := ⟨∅, ∅⟩

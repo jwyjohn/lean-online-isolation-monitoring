@@ -138,4 +138,7 @@ def readPairs (k : ℕ) : List (Arrival Unit ℕ) :=
 #guard decide ((checker ℕ).run [⟨0, writeTxn 0⟩, ⟨1, writeTxn 1⟩] =
   (checker ℕ).run [⟨1, writeTxn 1⟩, ⟨0, writeTxn 0⟩])
 
+example : (checker ℕ).run [⟨0, writeTxn 0⟩, ⟨1, writeTxn 1⟩] =
+    (checker ℕ).run [⟨1, writeTxn 1⟩, ⟨0, writeTxn 0⟩] := by decide +kernel
+
 end IsolationMonitoring.Optimal.CC.OneKey

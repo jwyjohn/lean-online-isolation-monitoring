@@ -1,9 +1,9 @@
 module
 
+public import IsolationMonitoring.Foundations.FinsetSort
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowBits
 public import IsolationMonitoring.Monitoring.Optimal.CC.ManyProbes
 public import Mathlib.Data.List.ProdSigma
-public import Mathlib.Data.List.Sort
 public import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
@@ -112,22 +112,21 @@ def read (r : Field m d S) := Probes.read (reader r) (B r.1)
 
 /-- Order the selected reads by value. Ties can occur in different sessions or pairs. -/
 def fields (R : Field m d S → Bool) : List (Field m d S) :=
-  (((items m d) ×ˢ (List.finRange (S - d))).filter R).mergeSort fun r t =>
-    decide (r.1.2.val ≤ t.1.2.val)
+  sortList (fun r t : Field m d S => r.1.2.val ≤ t.1.2.val)
+    (((items m d) ×ˢ (List.finRange (S - d))).filter R)
 
 private theorem mem_fields {R : Field m d S → Bool} {r : Field m d S} :
     r ∈ fields R ↔ R r = true := by
   obtain ⟨i, a⟩ := r
-  simp [fields, List.mem_product, mem_items]
+  simp [fields, sortList_eq, List.mem_product, mem_items]
 
 private theorem sorted (R : Field m d S → Bool) :
     (fields R).Pairwise (fun r t => r.1.2.val ≤ t.1.2.val) := by
-  unfold fields
-  simpa using List.pairwise_mergeSort
-    (le := fun r t : Field m d S => decide (r.1.2.val ≤ t.1.2.val))
-    (fun _ _ _ => by simp only [decide_eq_true_eq]; exact Nat.le_trans)
-    (fun _ _ => by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact Nat.le_total _ _)
-    (((items m d) ×ˢ (List.finRange (S - d))).filter R)
+  let le (r t : Field m d S) := r.1.2.val ≤ t.1.2.val
+  let : Std.Total le := ⟨fun _ _ => Nat.le_total _ _⟩
+  let : IsTrans (Field m d S) le := ⟨fun _ _ _ => Nat.le_trans⟩
+  rw [fields, sortList_eq]
+  exact List.pairwise_insertionSort le _
 
 /-- The prefix that encodes one Boolean choice per field. -/
 def input (R : Field m d S → Bool) := header m d ++ (fields R).map read

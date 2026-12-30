@@ -37,6 +37,7 @@ The library is in `IsolationMonitoring/`. The root `IsolationMonitoring.lean` im
 | `Foundations/` | Relations, orders, restricted transitive closure, graph changes and counting |
 | `Foundations/Cover.lean` | A small set that meets each large subset of a finite set |
 | `Foundations/Projection.lean` | A bound on the number of tables from two successive codes |
+| `Foundations/FinsetSort.lean` | A sort of a finite set by structural recursion |
 | `Model/` | Operations, transactions, histories, abstract histories and streams |
 | `Isolation/` | Axioms, levels, hierarchy, saturation, restriction and finite commit orders |
 | `Database/` | Stores, serial execution and database systems |
@@ -280,6 +281,10 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | Correctness of the query checker | `Optimal.CC.Window.monitors_query` |
 | `ExactRel` on all of `Admissible.stale d` | `Optimal.CC.Window.exactRel_query` |
 | Transfer of CC bit bounds to the query checker | `Optimal.CC.Window.usesBits_query` |
+| Transfer of `TightBits` to the query checker | `Optimal.CC.Window.tightBits_query` |
+| Ten `TightBits` comparisons for the query checker | `Optimal.CC.Window.query_bounds` |
+| Correctness, `ExactRel` and the ten comparisons | `Optimal.CC.Window.query_guarantees` |
+| Sort of a finite set that the kernel can evaluate | `sortFinset`, `sortFinset_eq` |
 | Source position with key below `K` and lag below `d - 1` | `SI.Front.Source d K` |
 | Optional triple of a source, a key and a set of keys | `SI.Front.SessionCode` |
 | SI code with a shared table of ranks and one code per session | `SI.Front.CountCode` |
@@ -1012,7 +1017,7 @@ and <code>Nat.clog 2 (V + 1) ≤ m * (S - W)</code>. Here <code>L = tagBits d K 
 <tr>
 <td>CC, query</td>
 <td><code>Optimal.CC.Window.queryChecker d</code><br><code>WindowExact*</code><br>
-<code>usesBits_query</code> transfers the bit bounds.</td>
+<code>usesBits_query</code> and <code>tightBits_query</code> transfer the bit bounds.</td>
 <td><code>Admissible.stale d</code><br><code>monitors_query</code></td>
 <td><code>exactRel_query</code> gives <code>ExactRel</code> on all of
 <code>Admissible.stale d</code> at every depth.</td>
@@ -1119,6 +1124,10 @@ all of `updateStale 2`.
   On this set, `exactRel_query` gives `ExactRel`. It compares only inputs with the same
   admissible continuations. On each subset of `stale d`, `usesBits_query` transfers every
   `UsesBits` bound from `windowChecker d`. This bounds the number of reached states.
+  `tightBits_query` transfers each `TightBits` comparison of `windowChecker d` whose
+  classes are subsets of `stale d`. The lower bound, the factor and the additive term
+  stay the same. `query_guarantees d` gives correctness, `ExactRel` and ten such
+  comparisons in one statement. `Query.Bounds d` lists the ten comparisons.
   No theorem bounds the time or the work space of a query checker step.
 - `Optimal.CC.Window.projectChecker` applies `project` after each successful step.
   It keeps the window cells and all conflict marks. `Projection.trim` keeps key tags only
@@ -1421,6 +1430,7 @@ the lower bound `All.lowerBits d K V S`, factor 450000 and additive term zero.
 `(All.growth d K V S + 195) / 196` bits.
 For fixed `M ≥ 1`, `All.tightBits_scale` gives factor `max 450000 (115000 * M)` for all limits
 with `1 ≤ K`, `1 ≤ S ≤ 2 * K` and `2 ≤ V ≤ M * K * min d V`.
+By `tightBits_query`, both comparisons also hold for `queryChecker d`.
 
 The proofs use two new codes. `All.usesBits_shared` uses one order of the writers for all keys
 and gives `All.sharedBits d K V S L B h r` bits under its conditions on the lengths `L` and
@@ -1813,9 +1823,10 @@ Each bound requires correctness for the given level on all of `stale d`.
   (`joint_probe_level`). The proof uses
   `sat_diagonal` to show that the extension then satisfies SER.
 
-**A checker for all writer-first inputs.** `checker I` keeps five finite tables: the
-versions that each session read or wrote, and four relations on versions (`Tracks`,
-`tracks_run`). The verdict searches for ranks of the written versions that pass the four
+**A checker for all writer-first inputs.** `checker I` keeps five finite tables.
+One table records the external reads and the last writes of the transactions of each
+session. The other four tables record relations on versions (`Tracks`, `tracks_run`).
+The verdict searches for ranks of the written versions that pass the four
 tests of `State.Valid`. It uses the SER tests for `I = .ser` and the SI tests otherwise.
 For SI and SER, `monitors_writerFirst` proves correctness on all of
 `Admissible.writerFirst`, thus on `stale d` for every `d` (`monitors`).
@@ -1847,7 +1858,8 @@ reaches the lower bound on `stale d`.
 - For each level from CC through SER, let `d`, `K` and `S` be positive. Each checker
   correct for the level on all of `Admissible.writerFirst` needs
   `Nat.clog 2 ((Nat.factorial V) ^ K)` bits on `stale d` with `Optimal.NamesBelow S K V`
-  (`writerFirst_bits`). Thus `checker I` needs this number of bits there (`checker_bits`).
+  (`writerFirst_bits`). For SI and SER, `checker I` needs this number of bits there
+  (`checker_bits`).
 
 #### Bounds with fixed limits
 

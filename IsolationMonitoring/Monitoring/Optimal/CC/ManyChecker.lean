@@ -47,7 +47,10 @@ theorem eq_of_row_eq {α : Type} [DecidableEq α] {T U : Finset (α × Version)}
 structure Order where
   /-- Pairs of versions whose writers have a path in CC saturation. -/
   pairs : Finset (Version × Version)
-  deriving DecidableEq
+
+/-- Compare writer orders by equality of the sets of pairs. -/
+instance instDecidableEqOrder : DecidableEq Order
+  | ⟨p⟩, ⟨q⟩ => decidable_of_iff (p = q) (by simp only [Order.mk.injEq])
 
 /-- Test for a path by membership in the current order table. -/
 def Order.lookup (r : Order) (a b : Version) : Bool :=
@@ -96,7 +99,11 @@ structure Graph where
   sessions : Finset (ℕ × Version)
   /-- Pairs of a version and a version in the frontier of its writer. -/
   pasts : Finset (Version × Version)
-  deriving DecidableEq
+
+/-- Compare the versions, writer order and both frontier tables of two graphs. -/
+instance instDecidableEqGraph : DecidableEq Graph
+  | ⟨v, r, s, p⟩, ⟨w, t, u, q⟩ =>
+    decidable_of_iff (v = w ∧ r = t ∧ s = u ∧ p = q) (by simp only [Graph.mk.injEq])
 
 /-- The causal frontier of session `s`. -/
 def Graph.sess (g : Graph) : ℕ → Finset Version := row g.sessions

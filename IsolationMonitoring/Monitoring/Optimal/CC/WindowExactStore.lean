@@ -5,8 +5,9 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactBatch
 /-!
 # Move requests across a CC row update
 
-Suppose a request reads a key that the update does not write. The request
-can use the old rows before the update. A row that the update replaces
+Start with a valid table and a valid update. Let a legal request on the new
+window read a key that the update does not write. The request can use the old
+rows before the update. A row that the update replaces
 contributes one request for each parent row. `apply_store` proves this
 change of order for a list of requests.
 -/
@@ -84,14 +85,11 @@ private theorem key_of_mark (h : Valid g L r B) (hr : ∀ y ∈ rs, y ∈ L)
   obtain ⟨ha,z,hz,he,_⟩ := (h.tracks.parents hr).mp hm
   exact ⟨z.1,(h.tracks.parents hr).mpr ⟨ha,z,hz,he,.inl rfl⟩⟩
 
-private theorem source_iff :
-    a ∈ M.image Prod.fst ↔ ∃ t, (a,t) ∈ M := by
-  simp [Finset.mem_image]
-
 private theorem sources_spread (h : Valid g L r B) (hr : ∀ y ∈ rs, y ∈ L) :
     a ∈ (parents (spread B I x) s rs).image Prod.fst ↔
       a ∈ (parents B s rs).image Prod.fst ∨ a ∈ I ∧ x ∈ (parents B s rs).image Prod.fst := by
-  simp only [source_iff,parent_spread]
+  simp [Finset.mem_image]
+  simp only [parent_spread]
   constructor
   · rintro ⟨t,m | ⟨ha,k,hk,_⟩⟩
     · exact .inl ⟨t,m⟩

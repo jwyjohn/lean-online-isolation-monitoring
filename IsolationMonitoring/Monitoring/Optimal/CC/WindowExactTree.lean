@@ -1,7 +1,7 @@
 module
 
+public import IsolationMonitoring.Foundations.FinsetSort
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactAdvance
-public import Mathlib.Data.Finset.Sort
 public import Mathlib.Data.List.Sublists
 public import Mathlib.Logic.Encodable.Basic
 
@@ -27,7 +27,19 @@ inductive Tree where
   | result (out : Option Table)
   /-- Test a request and use the first child for absence and the second for presence. -/
   | test (e : Request) (off on : Tree)
-  deriving DecidableEq
+
+/-- Compare leaf responses or compare the request and both children of two test nodes. -/
+def compareTrees : DecidableEq Tree
+  | .result a, .result b => decidable_of_iff (a = b) (by simp only [Tree.result.injEq])
+  | .test i x y, .test j z w =>
+    let _ : Decidable (x = z) := compareTrees x z
+    let _ : Decidable (y = w) := compareTrees y w
+    decidable_of_iff (i = j ∧ x = z ∧ y = w) (by simp only [Tree.test.injEq])
+  | .result _, .test .. => isFalse (by intro h; cases h)
+  | .test .., .result _ => isFalse (by intro h; cases h)
+
+/-- Decide tree equality by structural recursion. -/
+instance instDecidableEqTree : DecidableEq Tree := compareTrees
 
 /-- Look up the response to a list of requests. -/
 def Tree.get (es : List Request) : Tree → Option Table
@@ -80,11 +92,19 @@ instance : Std.Antisymm earlier :=
 /-- Any two codes are comparable. -/
 instance : Std.Total earlier := ⟨fun _ _ => Nat.le_total _ _⟩
 
+/-- Sort a set of requests by code with structural insertion sort. -/
+def sortRequests (s : Finset Request) : List Request := sortFinset earlier s
+
+/-- The structural sort returns the same request list as `Finset.sort` by code. -/
+theorem sortRequests_eq (s : Finset Request) : sortRequests s = s.sort earlier :=
+  sortFinset_eq earlier s
+
 /-- The finite tests in a fixed order. -/
 def ordered (d : ℕ) (C : Finset Cell) (U : Finset Index) :=
-  (tests d C U).sort earlier
+  sortRequests (tests d C U)
 
-/-- Store the responses for the given rows, in a fixed order without redundant tests. -/
+/-- Build the tree in a fixed order. Stop at failures and remove tests with equal branches.
+See `get_pack` for the conditions on lookup. -/
 def pack (d : ℕ) (C : Finset Cell) (U : Finset Index) (f : List Request → Option Table) :=
   build (ordered d C U) f
 
@@ -104,12 +124,13 @@ theorem Tree.sound (T : Tree) (h : T.rows ⊆ U) (es : List Request) :
     · exact jh h.2.2
     exact ih h.2.1
 
-/-- A list drawn from the ordered tests is a legal list of hidden requests. -/
+/-- A request occurs in `ordered` exactly when it is legal, targets a version without
+room and uses a row in `U`. -/
 theorem mem_ordered {e : Request} :
     e ∈ ordered d C U ↔ keep (live C) e.1 = true ∧ e.2 ∈ live C ∧
       last d C e = true ∧ e.1 ∈ U := by
-  simp only [ordered,Finset.mem_sort,tests,Finset.mem_product,Finset.mem_filter,
-    Finset.mem_sdiff,last,decide_eq_true_eq]
+  simp only [ordered,sortRequests_eq,Finset.mem_sort,tests,Finset.mem_product,
+    Finset.mem_filter,Finset.mem_sdiff,last,decide_eq_true_eq]
   tauto
 
 /-- All the ordered tests are legal hidden requests. -/
@@ -191,6 +212,7 @@ private theorem build_filter (p : Request → Bool)
 private theorem more_rows (h : Supports d C U f) (hu : U ⊆ V) :
     pack d C V f = pack d C U f := by
   have eq : (ordered d C V).filter (atRows U) = ordered d C U := by
+    simp only [ordered,sortRequests_eq]
     refine List.Perm.eq_of_pairwise' (r := earlier)
       ((Finset.pairwise_sort (tests d C V) earlier).filter _)
       (Finset.pairwise_sort (tests d C U) earlier) ?_

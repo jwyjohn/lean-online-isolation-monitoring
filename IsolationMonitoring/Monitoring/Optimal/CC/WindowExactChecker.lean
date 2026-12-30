@@ -8,7 +8,8 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactSearch
 `queryChecker` stores the window and a decision tree. A step computes each
 new response from the old tree. At depths zero and one the state stays fixed.
 On `Admissible.stale d`, `run_query` gives the state as a function of the CC
-window state. This proves correctness and transfers each bit bound.
+window state. This proves correctness. `usesBits_query` transfers each upper
+bound and `tightBits_query` transfers each tight comparison on admissible classes.
 The bit bounds count reachable states. The search can visit exponentially
 many subsets of requests. The bounds do not limit its work space.
 -/
@@ -27,7 +28,10 @@ structure Ledger where
   cells : Finset Cell
   /-- The responses to requests for versions without room. -/
   tree : Tree
-  deriving DecidableEq
+
+/-- Compare the sets of cells and the response trees separately. -/
+instance instDecidableEqLedger : DecidableEq Ledger
+  | ⟨c, t⟩, ⟨b, u⟩ => decidable_of_iff (c = b ∧ t = u) (by simp only [Ledger.mk.injEq])
 
 /-- Compute the window and the response tree from a successful window state. -/
 def record (d : ℕ) (σ : State) : Ledger :=
@@ -87,7 +91,8 @@ end Query
 
 open Query
 
-/-- The checker stores a response tree and the window. A violation gives `none`.
+/-- The checker stores a response tree and the window.
+On `Admissible.stale d`, a CC violation gives `none`.
 At depths zero and one every arrival preserves the state. -/
 def queryChecker (d : ℕ) : OnlineChecker ℕ ℕ where
   State := Option Ledger
@@ -127,5 +132,15 @@ theorem usesBits_query {d b : ℕ} {P : List (Arrival ℕ ℕ) → Prop}
     (queryChecker d).UsesBits P b :=
   usesBits_of_window (C := queryChecker d) (Option.map (record d))
     (fun l hl => run_query (hp l hl)) hb
+
+/-- Transfer a tight bound on reached states from the window checker to the query checker.
+Each class must lie in `Admissible.stale d`. The lower bound for every correct CC checker
+on that domain, the factor and the additive term stay the same. -/
+theorem tightBits_query {ι : Type*} {d c c' : ℕ} {L : ι → ℕ}
+    {P : ι → List (Arrival ℕ ℕ) → Prop}
+    (h : (windowChecker d).TightBits .cc (Admissible.stale d) P L c c')
+    (hp : ∀ i l, P i l → Admissible.stale d l) :
+    (queryChecker d).TightBits .cc (Admissible.stale d) P L c c' :=
+  ⟨fun i => usesBits_query (hp i) (h.1 i), h.2⟩
 
 end IsolationMonitoring.Optimal.CC.Window
