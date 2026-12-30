@@ -10,7 +10,8 @@ All SI edges respect the order of the rounds and sessions. Only an extra read ca
 give an edge between sessions in one round. A valid schedule has no fork or cycle.
 The two reads of `Valid.probe` test a path between writers. The first read names
 the target. The second read names the parent of the source. An update in place of
-the first read tests the group of readers of a key with one version.
+the first read tests the group of readers of a key with one version. Both probes
+use session `S`. All sessions of the schedule have numbers below `S`.
 -/
 
 @[expose] public section
@@ -176,8 +177,9 @@ private theorem Valid.source (h : F.Valid) (hc : Chains F.trace) (hk : k < K)
   obtain ⟨j,rfl,hj⟩ := (hc hw).mp (h.child.mpr ⟨hk,v,hv,rfl,rfl⟩)
   exact ⟨j,hi,hj⟩
 
-/-- Read the target and the parent of the source in an unused session.
-The extension is admissible and satisfies SI exactly when there is no path. -/
+/-- In session `S`, read the target and then the parent of the source.
+The extension belongs to `Admissible.updateStale d`. It satisfies SI exactly
+when there is no path of length zero or more from the source to the target. -/
 theorem Valid.probe (h : F.Valid) (hk : k < K) (hv : v+1 < F.count k)
     (hu : u < K) (hb : b < F.count u) :
     let w := [readProbe S u b, readProbe S k v]
@@ -221,8 +223,9 @@ theorem Valid.only (h : F.Valid) (hu : u < K) (hc : F.count u = 1) :
   rw [List.take_of_length_le (length_versions_le h.noBlind.1.1 F.names _)]
   exact ⟨⟨0,hb,he.symm ▸ ht⟩, hb, fun hv => Nat.one_ne_zero (all hv)⟩
 
-/-- Update a key with one version and read the parent on another key.
-The extension is admissible and tests the path to the reader group. -/
+/-- In session `S`, update a key with one version and read the parent on another key.
+The extension belongs to `Admissible.updateStale d`. It satisfies SI exactly when
+the source has no path to the reader group of the updated key. -/
 theorem Valid.group_probe (h : F.Valid) (hk : k < K) (hv : v+1 < F.count k)
     (hu : u < K) (hc : F.count u = 1) :
     let w := [updateProbe S u 0 1, readProbe S k v]

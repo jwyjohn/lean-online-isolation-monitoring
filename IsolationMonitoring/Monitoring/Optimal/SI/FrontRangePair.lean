@@ -7,8 +7,9 @@ public import Mathlib.Algebra.Order.BigOperators.Group.List
 # A window of two values
 
 For two distinct values store a bit position at which they differ and the bit
-of the newer value. For a single value store only the length. A read must name a
-value in the window, so the stored bit determines its lag. Before an update of a
+of the newer value. For a single value store only the length. On inputs in
+`Admissible.updateStale 2`, each external read names a value in the window.
+The stored bit determines its lag for a full window. Before an update of a
 nonempty window, a successful transaction reads the newest value. This supplies
 the value that stays in the window.
 
@@ -25,7 +26,7 @@ open History Staleness
 variable {x y v k i : ℕ} {vs ws : List ℕ} {l : List (Arrival ℕ ℕ)}
   {a : Arrival ℕ ℕ} {σ : Core ℕ ℕ}
 
-/-- Search the bits of the two values for a difference. -/
+/-- Return the first bit position at which the values differ, or zero if they agree. -/
 def bit (x y : ℕ) : ℕ :=
   ((List.range (Nat.clog 2 (max x y+1))).find? fun p => x.testBit p != y.testBit p).getD 0
 
@@ -49,8 +50,8 @@ theorem bit_le {V : ℕ} (hx : x < V) (hy : y < V) : bit x y ≤ Nat.clog 2 V :=
     exact (List.mem_range.mp (List.mem_of_find?_eq_some e)).le.trans
       (Nat.clog_mono_right _ (by omega))
 
-/-- The list length gives the number of entries. A pair stores the bit index and
-the bit of the newest value. -/
+/-- Use the empty list for no value and `[0]` for one value. For at least two values,
+use the bit index for the first two and the bit of the first. -/
 def tag : List ℕ → List ℕ
   | [] => []
   | [_] => [0]
@@ -117,7 +118,8 @@ def replace (σ : Core ℕ ℕ) (f : ℕ → List ℕ → List ℕ) : Core ℕ �
     | [] => none
     | v :: vs => some (v,vs),σ.lags⟩
 
-/-- The replacement gives the specified list when it preserves each empty window. -/
+/-- At a key where the function preserves an empty window, the new window is
+the result of that function. -/
 theorem window_replace {f : ℕ → List ℕ → List ℕ} (h : σ.window k = [] → f k [] = []) :
     (replace σ f).window k = f k (σ.window k) := by
   simp only [replace,Core.window,Core.lookup_table,Finmap.mem_keys]
@@ -151,7 +153,8 @@ theorem window_restore (σ : Core ℕ ℕ) (a : Arrival ℕ ℕ) (k : ℕ) :
 private theorem mem_values : v ∈ values a k ↔ (k,v) ∈ a.txn.extReads := by
   simp [values]
 
-/-- A value read in the arrival has the same lag after restoration. -/
+/-- Under the invariant, an extension in `Admissible.updateStale 2` finds each
+external read at the same positions below two after restoration. -/
 theorem restore_get (h : Inv 2 l σ) (ha : Admissible.noBlindOverwrite (l ++ [a]))
     (hf : Fresh 2 (l ++ [a])) (hv : (k,v) ∈ a.txn.extReads) (hi : i < 2) :
     ((restore (pack σ) a).window k)[i]? = some v ↔ (σ.window k)[i]? = some v := by
@@ -160,7 +163,8 @@ theorem restore_get (h : Inv 2 l σ) (ha : Admissible.noBlindOverwrite (l ++ [a]
   exact fill_eq (versions_nodup hd k).take (by simp)
     (fun b hb => (fresh_concat.mp hf).2 (k,b) (mem_values.mp hb)) (mem_values.mpr hv) hi
 
-/-- All external reads give the same list of key and lag pairs. -/
+/-- Under the invariant, an extension in `Admissible.updateStale 2` gives the
+same list of keys and lags after restoration. -/
 theorem restore_reads (h : Inv 2 l σ) (ha : Admissible.noBlindOverwrite (l ++ [a]))
     (hf : Fresh 2 (l ++ [a])) : (restore (pack σ) a).reads 2 a = σ.reads 2 a := by
   unfold Core.reads

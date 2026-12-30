@@ -8,12 +8,13 @@ public import Mathlib.Data.List.FinRange
 /-!
 # Rows of values and a test for their order
 
-One transaction writes each row. After initialization it first reads the preceding
+In session 0 one transaction writes each row. After initialization it reads the preceding
 row. List rows from newest to oldest, so that the projection to a key gives its
 list of versions. Rows before a common row do not affect the updates after it.
 
-On an accepted input, two reads in an unused session test the order of two versions
-of a key in the window. This test will separate old values from new values.
+On an input in `Admissible.updateStale d` that satisfies SI and does not use
+session 1, two reads in session 1 test the order of two versions in the window.
+This test separates old values from new values.
 -/
 
 @[expose] public section
@@ -24,9 +25,9 @@ open History Staleness Optimal Relation
 
 variable {K V d i j k v b : ℕ} {l : List (Arrival ℕ ℕ)}
 
-/-- For an admissible input that satisfies SI, read a version at lag `j` and then a
-version at positive lag `i+1` in an unused session. The extension is admissible.
-It satisfies SI exactly when the first version is at least as old as the second. -/
+/-- Let an input in `Admissible.updateStale d` satisfy SI and leave session 1 unused.
+In session 1 read versions of one key in the window at lags `j` and `i+1`, in that order.
+The extension is admissible. It satisfies SI exactly when `i < j`. -/
 theorem lag_probe (hl : Admissible.updateStale d l) (hs : ofTrace l ⊨ .si)
     (hf : ∀ c ∈ l, c.sid ≠ 1)
     (hb : ((versions l k).take d)[j]? = some b)
@@ -171,7 +172,8 @@ theorem within (xs : List (Row K))
       · obtain ⟨i,_,rfl⟩ := List.mem_map.mp he
         exact ⟨i.isLt,hv x List.mem_cons_self i⟩
 
-/-- The same new rows after the same last row give the same continuation. -/
+/-- If two runs end in the same state after the same last row, then they still end
+in the same state after the same additional rows. -/
 theorem append_eq (C : OnlineChecker ℕ ℕ) (ys : List (Row K)) {xs zs : List (Row K)}
     {p : Row K} (he : C.run (trace (p :: xs)) = C.run (trace (p :: zs))) :
     C.run (trace (ys ++ p :: xs)) = C.run (trace (ys ++ p :: zs)) := by

@@ -95,8 +95,9 @@ theorem append_of_versions {d : ℕ} {l r : List (Arrival ℕ ℕ)} (hr : update
       obtain ⟨c, hc, hw'⟩ := old b hb k v hv
       exact hn c hc (Txn.writes_of_lastWrite hw')
 
-/-- Session 0, session 1 or both sessions see the new version.
-In the fourth input the writer reads the old version and the checker rejects. -/
+/-- In the first three inputs, session 0, session 1 or both sessions see the new version.
+In the fourth input, session 0 writes the new version. Its next transaction
+reads the old version. Both checkers reject. -/
 def four (i : Fin 4) : List (Arrival ℕ ℕ) :=
   let s := if i = 1 then 1 else 0
   [⟨0, ⟨[.write 0 0]⟩⟩, updateProbe s 0 0 1,

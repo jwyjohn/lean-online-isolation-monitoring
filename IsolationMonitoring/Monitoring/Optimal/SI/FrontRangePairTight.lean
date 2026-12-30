@@ -48,8 +48,8 @@ private theorem log_cost (hk : 1 ≤ K) (hs : 1 ≤ S) (C : OnlineChecker ℕ �
   apply le_trans _ (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ h₁))
   omega
 
-/-- The cost of the value tags is at most 73 times the bits used on the bounded
-class by any checker correct for SI on `Admissible.updateStale 2`. This requires
+/-- The cost of the value tags is at most 73 times the bits used on `SI.Within 2 K V S`
+by any checker correct for SI on `Admissible.updateStale 2`. This requires
 at least one session and a value limit of at least two. -/
 theorem tag_cost (hv : 2 ≤ V) (hs : 1 ≤ S) (C : OnlineChecker ℕ ℕ)
     (hc : C.Monitors .si (Admissible.updateStale 2)) (hh : C.UsesBits (SI.Within 2 K V S) b) :

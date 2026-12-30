@@ -13,7 +13,12 @@ is at most a constant times the lower bound for one session.
 For `3 ≤ d ≤ V` and a positive session limit, `needsBits_letters` gives a lower bound
 proportional to the window code. It applies to each checker correct for SI on all of
 `Admissible.updateStale d`. The states counted are those on `SI.Within d K V S`.
-`tightBits_range` combines this result with the chain code when `1 ≤ S ≤ K`.
+The test needs an old value, zero and a new value in the same window. At depth
+two, `Pair.usesBits` gives a smaller bound than `letterBits` for fixed positive
+key and session limits and sufficiently large value limits.
+
+`tightBits_range` combines the value bound with the chain code for `3 ≤ d`,
+`1 ≤ S ≤ K` and every `V ≥ 2`. It uses the smaller depth when `V < d`.
 -/
 
 @[expose] public section
@@ -102,7 +107,8 @@ theorem window_le_bits (hd : 3 ≤ d) (hv : d ≤ V) (hs : 1 ≤ S)
 def letterBits (d K V : ℕ) := (K*d * Nat.clog 2 (V+1) + 352) / 353
 
 /-- With `3 ≤ d ≤ V` and at least one session, each checker correct for SI on
-`Admissible.updateStale d` needs at least `letterBits d K V` bits on the bounded class. -/
+`Admissible.updateStale d` needs at least `letterBits d K V` bits on `SI.Within d K V S`.
+Three positions permit a test of the order of two values relative to zero. -/
 theorem needsBits_letters (d K V S : ℕ) (hd : 3 ≤ d) (hv : d ≤ V) (hs : 1 ≤ S) :
     NeedsBits .si (Admissible.updateStale d) (SI.Within d K V S) (letterBits d K V) := by
   intro C hc b hh
@@ -115,9 +121,9 @@ def rangeBits (d K V S : ℕ) :=
   max (letterBits (min d V) K V) (fewBits (min d V) K S)
 
 /-- At depth at least three, let the session limit be positive and at most the key
-limit. Allow every value limit of at least two. Count the states of the SI front
-checker and compare with all checkers correct for SI on `Admissible.updateStale d`.
-The factor is independent of all four limits. -/
+limit. Allow every value limit of at least two. On `SI.Within d K V S` the SI front
+checker has a code within factor 2160 of the lower bound for all checkers correct
+for SI on `Admissible.updateStale d`. -/
 theorem tightBits_range (d : ℕ) (hd : 3 ≤ d) :
     (checker ℕ ℕ d).TightBits .si (Admissible.updateStale d)
       (fun p : {p : ℕ × ℕ × ℕ // 1 ≤ p.1 ∧ p.1 ≤ p.2.1 ∧ 2 ≤ p.2.2} =>

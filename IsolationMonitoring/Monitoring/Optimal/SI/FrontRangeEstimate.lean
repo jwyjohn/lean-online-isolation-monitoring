@@ -13,8 +13,9 @@ paths within blocks and groups of readers. For `2 ≤ d ≤ V` and `1 ≤ S ≤ 
 checker correct for SI on `Admissible.updateStale d` needs at least this many bits
 on `SI.Within d K V S`.
 
-The front checker has an injective code on this class. Apart from the values in
-the windows, its size in bits is at most a constant times the lower bound.
+`usesBits_few` bounds the code of the states of the front checker for every
+`V` when `2 ≤ d` and `1 ≤ S ≤ K`. It counts the value names in the windows
+separately. The other data use at most `1807 * fewBits d K S` bits.
 -/
 
 @[expose] public section
@@ -31,8 +32,8 @@ def fewBits (d K S : ℕ) : ℕ :=
     (max ((d-1)*(K/2)*Nat.log 2 (K/2+1))
       (max ((K/S)*(d-1)*(S/2)^2) (S*(K/2)*Nat.log 2 (K/(2*S)+1))))
 
-/-- Each checker correct for SI on the full staleness promise needs at least
-`fewBits d K S` bits on the bounded class when `2 ≤ d ≤ V` and `1 ≤ S ≤ K`. -/
+/-- For `2 ≤ d ≤ V` and `1 ≤ S ≤ K`, every checker correct for SI on
+`Admissible.updateStale d` needs at least `fewBits d K S` bits on `SI.Within d K V S`. -/
 theorem needsBits_few (d K V S : ℕ) (hd : 2 ≤ d) (hv : d ≤ V) (hs : 1 ≤ S) (hk : S ≤ K) :
     NeedsBits .si (Admissible.updateStale d) (SI.Within d K V S) (fewBits d K S) := by
   intro C hc b hb
@@ -213,8 +214,9 @@ theorem chain_estimate (V : ℕ) (hd : 2 ≤ d) (hs : 1 ≤ S) (hk : S ≤ K) :
   unfold chainBits
   omega
 
-/-- The SI front checker uses at most this many bits on all bounded inputs,
-for each value limit when `1 ≤ S ≤ K` and `2 ≤ d`. -/
+/-- For `1 ≤ S ≤ K`, `2 ≤ d` and every `V`, the states of the SI front checker
+on `SI.Within d K V S` have an injective code. It uses `K*d * Nat.clog 2 (V+1)`
+bits for the windows and at most `1807 * fewBits d K S` bits for the other data. -/
 theorem usesBits_few (d K V S : ℕ) (hd : 2 ≤ d) (hs : 1 ≤ S) (hk : S ≤ K) :
     (checker ℕ ℕ d).UsesBits (SI.Within d K V S)
       (K*d * Nat.clog 2 (V+1) + 1807 * fewBits d K S) :=

@@ -11,7 +11,8 @@ In each block after initialization, write the first group in order in rounds
 0 through `m`. Path tests from the first group recover these choices.
 
 `needsBits_times` counts the bits necessary on `SI.Within d K V S` for each checker
-correct for SI on `Admissible.updateStale d`. It needs only one session in the family.
+correct for SI on `Admissible.updateStale d`. The inputs use session 0.
+The probes use session 1. Only the inputs have the name limits.
 -/
 
 @[expose] public section
@@ -95,8 +96,7 @@ private theorem time_path (F : Times d m) (v : Fin (d-1)) (i j : Fin m) :
     · change ReflTransGen (graph A.trace) x y
       rw [show x = y from congrArg₂ TxnId.mk rfl ht]
 
-/-- The comparisons with the cuts at `1` through `m` determine a number from
-`0` through `m`. -/
+/-- The tests `i < a` for all `i < m` determine a number from `0` through `m`. -/
 theorem cut_unique {a b : Fin (m+1)}
     (h : ∀ i : Fin m, i.val < a.val ↔ i.val < b.val) : a = b := by
   apply Fin.ext
@@ -105,7 +105,8 @@ theorem cut_unique {a b : Fin (m+1)}
   · exact he
   · exact (Nat.lt_irrefl _ ((h ⟨b,by omega⟩).mp he)).elim
 
-/-- Different choices of times give distinguishable inputs on the staleness promise. -/
+/-- For different choices of times, two reads in session 1 separate the inputs
+for SI on `Admissible.updateStale d`. -/
 theorem distinguishable_times {F G : Times d m} (hne : F ≠ G) :
     Distinguishable .si (Admissible.updateStale d) (timeSchedule F).trace
       (timeSchedule G).trace := by

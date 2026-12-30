@@ -163,10 +163,11 @@ private theorem projections_bound (t : Finset (Table ι a))
     simp [project]
   simpa [he,M] using aux univ
 
-/-- Suppose a fixed first code and a fixed new table determine the second code.
-Suppose also that equal second codes forbid an old value at a coordinate from
-being a new value at that coordinate in the other table. If each code has at most
-`N` values, this bounds the number of tables over the alphabet of size `a+1`. -/
+/-- Fix the selected coordinates and require different old and new values there.
+Suppose the first code and the new table determine the second code. For equal
+second codes, suppose a new value at any selected coordinate differs from the old
+value there in the other input. If each code has at most `N` values, this bounds
+the number of tables over the alphabet of size `a+1`. -/
 theorem two_codes (f : Table ι a → Fin N)
     (g : Table ι a → Finset ι → Table ι a → Fin N)
     (step : ∀ x w s y, f x = f w → Avoids s x y → Avoids s w y → g x s y = g w s y)

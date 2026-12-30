@@ -7,15 +7,15 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeRows
 /-!
 # Information about a pair of values at each key
 
-One session writes two distinct values at each successive key. A read from the
-same session still distinguishes the two values after all later writes. Consider
+Session 0 writes two distinct values at each successive key. A read in session 0
+still distinguishes the two values after the writes to later keys. Consider
 the sets of states reachable after the two writes to a fixed key. If all these
 sets occupy at least a fraction `1/R` of the available states, a small set meets
 each of them. The verdicts at this small set give an injective code for the values.
 
-`pair_card` applies this argument at each key. It gives a lower bound on the
-state count on `SI.Within 2 K V S` for every checker correct for SI on
-`Admissible.updateStale 2`.
+`pair_card` applies this argument at each key. For `1 ≤ S` it bounds the size
+of a code space on `SI.Within 2 K V S` from below for every checker correct for
+SI on `Admissible.updateStale 2`.
 -/
 
 @[expose] public section

@@ -8,7 +8,8 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountColumns
 Each session has one transaction per round. A schedule assigns a writer to each
 version and specifies additional reads. A transaction reads the parents of its
 writes and the additional versions before its writes. The value of a version is
-its number on its key, starting at zero. Each key has at most `d` versions.
+its number on its key, starting at zero. A valid schedule assigns at most
+`d` versions to each key.
 
 `Schedule.Valid.within` gives the name limits, the staleness limit and the absence of
 blind overwrites. The round and session of each writer give its transaction identifier.
@@ -39,8 +40,8 @@ def Precedes (t u : TxnId) : Prop :=
   t.idx < u.idx ∨ (t.idx = u.idx ∧ t.sid < u.sid)
 
 /-- Each writer has a position. Successive versions of a key use the same session
-in increasing rounds. Each extra read follows its writer and precedes the next
-writer of the key, if any. -/
+in increasing rounds. Each extra read follows its writer and occurs in a round
+before the next writer of the key, if any. -/
 structure Valid (F : Schedule d K S n) : Prop where
   /-- All versions of a key fit in its window. -/
   limit : ∀ {k}, k < K → F.count k ≤ d
@@ -50,7 +51,7 @@ structure Valid (F : Schedule d K S n) : Prop where
   /-- Version order agrees with session order. -/
   order : ∀ {k v w}, k < K → v < w → w < F.count k →
     (F.pos k v).sid = (F.pos k w).sid ∧ (F.pos k v).idx < (F.pos k w).idx
-  /-- Extra reads occur between the writer and its successor. -/
+  /-- An extra read follows its writer and precedes the round of any successor. -/
   reads : ∀ {t k v}, k < K → v < F.count k → F.extra t k v = true →
     Precedes (F.pos k v) t ∧ (v+1 < F.count k → t.idx < (F.pos k (v+1)).idx)
 
@@ -278,7 +279,7 @@ theorem mem : t ∈ ofTrace F.trace ↔ t.sid < S ∧ t.idx < n := by
   rw [trace, mem_def, session]
   split <;> simp_all
 
-/-- The position in each session gives the round. -/
+/-- At each identifier in the history, the transaction is the one in the schedule. -/
 theorem txn (ht : t ∈ ofTrace F.trace) : (ofTrace F.trace).txn t = F.transaction t := by
   obtain ⟨hs,hn⟩ := mem.mp ht
   simp [History.txn, trace, session, hs, List.getD_eq_getElem?_getD, hn]

@@ -7,10 +7,12 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeOrder
 
 Record the windows and the layout of their cells. For sessions and reader groups,
 record a cut per source chain. For each pair of chains, record the range of the
-strictly increasing function of cuts. These data determine every stored minimum.
+function that adds each position to its cut. This function increases strictly.
+These data determine every stored minimum.
 
 `usesBits_chains` bounds the size of an injective code of the states reached on
-`SI.Within d K V S`. The limit on values affects only the window cells.
+`SI.Within d K V S` when `0 < L` and `K * d ≤ S * L`. The value limit occurs only
+in the cost of the windows.
 -/
 
 @[expose] public section
@@ -154,9 +156,9 @@ private theorem chain_card (d K V S L : ℕ) :
     ← Nat.mul_assoc, ← Nat.mul_assoc]
   exact Nat.mul_le_mul_right _ (Nat.mul_le_mul (Nat.mul_le_mul (pow _ _) (pow _ _)) (pow _ _))
 
-/-- The chain code also applies after a change of the window entries. Assume that
-the new entries are below `U`, the lengths stay the same and the lags stay the same.
-The result is an injective code for these images of reached states. -/
+/-- Let `0 < L` and `K * d ≤ S * L`. On each successful run on `SI.Within d K V S`,
+let `g` give a state that satisfies `Fits d K U S` with the same lags and window lengths.
+The images of the reached states under `Option.map g` have an injective code. -/
 theorem chain_image (d K V S L U : ℕ) (hL : 0 < L) (hN : K * d ≤ S * L)
     (g : Core ℕ ℕ → Core ℕ ℕ)
     (hg : ∀ l σ, SI.Within d K V S l → (checker ℕ ℕ d).run l = some σ →

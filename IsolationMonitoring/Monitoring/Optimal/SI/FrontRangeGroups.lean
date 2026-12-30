@@ -8,7 +8,8 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontRangeTimes
 Each of `S` sessions updates its own `B` keys in order after initialization.
 Another `m` keys each have one version. Each session reads each such key after
 a selected number of its updates. The read can be in the next update transaction.
-Only direct predecessors of the reader contribute to the group.
+The reader group includes the initial writer and the direct predecessors of the
+readers. Each probe uses session `S`, outside the sessions of the input.
 
 `needsBits_groups` counts the bits necessary for these choices on `SI.Within d K V S`
 for each checker correct for SI on `Admissible.updateStale d`.
@@ -45,7 +46,7 @@ private theorem cut_extra {F : Cuts B m S} {t : TxnId} {k v : ℕ} (h : cutRead 
     omega
   · contradiction
 
-/-- Two versions per key suffice when `S` is positive. -/
+/-- The schedule is valid for a positive session limit and depth at least two. -/
 theorem cut_valid (F : Cuts B m S) (hd : 2 ≤ d) (hs : 1 ≤ S) : (cutSchedule d F).Valid := by
   constructor
   · intros
@@ -133,7 +134,8 @@ private theorem cut_hit (F : Cuts B m S) (hd : 2 ≤ d)
     · exact hc.symm ▸ Nat.zero_lt_one
     · simp [cutSchedule,cutRead,u,t,s.isLt,j.isLt]
 
-/-- Different tables of cuts give distinguishable inputs for every depth at least two. -/
+/-- For different cuts and depth at least two, an update and a read in session `S`
+separate the inputs for SI on `Admissible.updateStale d`. -/
 theorem distinguishable_cuts (hd : 2 ≤ d) {F G : Cuts B m S} (hne : F ≠ G) :
     Distinguishable .si (Admissible.updateStale d) (cutSchedule d F).trace
       (cutSchedule d G).trace := by

@@ -6,7 +6,7 @@ public import IsolationMonitoring.Monitoring.Optimal.LowerBound
 /-!
 # An SI checker with bit tests at depth two
 
-Restore the values that the transaction reads. Apply the front step. For each
+Restore the values that the transaction reads externally. Apply the front step. For each
 written key, compute a new tag from the new value and the previous newest value,
 if any. Keep the tags of the other keys. `run` relates the result to the ordinary
 front checker. `monitors` gives correctness on all of `Admissible.updateStale 2`.
@@ -34,6 +34,10 @@ def pairChecker : OnlineChecker ℕ ℕ where
   init := some (pack Core.empty)
   step o a := o.bind fun σ => step σ a
   verdict o := o.isSome
+
+/-- Compare the states by the violation flag and the two finite maps. -/
+instance : DecidableEq pairChecker.State :=
+  inferInstanceAs (DecidableEq (Option (Core ℕ ℕ)))
 
 private theorem length_restore (h : Inv 2 l σ) (a : Arrival ℕ ℕ) (k : ℕ) :
     ((restore (pack σ) a).window k).length = (σ.window k).length := by
@@ -125,8 +129,8 @@ theorem step_pack (h : Inv 2 l σ) (ha : Admissible.noBlindOverwrite (l ++ [a]))
     have ht := (h.fork hf ha).mp (by simp only [Bool.or_eq_true,not_or] at he; exact he.1)
     exact congrArg some (finish_update h ha hf ht)
 
-/-- The run at depth two gives exactly the tags and lags of the SI front checker
-on the full promise. Both checkers use the same state for a violation. -/
+/-- On `Admissible.updateStale 2` the run gives exactly the tags and lags of the
+SI front checker at depth two. Both checkers use `none` for a violation. -/
 theorem run (hl : Admissible.updateStale 2 l) :
     pairChecker.run l = ((checker ℕ ℕ 2).run l).map pack := by
   induction l using List.reverseRecOn with

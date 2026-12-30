@@ -11,11 +11,12 @@ public import Mathlib.Data.List.OfFn
 Each key has `q` old values, then zero, then `q` new values. Reserve a separate
 alphabet for each row. The new entry at a selected coordinate differs from its
 old entry. At the other coordinates use a reserved letter. The update sequence
-after zero depends only on the new table.
+after zero depends only on the new table and the selected coordinates.
 
 `values_card` applies the count for two successive codes. It bounds the number of
-tables in terms of the bits of any checker correct for SI on the staleness promise.
-The count uses one session in the bounded class. A test can use a second session.
+tables in terms of the bits on `SI.Within d K V S` of any checker correct for SI on
+`Admissible.updateStale d`. Assume `1 ≤ S`, `2*q+1 ≤ d` and `q*(a+2) < V`.
+The inputs use session 0. The probes use session 1.
 -/
 
 @[expose] public section
@@ -63,7 +64,7 @@ def firstRows (x : Table (Coord K q) a) : List (Row K) :=
 def freshRows (s : Finset (Coord K q)) (y : Table (Coord K q) a) : List (Row K) :=
   pack fun j => if j ∈ s then (y j).val else a+1
 
-/-- All rows of the input. -/
+/-- All rows in order from newest to oldest. -/
 def both (x : Table (Coord K q) a) (s : Finset (Coord K q)) (y : Table (Coord K q) a) :=
   freshRows s y ++ firstRows x
 
@@ -189,7 +190,7 @@ private theorem bound (C : OnlineChecker ℕ ℕ) (hc : C.Monitors .si (Admissib
 
 end Rows
 
-/-- With one available session, `2*q+1` window positions and more than `q*(a+2)`
+/-- With at least one session, at least `2*q+1` window positions and more than `q*(a+2)`
 values, each checker correct for SI on `Admissible.updateStale d` satisfies this
 count for each code of its states on `SI.Within d K V S`. -/
 theorem values_card (C : OnlineChecker ℕ ℕ) (hc : C.Monitors .si (Admissible.updateStale d))

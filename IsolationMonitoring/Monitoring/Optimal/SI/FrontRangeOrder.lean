@@ -8,8 +8,9 @@ public import Mathlib.Data.Finset.Lattice.Fold
 
 Order the occupied window cells by session and then by position in the session.
 Cells of one transaction can have the same rank. Split at multiples of `L` and at
-changes of session. If `K * d ≤ S * L`, then `2 * S` chains suffice. Each position
-in a chain is below `L`. In one chain, an earlier writer reaches each later writer.
+changes of session. Assume `NamesBelow S K V l`, `0 < L` and `K * d ≤ S * L`.
+Then `2 * S` chains suffice. Each position in a chain is below `L`.
+In one chain, an earlier writer reaches each later writer.
 
 `exists_cut` records the writers that reach a group by one prefix length per chain.
 `exists_strip` records a monotone list of prefix lengths by a set of positions.
@@ -47,8 +48,8 @@ structure Placed (l : List (Arrival ℕ ℕ)) (a : Layout d K S L) : Prop where
 private def Before (t u : TxnId) : Prop :=
   t.sid < u.sid ∨ (t.sid = u.sid ∧ t.idx < u.idx)
 
-/-- Each bounded input admits a layout in at most `2 * S` chains of length at most
-`L`, provided that `S * L` covers the window cells. -/
+/-- With names below `S`, `K` and `V`, at most `2 * S` chains of length at most
+`L` suffice if `L` is positive and `S * L` covers the window cells. -/
 theorem exists_placed (hn : NamesBelow S K V l) (hL : 0 < L) (hN : K * d ≤ S * L) :
     ∃ a : Layout d K S L, Placed l a := by
   classical
@@ -118,8 +119,8 @@ theorem exists_placed (hn : NamesBelow S K V l) (hL : 0 < L) (hN : K * d ≤ S *
 
 variable {a : Layout d K S L}
 
-/-- A chain has a cut for each group of transactions. A writer reaches the group
-exactly when its position is below the cut. -/
+/-- A position is below the cut exactly when a writer at that position or
+a later position on the chain reaches the group. -/
 theorem Placed.exists_cut (_h : Placed l a) (p : Fin (2*S)) (g : TxnId → Prop) :
     ∃ c : Fin (L+1), ∀ i : Fin L, i.val < c.val ↔
       ∃ j t, i ≤ j ∧ AtPos l a p j t ∧ Reach (graph l) t g := by

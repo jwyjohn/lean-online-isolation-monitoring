@@ -9,7 +9,8 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountRounds
 Use the same `2*m` sessions for each of `B` blocks of `2*m` keys. A block has
 `d` rounds. As in `rounds`, a writer in the second group selects versions from
 the first group in the same round. All edges between blocks go to later rounds.
-Thus each selection still gives an independent path test.
+Thus each selection still gives an independent path test. The probes use session
+`2*m`. The inputs use sessions with numbers below `2*m`.
 
 `needsBits_blocks` counts bits on `SI.Within d K V S` for each checker correct for
 SI on all inputs of `Admissible.updateStale d`.
@@ -126,7 +127,8 @@ private theorem block_bit (F : Blocks d B m) (b : Fin B) (v : Fin (d-1)) (i j : 
       ⟨hy,coord_lt hi b,r,hr,rfl,Or.inr ?_⟩⟩)))
     simp [A,blockSchedule,k,u,h₁.1,h₁.2,h₂.1,h₂.2,hm,r,selected_bit,he]
 
-/-- A common admissible continuation separates any two different tables of choices. -/
+/-- For different choices, two reads in session `2*m` separate the inputs for SI
+on `Admissible.updateStale d`. -/
 theorem distinguishable_blocks {F G : Blocks d B m} (hne : F ≠ G) :
     Distinguishable .si (Admissible.updateStale d) (blockSchedule F).trace
       (blockSchedule G).trace := by

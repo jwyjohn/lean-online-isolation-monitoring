@@ -54,8 +54,9 @@ private theorem fits (hl : SI.Within 2 K V S l) (he : (checker ℕ ℕ 2).run l 
   obtain ⟨_,he⟩ := List.getElem?_of_mem hx
   exact (hf.window he).2.2
 
-/-- At depth two and for `1 ≤ S ≤ K`, use the chain code for the paths and replace
-the cost of the window values by the cost of the tags. -/
+/-- For `1 ≤ S ≤ K` and every `V`, the states of `pairChecker` on `SI.Within 2 K V S`
+have an injective code. It uses `K*2 * Nat.clog 2 (Nat.clog 2 V+3)` bits for the tags
+and at most `1807 * fewBits 2 K S` bits for the other data. -/
 theorem usesBits_few (K V S : ℕ) (hs : 1 ≤ S) (hk : S ≤ K) :
     pairChecker.UsesBits (SI.Within 2 K V S)
       (K*2 * Nat.clog 2 (Nat.clog 2 V+3) + 1807 * fewBits 2 K S) := by
@@ -70,8 +71,8 @@ theorem usesBits_few (K V S : ℕ) (hs : 1 ≤ S) (hk : S ≤ K) :
 /-- A bound for the array of tags and lags, including the violation flag. -/
 def pairBits (K V S : ℕ) := K*2 * Nat.clog 2 (Nat.clog 2 V+3) + (S+3*K)*K + 1
 
-/-- The checker with bit tests has an injective code on the entire bounded class
-at depth two, for all key, value and session limits. -/
+/-- For all key, value and session limits, the states of `pairChecker` on
+`SI.Within 2 K V S` have an injective code of at most `pairBits K V S` bits. -/
 theorem usesBits (K V S : ℕ) : pairChecker.UsesBits (SI.Within 2 K V S) (pairBits K V S) := by
   let U := Nat.clog 2 V+2
   have hc : Fintype.card (Code 2 K U S) ≤ 2^pairBits K V S := by
@@ -93,8 +94,8 @@ theorem usesBits (K V S : ℕ) : pairChecker.UsesBits (SI.Within 2 K V S) (pairB
   · cases he'
   · exact congrArg some (encode_inj (fits hl h).1 (fits hr h').1 he')
 
-/-- At depth two, no lower bound larger than `pairBits K V S` holds on the bounded
-class for all checkers correct for SI on the full staleness promise. -/
+/-- No lower bound larger than `pairBits K V S` holds on `SI.Within 2 K V S`
+for all checkers correct for SI on `Admissible.updateStale 2`. -/
 theorem not_needsBits {b : ℕ} (h : pairBits K V S < b) :
     ¬ NeedsBits .si (Admissible.updateStale 2) (SI.Within 2 K V S) b :=
   fun hn => h.not_ge (hn _ monitors _ (usesBits K V S))

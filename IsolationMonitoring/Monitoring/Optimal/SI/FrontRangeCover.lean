@@ -9,13 +9,14 @@ public import Mathlib.Data.Fintype.BigOperators
 /-!
 # A small set that meets each large subset
 
-Consider at most `2^b` subsets of a nonempty finite set. Assume that each subset
-has size at least the size of the set divided by `R`. Choose an element that meets
+Consider at most `2^b` subsets of a nonempty finite set and a positive integer `R`.
+Assume each subset has relative size at least `1/R`. Choose an element that meets
 as many remaining subsets as possible. After `R` choices at most half remain.
 Thus `R * (b+1)` elements suffice to meet all the subsets.
 
-At depth two, each possible state after an update gives one subset of later states.
-A read of the updated key must still distinguish its two values in each later state.
+In the application at depth two, each state after a pair of writes gives one subset
+of states after writes to other keys. A read in the writer session must still
+distinguish the two values in each of these states.
 -/
 
 @[expose] public section
@@ -83,7 +84,7 @@ private theorem hit_half (hT : T.Nonempty) (hr : 0 < R) (s : Finset β) (t : β 
   rw [← Nat.mul_two,Nat.mul_assoc] at he
   exact ⟨w,hw,u,hu,Nat.le_of_mul_le_mul_left he hr,hc⟩
 
-/-- For a nonempty finite set `T` and a family of at most `2^b` subsets of relative
+/-- For positive `R`, a nonempty finite set `T` and at most `2^b` subsets of relative
 size at least `1/R`, a set of at most `R*(b+1)` elements meets every subset. -/
 theorem hit_all (hT : T.Nonempty) (hr : 0 < R) (s : Finset β) (t : β → Finset α)
     (ht : ∀ i ∈ s, t i ⊆ T) (h : ∀ i ∈ s, T.card ≤ R*(t i).card) (hs : s.card ≤ 2^b) :
