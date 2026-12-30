@@ -17,6 +17,7 @@ public import IsolationMonitoringTest.StalenessLowerBound
 public import IsolationMonitoringTest.OptimalCC
 public import IsolationMonitoringTest.OptimalCCMany
 public import IsolationMonitoringTest.OptimalCCWindow
+public import IsolationMonitoringTest.OptimalCCWindowFew
 public import IsolationMonitoringTest.OptimalLowerBound
 public import IsolationMonitoringTest.OptimalSER
 public import IsolationMonitoringTest.OptimalSERWindow
