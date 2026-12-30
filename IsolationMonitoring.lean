@@ -165,9 +165,12 @@ public import IsolationMonitoring.Monitoring.Optimal.SER.WindowModel
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowPorts
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeCode
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeFew
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeGap
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeGroups
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeGrowth
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeLag
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeLetters
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeOptimal
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeOrders
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangePair
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangePairLower
@@ -175,6 +178,7 @@ public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangePairPack
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangePairPorts
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangePairTight
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeSchedule
+public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeTight
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowRangeValues
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowSize
 public import IsolationMonitoring.Monitoring.Optimal.SER.WindowTight

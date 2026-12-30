@@ -201,9 +201,9 @@ theorem usesBits_rate (d K V S : ℕ) :
   unfold countExtra
   omega
 
-/-- Fix any positive divisor `c`. If the key limit and the binary logarithm of the
-staleness limit are at least `8 * c`, the product divided by `c` cannot be a lower
-bound once the number of sessions after the first exceeds `countExtra`. -/
+/-- Assume `1 ≤ c`, `8 * c ≤ K`, `8 * c ≤ Nat.log 2 d` and `countExtra d K V < S - 1`.
+Here `S` is the session limit. The product `K * ((S - 1) * Nat.log 2 d) / c` fails
+as a lower bound on `SI.Within d K V S` for SI checkers correct on `Admissible.updateStale d`. -/
 theorem not_needsBits_scaled {c d K V S : ℕ} (hc : 1 ≤ c) (hk : 8 * c ≤ K)
     (hd : 8 * c ≤ Nat.log 2 d) (hs : countExtra d K V < S - 1) :
     ¬ NeedsBits .si (Admissible.updateStale d) (SI.Within d K V S)

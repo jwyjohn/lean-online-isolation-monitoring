@@ -27,6 +27,11 @@ The schedules test window orders, write times, blocks and groups of readers. The
 letters test two orders of an old value and a new value relative to zero.
 At depth two, `pairAgrees` compares the checker with bit tests with reference
 search. It also compares its state with the packed SER window state.
+
+`rangeAgrees` checks both choices of the SER checker against reference search.
+One transaction writes one key in each of 16 inputs. At depth two the window
+checker keeps 16 states on these inputs. The checker with bit tests keeps one.
+The code bounds also separate the two checkers on `SI.Within 2 1 65536 1`.
 -/
 
 namespace IsolationMonitoring.OptimalSERWindow
@@ -291,6 +296,37 @@ def twoPairs := Pair.duo 0 7 4103 ++ Pair.duo 1 1 0
     decide (.version 0 1 ∈ Pair.labels σ (.ver (0,7))) &&
     decide (.readers 1 ∈ Pair.labels σ (.rg (1,0))) &&
     decide ((.last 0,0) ∈ Pair.links σ ∧ (.readers 1,0) ∈ Pair.links σ)
+
+/-! ### The choice of checker and the cost of keeping names -/
+
+/-- Check the promise and compare the selected SER checker with search at every prefix. -/
+def rangeAgrees (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
+  l.inits.all fun p => decide (updateStale d p) &&
+    (rangeChecker d).verdictAfter p == Reference.search .ser (ofTrace p)
+
+#guard [2,3].all fun d =>
+  [linked,writeSkew,expired].all (rangeAgrees d) &&
+    (rangeChecker d).verdictAfter linked && !(rangeChecker d).verdictAfter writeSkew &&
+    !(rangeChecker d).verdictAfter expired
+#guard rangeAgrees 2 (twoPairs ++ [read 0 (0,4103)])
+#guard rangeAgrees 2 (twoPairs ++ [read 0 (0,7)])
+#guard rangeAgrees 3 (letters 0 1 ++ [read 1 (0,1),read 1 (0,0)])
+#guard rangeAgrees 3 (letters 1 0 ++ [read 1 (0,1),read 1 (0,0)])
+
+/-- Session zero writes one value of key zero. Use each value below 16 once. -/
+def singleRows := (List.range 16).map fun v => SI.Front.Rows.trace [fun _ : Fin 1 => v]
+
+#guard singleRows.all fun l => decide (SI.Within 2 1 16 1 l) && rangeAgrees 2 l
+#guard (singleRows.map (checker 2).run).toFinset.card = 16
+#guard (singleRows.map Pair.pairChecker.run).toFinset.card = 1
+#guard (singleRows.map (rangeChecker 2).run).toFinset.card = 1
+#guard (singleRows.map (rangeChecker 3).run).toFinset.card = 16
+#guard SI.Front.Pair.pairBits 1 65536 1 = 15
+
+example : Pair.pairChecker.UsesBits (SI.Within 2 1 65536 1) 15 ∧
+    ¬ (checker 2).UsesBits (SI.Within 2 1 65536 1) 15 := by
+  refine ⟨(Pair.usesBits 1 65536 1).mono_bits (by decide),fun h => ?_⟩
+  exact (show 2^15 < 65536^1 by decide).not_ge (front_values_card (by decide) le_rfl h)
 
 /-! ### Direct counts with all versions in the windows -/
 
