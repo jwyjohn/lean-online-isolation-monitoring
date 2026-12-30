@@ -24,7 +24,9 @@ open History Relation Staleness OnlineChecker
 
 variable {d m K V S k v : ℕ} {F : Choices d m} {x y z : TxnId}
 
-private theorem rounds_writer :
+/-- In the round family, `x` writes version `(k, v)` exactly when it occurs
+in the history with session index `k` and transaction index `v`. -/
+theorem rounds_writer :
     (ofTrace (rounds F d)).writer? k v = some x ↔
       x ∈ ofTrace (rounds F d) ∧ k = x.sid ∧ v = x.idx := by
   rw [writer?_eq_some_iff (noBlind_rounds F d).1.1]
@@ -38,7 +40,9 @@ private theorem rounds_writer :
   · rintro ⟨rfl,rfl⟩
     exact round_last
 
-private theorem rounds_wr (h : (ofTrace (rounds F d)).toAbs.wrK k x y) :
+/-- A read from `x` uses the key with index `x.sid`. The reader is the next
+transaction in that session or selects this key in the same round. -/
+theorem rounds_wr (h : (ofTrace (rounds F d)).toAbs.wrK k x y) :
     k = x.sid ∧ ((x.sid = y.sid ∧ y.idx = x.idx + 1) ∨
       (selected F y.sid y.idx x.sid = true ∧ x.idx = y.idx)) := by
   have hy : y ∈ ofTrace (rounds F d) := (mem_of_rel (Or.inr h.wr)).2
@@ -47,7 +51,8 @@ private theorem rounds_wr (h : (ofTrace (rounds F d)).toAbs.wrK k x y) :
   rw [rounds_txn hy, hk, he] at hv
   exact ⟨hk, round_reads.mp hv⟩
 
-private theorem rounds_child (h : (ofTrace (rounds F d)).toAbs.Child k x y) :
+/-- A child on key `k` belongs to session `k` and writes in the next round. -/
+theorem rounds_child (h : (ofTrace (rounds F d)).toAbs.Child k x y) :
     k = y.sid ∧ y.idx = x.idx + 1 := by
   have hw := h.writes
   rw [toAbs_writes_iff, rounds_txn (mem_of_toAbs_writes h.writes)] at hw

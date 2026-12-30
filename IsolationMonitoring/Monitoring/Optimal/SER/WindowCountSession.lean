@@ -35,9 +35,9 @@ private theorem writer_expand (hl : updateStale d l) (hw : Writer l k i w) :
   obtain ⟨v, hv, hw⟩ := hw
   exact ⟨v, by rwa [versions_expand], writer_first hl hw⟩
 
-/-- Assume `updateStale d l` and no fork in the original history. A source reaches
-a transaction in the expanded SI graph exactly when it reaches the original
-transaction in the SER graph. -/
+/-- Assume `updateStale d l` and no fork. Let `w` occur in the expanded history.
+A source feeds `w` exactly when its parent remains in the window and its writer
+reaches `base w` in the original SER graph. -/
 theorem feeds_expand_iff (hl : updateStale d l) (hf : (ofTrace l).toAbs.NoFork)
     (hw : w ∈ ofTrace (expand l)) (x : SI.Front.Source d K) :
     Feeds (expand l) x w ↔ x.2.val + 1 < ((versions l x.1.val).take d).length ∧

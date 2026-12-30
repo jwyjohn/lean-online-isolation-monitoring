@@ -93,7 +93,8 @@ theorem ser_expand (hl : updateStale d l) (hs : ofTrace l ⊨ .ser) :
   · exact (hl.1.sat_ser_iff.mp hs).irrefl _ h
   · exact Nat.lt_irrefl _ h
 
-/-- The first transaction of the pair writes the same version as the original writer. -/
+/-- For an input in `updateStale d`, if `writer?` returns `x` for a version,
+it returns `first x` for that version in the expansion. -/
 theorem writer_first (hl : updateStale d l)
     (hw : (ofTrace l).writer? k v = some x) :
     (ofTrace (expand l)).writer? k v = some (first x) := by

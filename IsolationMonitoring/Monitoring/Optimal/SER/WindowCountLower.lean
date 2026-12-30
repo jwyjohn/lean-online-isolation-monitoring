@@ -31,39 +31,6 @@ open History Staleness Relation OnlineChecker Admissible SI.Front
 
 variable {I : Level} {d m K V S k v : ℕ} {F : Choices d m} {x y : TxnId}
 
-private theorem rounds_writer :
-    (ofTrace (rounds F d)).writer? k v = some x ↔
-      x ∈ ofTrace (rounds F d) ∧ k = x.sid ∧ v = x.idx := by
-  rw [writer?_eq_some_iff (noBlind_rounds F d).1.1]
-  refine and_congr_right fun hx => ?_
-  rw [rounds_txn hx]
-  constructor
-  · intro hw
-    have hk := round_writes.mp (Txn.writes_of_lastWrite hw)
-    rw [hk] at hw
-    exact ⟨hk, Option.some.inj (hw.symm.trans round_last)⟩
-  · rintro ⟨rfl, rfl⟩
-    exact round_last
-
-private theorem rounds_wr (h : (ofTrace (rounds F d)).toAbs.wrK k x y) :
-    k = x.sid ∧ ((x.sid = y.sid ∧ y.idx = x.idx + 1) ∨
-      (selected F y.sid y.idx x.sid = true ∧ x.idx = y.idx)) := by
-  have hy : y ∈ ofTrace (rounds F d) := (mem_of_rel (Or.inr h.wr)).2
-  obtain ⟨_, hv, hw⟩ := mem_toAbs_reads.mp h
-  obtain ⟨_, hk, he⟩ := rounds_writer.mp hw
-  rw [rounds_txn hy, hk, he] at hv
-  exact ⟨hk, round_reads.mp hv⟩
-
-private theorem rounds_child (h : (ofTrace (rounds F d)).toAbs.Child k x y) :
-    k = y.sid ∧ y.idx = x.idx + 1 := by
-  have hw := h.writes
-  rw [toAbs_writes_iff, rounds_txn (mem_of_toAbs_writes h.writes)] at hw
-  have hk := round_writes.mp hw
-  obtain ⟨he, ⟨_, hr⟩ | ⟨hs, _⟩⟩ := rounds_wr h.wrK
-  · exact ⟨hk, hr⟩
-  · have := selected_bounds hs
-    omega
-
 /-- A path must advance the round or follow one selected read. -/
 private def Later (F : Choices d m) (x y : TxnId) : Prop :=
   x.idx < y.idx ∨ (x.idx = y.idx ∧ selected F y.sid y.idx x.sid = true)
