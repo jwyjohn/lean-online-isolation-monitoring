@@ -103,6 +103,7 @@ import all IsolationMonitoring.Monitoring.Optimal.Blind.Bounds
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Canonical
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Checker
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Correct
+import all IsolationMonitoring.Monitoring.Optimal.Blind.ExactLimit
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Example
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Joint
 import all IsolationMonitoring.Monitoring.Optimal.Blind.Lag

@@ -141,6 +141,7 @@ The suffix `*` selects all modules with the given prefix.
 | `Blind/Wide`, `Blind/Schedule` | SI and SER lower bounds that grow with the keys |
 | `Blind/Narrow` | An SI and SER lower bound linear in `V` with three keys |
 | `Blind/LagLower` | A lower bound for the states of the checker with lags |
+| `Blind/ExactLimit` | Two inputs that show that the checker with lags is not exact |
 | `Blind/Canonical` | Factor 362 at SI and SER for the checker of `Canonical` |
 
 `IsolationMonitoringTest.lean` imports the executable checks and the axiom audit from
@@ -497,6 +498,10 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | This code and the bound `(K - 3) * (V - 1)` | `Optimal.Blind.Lag.wide_bounds` |
 | This code within a factor of the bound from rounds | `Optimal.Blind.Lag.schedule_bounds` |
 | Lower bound for the checker with lags alone | `Optimal.Blind.Lag.table_bits` |
+| Two inputs with different lag states | `Optimal.Blind.ExactLimit.lag_run_ne` |
+| No continuation separates them | `Optimal.Blind.ExactLimit.not_distinguishable` |
+| The checker with lags is not `ExactRel` | `Optimal.Blind.ExactLimit.not_exactRel` |
+| The checker with lags is not `Exact` | `Optimal.Blind.ExactLimit.not_exact` |
 | Same continuations and same results on them | `Optimal.Canonical.Rel` |
 | Checker with the classes of this relation as states | `Optimal.Canonical.checker` |
 | Equal states exactly for related inputs | `Optimal.Canonical.run_eq_iff` |
@@ -1391,6 +1396,8 @@ all of `updateStale 2`.
   bound `V - 1`, and `Optimal.Blind.Lag.monitors_tightBits_narrow` states the comparison
   as `TightBits` for fixed `d ≥ 2`, `K ≥ 3` and `S ≥ 2`.
   No theorem gives one constant factor for all limits to an executable checker.
+  For `d ≥ 2`, `Optimal.Blind.Lag.checker d I` is not `ExactRel` on `stale d`
+  (`Optimal.Blind.ExactLimit.not_exactRel`).
   `Optimal.Blind.Canonical.withinFactor` gives factor 362 for `K ≥ 4` to the checker
   `Optimal.Canonical.checker`, which is not executable.
   `Optimal.Blind.Canonical.withinFactor_narrow` gives it for `K ≥ 3` with `S ≥ 2`.
@@ -2340,6 +2347,17 @@ the level exactly when `f = g` (`Narrow.probe_iff`).
 For SI and SER, let `2 ≤ d`, `3 ≤ K`, `2 ≤ V` and `2 ≤ S`. By `Narrow.needsBits_narrow`,
 each checker correct on all of `stale d` needs at least `V - 1` bits on the inputs of
 `stale d` with `Optimal.NamesBelow S K V`.
+
+**The checker with lags is not exact.** `ExactLimit.mid` has two transactions of
+session 0: a writer of value 0 to key 0, then an empty transaction. `ExactLimit.right`
+has the same writer, then a transaction of session 0 that reads this value.
+Let `2 ≤ d`. The two inputs belong to `stale d` and admit the same continuations there
+(`ExactLimit.same_futures`). `Lag.checker d I` reaches different states after them
+(`ExactLimit.lag_run_ne`). For SI and SER, the two inputs satisfy the level, and no
+continuation that is admissible after the two inputs gives different results
+(`ExactLimit.not_distinguishable`). Thus for SI and SER, `Lag.checker d I` is not
+`ExactRel` and not `Exact` on `stale d` (`ExactLimit.not_exactRel`, `ExactLimit.not_exact`).
+The checker keeps a difference between inputs that no continuation can show.
 
 **A checker that is not executable.** `Optimal.Canonical.Rel I A l r` says that `l` and
 `r` admit the same continuations under `A` and that each such continuation gives the

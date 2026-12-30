@@ -9,6 +9,7 @@ public import IsolationMonitoringTest.OneKey
 public import IsolationMonitoringTest.Incremental
 public import IsolationMonitoringTest.Forget
 public import IsolationMonitoringTest.OptimalBlind
+public import IsolationMonitoringTest.OptimalBlindExact
 public import IsolationMonitoringTest.Pending
 public import IsolationMonitoringTest.Staleness
 public import IsolationMonitoringTest.StalenessLong.ReadCommitted

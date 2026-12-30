@@ -101,6 +101,7 @@ public import IsolationMonitoring.Monitoring.Optimal.Blind.Bounds
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Canonical
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Checker
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Correct
+public import IsolationMonitoring.Monitoring.Optimal.Blind.ExactLimit
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Example
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Joint
 public import IsolationMonitoring.Monitoring.Optimal.Blind.Lag
