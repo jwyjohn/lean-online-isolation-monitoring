@@ -24,6 +24,9 @@ state equality and the sizes of both finite sets after 300 reads.
 `checkNarrow` restricts each state of a larger window.
 `checkLimited` tests the ten links of five active sources with six source versions.
 `checkRounds` reads the same value after two different rounds of blind writes.
+`checkQuery` compares the query checker with reference saturation.
+`twoRequests` tests a difference that needs two requests.
+`crossed` tests a covered tag in the presence of a third key.
 -/
 
 namespace IsolationMonitoring.Optimal.CC.Window
@@ -330,5 +333,53 @@ def checkRounds : Bool := Id.run do
   return true
 
 #guard checkRounds
+
+/-- Check admissibility and compare the query verdict with reference saturation. -/
+def checkQuery (d : ℕ) (l : List (Arrival ℕ ℕ)) : Bool :=
+  Staleness.isStale d l &&
+    ((queryChecker d).verdictAfter l == Reference.saturation .cc (ofTrace l))
+
+#guard checkQuery 0 opposite.dropLast
+#guard [1, 2, 3].all fun d => checkQuery d moving
+#guard checkQuery 3 (moving ++ [Probes.read 2 (0, 3)])
+#guard [causal, expired, across, opposite, oldRead].all (checkQuery 2)
+#guard (queryChecker 2).run (repeated 300) = (queryChecker 2).run (repeated 1)
+#guard (queryChecker 2).run (Forget.twoWrites 0 1) = (queryChecker 2).run oldRead
+#guard (queryChecker 2).run Shield.chain = (queryChecker 2).run Shield.chainRead
+#guard [Cover.first, Cover.second].all (checkQuery 2)
+#guard (queryChecker 2).run Cover.first = (queryChecker 2).run Cover.second
+
+/-- The two responses agree for the empty list and each single hidden request.
+Two requests make the extra read visible. A continuation confirms the difference. -/
+def twoRequests : Bool := Id.run do
+  let l := [writeAt 0 (0, 0), writeAt 0 (1, 0), writeAt 1 (0, 1), writeAt 2 (1, 1),
+    writeAt 2 (1, 2)]
+  let r := l ++ [Probes.read 3 (1, 1)]
+  let some p := ((queryChecker 2).run l : Option Query.Ledger) | return false
+  let some q := ((queryChecker 2).run r : Option Query.Ledger) | return false
+  let u := Query.ordered 2 p.cells (p.tree.rows ∪ q.tree.rows)
+  let es : List Query.Request := [(.inr (0, 1), (0, 0)), (.inl 0, (1, 1))]
+  let w := [Probes.read 4 (0, 1), Probes.read 4 (0, 0), Probes.read 0 (1, 1),
+    writeAt 6 (1, 3), Probes.read 3 (1, 3), readWriteAt 7 (1, 3) (0, 2), Probes.read 7 (0, 1)]
+  return p.cells == q.cells && p.tree.get [] == q.tree.get [] &&
+    u.all (fun e => p.tree.get [e] == q.tree.get [e]) &&
+    p.tree.get es != q.tree.get es && checkQuery 2 (l ++ w) && checkQuery 2 (r ++ w) &&
+    (queryChecker 2).verdictAfter (l ++ w) != (queryChecker 2).verdictAfter (r ++ w)
+
+#guard twoRequests
+
+/-- A writer starts on key 2. Session 2 reads one version of each of keys
+0 and 1. Session `s` then replaces both versions of key 1. -/
+def crossed (s v : ℕ) :=
+  [writeAt 1 (2, 0), writeAt 0 (0, 0), writeAt 1 (0, 1), writeAt 0 (1, 0),
+    writeAt 1 (1, 1), Probes.read 1 (1, 0), Probes.read 2 (0, v), Probes.read 2 (1, 1 - v),
+    writeAt s (1, 2), writeAt s (1, 3)]
+
+#guard [0, 1, 3].all fun s =>
+  let l := crossed s 0
+  let r := crossed s 1
+  checkQuery 2 l && checkQuery 2 r && Reference.saturation .cc (ofTrace l) &&
+    decide ((windowChecker 2).run l ≠ (windowChecker 2).run r) &&
+    decide ((queryChecker 2).run l = (queryChecker 2).run r)
 
 end IsolationMonitoring.Optimal.CC.Window

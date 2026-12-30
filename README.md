@@ -72,6 +72,7 @@ The suffix `*` selects all modules with the given prefix.
 | `CC/WindowOrigins`, `CC/WindowShield*` | The CC checker that removes covered key tags |
 | `CC/WindowObserve`, `CC/WindowShieldIsolated` | Visible marks and `ExactRel` for isolated keys |
 | `CC/WindowShieldLimit`, `CC/WindowShieldComposition` | Limits of the restrictions at depth two |
+| `CC/WindowExact*` | The CC checker with `ExactRel` on all inputs with arrival staleness `d` |
 | `SI/FrontCount*` | SI codes and bounds in the session, key, window and value limits |
 | `SI/FrontRange*` | SI schedules, chains of writers and bounds for value names |
 | `SI/FrontRangePair*`, `SI/FrontRangeCover` | SI checker with bit tests and bounds at depth two |
@@ -1005,8 +1006,13 @@ all of `updateStale 2`.
   On `stale 2`, no online checker has this property for `shield 2 ∘ project 2`
   (`not_shield_after_project`) or for `project 2 ∘ shield 2` (`not_project_after_shield`).
   For each order, a common read takes equal restricted results to different results.
-  For `d ≥ 2`, the library has no CC window checker with a proof of `ExactRel` on all of
-  `Admissible.stale d`.
+- `Optimal.CC.Window.queryChecker` keeps the window cells and a decision tree. The tree gives
+  the responses of the window state to a finite set of tests (`Query.record`).
+  For every `d`, `monitors_query` proves correctness for CC on all of `Admissible.stale d`,
+  and `exactRel_query` gives `ExactRel` on all of `Admissible.stale d`.
+  On each subset of `stale d`, `usesBits_query` transfers every `UsesBits` bound from
+  `windowChecker d`. These bounds count the reached states. They do not limit the work space
+  of a step.
 - For SI and SER, `Admissible.updateStale d` requires `noBlindOverwrite` and arrival
   staleness at most `d`. Each overwrite must read its key from an earlier writer.
   The bit bounds for the two families count states on `SI.Within d K V S`.
