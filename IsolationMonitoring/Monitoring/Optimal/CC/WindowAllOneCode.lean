@@ -71,34 +71,25 @@ private def Reads (c : OneCode d V S) (σ : State) :=
 private theorem exists_one (hd : 2 ≤ d) (hw : Admissible.stale d l)
     (hn : NamesBelow S 1 V l) (hs : (windowChecker d).run l = some σ) :
     ∃ c : OneCode d V S, Reads c σ := by
-  have ht := sim_run hd hw
-  rw [hs] at ht
-  obtain ⟨g,he⟩ : ∃ g, checker.run l = some g := by
-    cases he : checker.run l with
-    | none => rw [he] at ht; exact False.elim ht
-    | some g => exact ⟨_,rfl⟩
-  rw [he,Sim] at ht
-  have hg := inv_run hw.1.noLateWriter he
-  have ha := (sat_iff_acyclic (le_refl _)).mp ((run_spec hw.1).2 _ he).1
+  obtain ⟨g,h,hr,ht⟩ := Observe.graph hd hw hs
+  have he := h.run
+  have hg := h.live.inv
+  have ha := h.live.acyclic
   let paths (z : Slot d 1 × Fin V) :=
     (version V σ z.1).any fun x => g.le x (0,z.2.val)
   refine ⟨(value V σ,fun s => (heads hw hn he s).choose,paths),
     fits_run hw hn hs,rfl,fun p i t x j hp hj => ?_⟩
-  have mem {q : Slot d 1} {y} (h : version V σ q = some y) :
-      y ∈ σ.cells.image Prod.fst := by
-    obtain ⟨v,hv,rfl⟩ := Option.map_eq_some_iff.mp h
-    exact Finset.mem_image.mpr ⟨_,mem_value hv,rfl⟩
-  rw [ht.2,and_iff_right (mem hp)]
+  obtain ⟨_,writer,eq⟩ := mark_at h hr ht hp hj
+  rw [eq]
   simp only [paths,hp,Option.any_some]
   cases i with
   | inl s =>
     obtain rfl : Sum.inl s.val = j := Option.some.inj hj
-    exact (and_iff_right (by rfl)).trans ((heads hw hn he s).choose_spec _ _)
+    exact (heads hw hn he s).choose_spec _ _
   | inr q =>
     obtain ⟨y,hy,rfl⟩ := Option.map_eq_some_iff.mp hj
-    have hv := ht.1.subset he (mem hy)
-    rw [and_iff_right (show keep (σ.cells.image Prod.fst) (.inr y) = true from
-      decide_eq_true (mem hy)),frontier]
+    have hv := (hg.vers y).mpr (writer y rfl)
+    rw [frontier]
     have hk (z) (hz : z ∈ g.past y) : z.1 = 0 := by
       obtain ⟨a,hm,hv⟩ := (vers_run he _).mp (hg.past_mem hz).2
       exact Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ (hn.of_lastWrite hm hv).1)
@@ -119,7 +110,7 @@ theorem usesBits_one (d V S : ℕ) :
     Fintype.card_fin,Fintype.card_bool,Nat.one_mul,oneBits]
   rw [Nat.pow_succ,Nat.mul_two]
   refine Nat.add_le_add ?_ (Nat.two_pow_pos _)
-  rw [← Nat.mul_assoc,← Nat.pow_add,Nat.pow_add 2,Nat.mul_comm (d+S),Nat.pow_mul 2 _ (d+S)]
-  exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two _) _)
+  rw [← Nat.mul_assoc,← Nat.pow_add,Nat.pow_add 2]
+  exact Nat.mul_le_mul_right _ (pow_le_two_pow_clog _ _)
 
 end IsolationMonitoring.Optimal.CC.Window.All

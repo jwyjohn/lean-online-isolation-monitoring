@@ -29,12 +29,11 @@ variable {d K V S q a b : ℕ}
 private theorem log_card (h : (a+1)^(K*q) ≤ (2^b * (K*q+1)^(K*q)) * 2^b) :
     K*q * Nat.log 2 (a+1) ≤ 2*b + K*q * Nat.clog 2 (K*q+1) := by
   apply (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
-  rw [Nat.mul_comm (K*q),Nat.pow_mul,Nat.pow_add,Nat.mul_comm 2 b,Nat.pow_mul 2 b,Nat.pow_two,
-    Nat.mul_comm (K*q),Nat.pow_mul 2 (Nat.clog 2 (K*q+1))]
+  rw [Nat.mul_comm (K*q),Nat.pow_mul,Nat.pow_add,Nat.mul_comm 2 b,Nat.pow_mul 2 b,Nat.pow_two]
   refine (Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (Nat.succ_ne_zero a)) _).trans
     (h.trans ?_)
   rw [Nat.mul_right_comm]
-  exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two _) _)
+  exact Nat.mul_le_mul_left _ (pow_le_two_pow_clog _ _)
 
 private theorem alphabet (hd : 2 ≤ d) (hv : d ≤ V) (hs : 1 ≤ S)
     (C : OnlineChecker ℕ ℕ) (hc : C.Monitors .cc (Admissible.stale d))
@@ -81,10 +80,7 @@ theorem window_le_bits (hd : 2 ≤ d) (hv : d ≤ V) (hs : 1 ≤ S)
   obtain ⟨q,a,hq,h₄,ha,he⟩ := alphabet hd hv hs C hc hh
   have log := log_card he
   have h₁ : Nat.clog 2 (K*q+1) ≤ Nat.clog 2 (d+1) + Nat.clog 2 (K+1) := by
-    apply Nat.clog_le_of_le_pow
-    rw [Nat.pow_add]
-    refine le_trans ?_ (Nat.mul_le_mul (Nat.le_pow_clog Nat.one_lt_two _)
-      (Nat.le_pow_clog Nat.one_lt_two _))
+    apply clog_factor
     have := Nat.mul_le_mul_left K hq
     rw [Nat.mul_comm (d+1),Nat.add_mul,Nat.mul_add K]
     omega
@@ -108,8 +104,9 @@ def nameBits (d K V : ℕ) := (K*d * Nat.clog 2 (V+1) + 133) / 134
 
 /-- Assume `2 ≤ d ≤ V` and `1 ≤ S`. Each checker correct for CC on all of
 `Admissible.stale d` needs at least `nameBits d K V` bits on inputs there with
-`NamesBelow S K V`. Session 0 writes the rows. The probe uses session 0 at depth
-two and session 1 at greater depths. -/
+`NamesBelow S K V`. Session 0 writes the rows. The row probe uses session 0 at
+depth two and session 1 at greater depths. The order and time arguments can
+also use session 1 at depth two. -/
 theorem needsBits_names (d K V S : ℕ) (hd : 2 ≤ d) (hv : d ≤ V) (hs : 1 ≤ S) :
     NeedsBits .cc (Admissible.stale d) (fun l => Admissible.stale d l ∧ NamesBelow S K V l)
       (nameBits d K V) := by

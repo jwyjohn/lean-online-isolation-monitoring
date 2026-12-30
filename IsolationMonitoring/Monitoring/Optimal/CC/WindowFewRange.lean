@@ -5,15 +5,17 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowFewSparseBits
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowFewWrites
 
 /-!
-# All value limits with a bounded number of sessions
+# Value limits at least the depth with a bounded number of sessions
 
 Use the largest lower bound from orders, times, blocks, value names and writes
 by the same transaction. With `m = K/2` and `a = m*(d-1)`, the last family uses
-`n = min V a` target values. Each value has `a/n` possible writers or no writer.
+`n = min V a` target values. Each target key and value has `a/n` possible writers
+or no writer.
 
 `usesBits_range` bounds the cost of the window checker by `952*S` times this
 lower bound for `1 ≤ S ≤ K` and `2 ≤ d ≤ V`. For any fixed positive limit `M`
-on `S`, `tightBits_range` gives a constant factor with no additive term.
+on `S`, `tightBits_range` gives factor `952*M` with no additive term.
+This factor grows with `M`.
 The comparison covers all checkers correct for CC on all of `Admissible.stale d`.
 -/
 
@@ -25,8 +27,9 @@ open OnlineChecker
 
 variable {d K V S M : ℕ}
 
-/-- The count in bits for the choices of a source transaction for each target value.
-The count is zero when the key limit permits no pair of keys. -/
+/-- A lower bound in bits for the choice of a source transaction or no write for
+each target key and value. Round the binary logarithm down for each choice.
+The bound is zero when the key limit permits no pair of keys. -/
 def writeBits (d K V : ℕ) :=
   let a := K/2*(d-1)
   let n := min V a
@@ -212,7 +215,9 @@ theorem usesBits_range (d K V S : ℕ) (hd : 2 ≤ d) (hv : d ≤ V) (hs : 1 ≤
 /-- Fix `d ≥ 2` and `M ≥ 1`. Assume `1 ≤ S ≤ K`, `S ≤ M` and `d ≤ V`.
 On `Admissible.stale d` with `NamesBelow S K V`, the window checker uses at most
 `952*M` times `rangeBits d K V S`, with no additive term. Each checker correct
-for CC on all of `Admissible.stale d` needs at least `rangeBits d K V S` bits there. -/
+for CC on all of `Admissible.stale d` needs at least `rangeBits d K V S` bits there.
+The condition `1 ≤ M` keeps the index type nonempty. For example, `(K,V,S) = (1,d,1)`
+meets the limits. -/
 theorem tightBits_range (d M : ℕ) (hd : 2 ≤ d) (_hm : 1 ≤ M) :
     (windowChecker d).TightBits .cc (Admissible.stale d)
       (fun (p : {p : ℕ × ℕ × ℕ // 1 ≤ p.2.2 ∧ p.2.2 ≤ p.1 ∧ p.2.2 ≤ M ∧ d ≤ p.2.1}) l =>

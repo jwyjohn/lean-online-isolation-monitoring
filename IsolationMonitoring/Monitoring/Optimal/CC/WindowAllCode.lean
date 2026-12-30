@@ -36,31 +36,6 @@ private def Represents (c : Code d K V S L B h r) (σ : State) : Prop :=
       version V σ p = some x → index V σ i = some j →
       ((j,x,t.map Fin.val) ∈ σ.paths ↔ Marked c.2 p i t)
 
-/-- Two states that fit the same depth and name limits are equal if their
-value arrays agree and they have the same marks at occupied positions
-and addresses, for every optional key below `K`. -/
-theorem eq_of_marks (hf : Fits d K V S σ) (hf' : Fits d K V S τ)
-    (hv : @value d K V σ = @value d K V τ)
-    (hm : ∀ (p : Slot d K) (i : Address d K S) (t : Option (Fin K)) x j,
-      version V σ p = some x → index V σ i = some j →
-      version V τ p = some x → index V τ i = some j →
-      ((j,x,t.map Fin.val) ∈ σ.paths ↔ (j,x,t.map Fin.val) ∈ τ.paths)) : σ = τ := by
-  have ev : @version d K V σ = @version d K V τ := by funext p; simp [version,hv]
-  have ei : @index d K S V σ = @index d K S V τ := by
-    funext i
-    cases i <;> simp [index,ev]
-  apply encode_inj hf hf'
-  refine Prod.ext hv ?_
-  funext ⟨i,p,t⟩
-  cases h₁ : version V σ p with
-  | none => simp [encode,← ev,h₁]
-  | some x =>
-    cases h₂ : index V σ i with
-    | none => simp [encode,← ei,h₂]
-    | some j =>
-      have eq := hm p i t x j h₁ h₂ (by rw [← ev,h₁]) (by rw [← ei,h₂])
-      simp [encode,← ev,← ei,h₁,h₂,eq]
-
 private theorem unique {c : Code d K V S L B h r} (h : Represents c σ)
     (h' : Represents c τ) : σ = τ :=
   eq_of_marks h.1 h'.1 (h.2.1.symm.trans h'.2.1) fun p i t x j hv hi hv' hi' =>
@@ -73,9 +48,7 @@ private local instance finiteMarks (d K V S L B h r : ℕ) :
 
 private theorem size (d K V S L B h r : ℕ) :
     Fintype.card (Option (Code d K V S L B h r)) ≤ 2 ^ sharedBits d K V S L B h r := by
-  have pow (n m : ℕ) : n ^ m ≤ 2 ^ (m * Nat.clog 2 n) := by
-    rw [Nat.mul_comm m,Nat.pow_mul]
-    exact Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two _) _
+  have pow := pow_le_two_pow_clog
   unfold sharedBits
   rw [Fintype.card_option,Nat.pow_succ,Nat.mul_two]
   refine Nat.add_le_add ?_ (Nat.two_pow_pos _)

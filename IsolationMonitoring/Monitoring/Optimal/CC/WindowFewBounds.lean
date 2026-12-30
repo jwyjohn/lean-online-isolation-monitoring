@@ -48,32 +48,6 @@ theorem needsBits_few (d K V S : ℕ) (hv : d ≤ V) (hs : 1 ≤ S) (hk : S ≤ 
   exact LowerBound.needsBits_windows (le_refl Level.cc) (hs.trans hk) hs hv C (hc.mono ha)
     b (hb.mono fun l h => ⟨ha l h.1,h.2⟩)
 
-private theorem half_log {n : ℕ} (hn : 2 ≤ n) :
-    Nat.clog 2 (n+1) ≤ 3 * Nat.log 2 (n/2+1) := by
-  have h : Nat.clog 2 (n+1) ≤ Nat.log 2 (n/2+1) + 2 := by
-    apply Nat.clog_le_of_le_pow
-    rw [Nat.pow_succ]
-    have := Nat.lt_pow_succ_log_self Nat.one_lt_two (n/2+1)
-    omega
-  have := Nat.log_pos Nat.one_lt_two (show 2 ≤ n/2+1 by omega)
-  omega
-
-private theorem window_cost (hd : 2 ≤ d) :
-    d * Nat.clog 2 (d+1) ≤ 9 * Nat.log 2 (Nat.factorial d) := by
-  let t := d/2
-  have hp : t * Nat.log 2 (t+1) ≤ Nat.log 2 (Nat.factorial d) := by
-    apply Nat.le_log_of_pow_le Nat.one_lt_two
-    rw [Nat.mul_comm t,Nat.pow_mul]
-    have hh := Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (Nat.succ_ne_zero t)) t
-    have hm := Nat.mul_le_mul_right ((t+1)^t) (Nat.factorial_pos t)
-    rw [Nat.one_mul] at hm
-    exact hh.trans (hm.trans (Nat.factorial_mul_pow_le_factorial.trans
-      (Nat.factorial_le (by unfold t; omega))))
-  calc
-    _ ≤ 3*t * (3 * Nat.log 2 (t+1)) := Nat.mul_le_mul (by unfold t; omega) (half_log hd)
-    _ = 9 * (t * Nat.log 2 (t+1)) := by ring
-    _ ≤ _ := Nat.mul_le_mul_left 9 hp
-
 /-- For `2 ≤ d` and `1 ≤ S ≤ K`, the costs of a lag, a key and one bit per session
 at each cell are at most 9, 18 and 36 times `fewBits d K S`, respectively. -/
 theorem few_cost (hd : 2 ≤ d) (hs : 1 ≤ S) (hk : S ≤ K) :
@@ -87,7 +61,7 @@ theorem few_cost (hd : 2 ≤ d) (hs : 1 ≤ S) (hk : S ≤ K) :
     le_trans (le_max_right _ _) (le_max_right _ _)
   have ha : K*d * Nat.clog 2 (d+1) ≤ 9 * fewBits d K S := by
     rw [Nat.mul_assoc]
-    have := Nat.mul_le_mul_left K (window_cost hd)
+    have := Nat.mul_le_mul_left K (window_estimate hd)
     rw [Nat.mul_left_comm K 9] at this
     exact this.trans (Nat.mul_le_mul_left 9 hw)
   have hn : K*d ≤ 9 * fewBits d K S := by
@@ -100,9 +74,13 @@ theorem few_cost (hd : 2 ≤ d) (hs : 1 ≤ S) (hk : S ≤ K) :
     · subst K
       rw [show Nat.clog 2 (1+1) = 1 by decide,Nat.mul_one]
       omega
+    have hl : Nat.clog 2 (K+1) ≤ 3 * Nat.log 2 (K/2+1) := by
+      have := half_log K
+      have := Nat.log_pos Nat.one_lt_two (show 2 ≤ K/2+1 by omega)
+      omega
     calc
       _ ≤ 3*(K/2) * (2*(d-1)) * (3 * Nat.log 2 (K/2+1)) :=
-        Nat.mul_le_mul (Nat.mul_le_mul (by omega) (by omega)) (half_log (by omega))
+        Nat.mul_le_mul (Nat.mul_le_mul (by omega) (by omega)) hl
       _ = 18 * ((d-1)*(K/2)*Nat.log 2 (K/2+1)) := by ring
       _ ≤ _ := Nat.mul_le_mul_left 18 ht
   · by_cases h : S = 1
@@ -124,13 +102,6 @@ theorem few_cost (hd : 2 ≤ d) (hs : 1 ≤ S) (hk : S ≤ K) :
       _ = 36 * (K/S*(d-1)*(S/2)^2) := by ring
       _ ≤ _ := Nat.mul_le_mul_left 36 hb
 
-private theorem log_prod {x a b : ℕ} (h : x ≤ a*b) :
-    Nat.clog 2 x ≤ Nat.clog 2 a + Nat.clog 2 b := by
-  apply Nat.clog_le_of_le_pow
-  rw [Nat.pow_add]
-  exact h.trans (Nat.mul_le_mul (Nat.le_pow_clog Nat.one_lt_two _)
-    (Nat.le_pow_clog Nat.one_lt_two _))
-
 /-- For `1 ≤ d ≤ V` and `1 ≤ S ≤ K`, a code for the original window checker on
 `Admissible.stale d` with `NamesBelow S K V` costs at most `K*V` times the sum of
 two value costs, one key cost and `36*S` bits. -/
@@ -151,9 +122,9 @@ theorem usesBits_few (d K V S : ℕ) (hd : 1 ≤ d) (hv : d ≤ V) (hs : 1 ≤ S
     change S*L ≤ 2*(K*V) at hu
     rw [Nat.mul_assoc 2,Nat.add_mul,Nat.mul_add K]
     omega
-  have h₂ := log_prod h₁
+  have h₂ := clog_factor h₁
   rw [show Nat.clog 2 4 = 2 by decide] at h₂
-  have h₃ := log_prod (le_refl ((K+1)*(V+1)))
+  have h₃ := clog_factor (le_refl ((K+1)*(V+1)))
   have h₄ := Nat.mul_le_mul_left (K*V) (h₂.trans (Nat.add_le_add_left h₃ _))
   have h₅ := Nat.mul_le_mul_right (Nat.clog 2 (V+1)) (Nat.mul_le_mul_left K hv)
   have h₆ : K*V ≤ K*V*S := by simpa using Nat.mul_le_mul_left (K*V) hs
@@ -173,7 +144,7 @@ private theorem scaled (hd : 2 ≤ d) (hs : 1 ≤ S) (hk : S ≤ K)
       Nat.clog_pos Nat.one_lt_two (by omega))
     rw [Nat.mul_one] at this
     exact this.trans ha
-  have hlog := log_prod (show V+1 ≤ M*(d+1) by rw [Nat.mul_succ]; omega)
+  have hlog := clog_factor (show V+1 ≤ M*(d+1) by rw [Nat.mul_succ]; omega)
   have hv := Nat.mul_le_mul_left K hV
   rw [Nat.mul_left_comm] at hv
   refine (Nat.mul_le_mul hv (Nat.add_le_add_right (Nat.add_le_add_right

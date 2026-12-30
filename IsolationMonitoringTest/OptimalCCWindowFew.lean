@@ -46,7 +46,7 @@ def blocked (hit : Bool) :=
 #guard separates 2 4 2 2 (blocked false) (blocked true) [readProbe 2 3 1,readProbe 2 2 0]
 #guard separates 2 4 3 2 (blocked false) (blocked true) [readProbe 2 3 1,readProbe 2 2 0]
 
-/-- Session 0 writes two different rows. The second row overwrites both keys. -/
+/-- Session 0 writes row `(x,x)` and then row `(y,2)` on keys 0 and 1. -/
 def pair (x y : ℕ) :=
   [blind (fun _ : Fin 2 => x),blind (fun k : Fin 2 => if k.val = 0 then y else 2)]
 

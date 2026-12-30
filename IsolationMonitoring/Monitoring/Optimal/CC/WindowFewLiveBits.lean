@@ -45,29 +45,20 @@ private theorem unique_live {c : LiveCode d K V S L}
     (h : Represents c σ) (h' : Represents c τ) : σ = τ := by
   obtain ⟨hf,he,hs,hp⟩ := h
   obtain ⟨hf',he',hs',hp'⟩ := h'
-  have hv := he.symm.trans he'
-  have ev : @version d K V σ = @version d K V τ := by funext p; simp [version,hv]
-  apply encode_inj hf hf'
-  refine Prod.ext hv ?_
-  funext ⟨i,p,t⟩
+  apply All.eq_of_marks hf hf' (he.symm.trans he')
+  intro p i t x j e f e' f'
   cases i with
-  | inl s => exact (hs s p t).symm.trans (hs' s p t)
+  | inl s =>
+    obtain rfl : Sum.inl s.val = j := Option.some.inj f
+    simpa [encode,index,e,e'] using (hs s p t).symm.trans (hs' s p t)
   | inr q =>
-    cases h₁ : version V σ p with
-    | none => simp [encode,← ev,h₁]
-    | some x =>
-      cases h₂ : version V σ q with
-      | none => simp [encode,index,← ev,h₂]
-      | some y =>
-        have eq := (hp p q t x y h₁ h₂).trans
-          (hp' p q t x y (by rw [← ev,h₁]) (by rw [← ev,h₂])).symm
-        simp [encode,index,← ev,h₁,h₂,eq]
+    obtain ⟨y,hy,rfl⟩ := Option.map_eq_some_iff.mp f
+    have hy' : version V τ q = some y := by simpa [index] using f'
+    exact (hp p q t x y e hy).trans (hp' p q t x y e' hy').symm
 
 private theorem live_card (d K V S L : ℕ) :
     Fintype.card (Option (LiveCode d K V S L)) ≤ 2 ^ liveBits d K V S L := by
-  have pow (n m : ℕ) : n ^ m ≤ 2 ^ (m * Nat.clog 2 n) := by
-    rw [Nat.mul_comm m,Nat.pow_mul]
-    exact Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two _) _
+  have pow := pow_le_two_pow_clog
   unfold liveBits
   rw [Fintype.card_option,Nat.pow_succ,Nat.mul_two]
   refine Nat.add_le_add ?_ (Nat.two_pow_pos _)

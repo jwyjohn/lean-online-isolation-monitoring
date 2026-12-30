@@ -1,18 +1,22 @@
 module
 
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowFewChains
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowObserve
 
 /-!
 # Path marks between live versions
 
+A writer of a version here is the transaction that `H.writer?` selects.
 For a given key, consider the paths that first follow CC saturation to a writer
 of that key and then follow causal edges. Also consider the paths for which the
 first part has positive length. In an acyclic graph both relations persist when
 the source moves back or the target moves forward in session order.
 
-`exists_live` gives one layout for the writers of the window and two tables of
-sets for each key. These data give all marks in version rows. A path can go through
-a writer outside the window.
+`mark_at` relates marks at occupied positions to the full graph. Assume `2 ≤ d`,
+`0 < L` and `K*d ≤ S*L`. For a successful window run on `Admissible.stale d`
+with `NamesBelow S K V`, `exists_live` gives one layout for the writers of the
+window and two tables of sets for each key. These data give the marks between
+occupied positions. A path can go through a writer outside the window.
 -/
 
 @[expose] public section
@@ -24,7 +28,8 @@ open History ManyKeys Relation
 variable {d K V S L : ℕ} {l : List (Arrival ℕ ℕ)} {σ : State}
   {H : History ℕ ℕ} {g : Graph} {x y : Version} {u v : TxnId}
 
-/-- A path in CC saturation leads from `u` to a writer of key `k`.
+/-- A path in CC saturation leads from `u` to a writer that `H.writer?` selects
+for a value of key `k`.
 From that writer a causal path leads to `v`. If `strict` holds, the writer differs
 from `u`. Each path can have length zero when its endpoints are equal. -/
 def Via (H : History ℕ ℕ) (k : ℕ) (strict : Bool) (u v : TxnId) : Prop :=
@@ -45,9 +50,11 @@ private theorem ordered_via (hc : Acyclic (satRel (ofTrace l))) (k : ℕ) (stric
     subst t
     exact hc.irrefl z ((TransGen.single hr).trans_left hu)
 
-/-- Let a frontier close the versions of transactions in `P` under the writer order
-of an acyclic CC graph. A mark from `x` tests a path to a writer in `P` of the indicated
-key. The conflict mark requires a different writer of the key of `x`. -/
+/-- Assume `Inv H g`, acyclic CC saturation and `Writer H x u`. Let `F` close the
+versions of transactions in `P` under the writer order on each key. A mark for
+`some k` tests for a path in CC saturation from `u` to a selected writer in `P`
+of key `k`. A conflict tests for such a path on the key of `x` to a writer other
+than `u`. -/
 theorem hits_from {P : TxnId → Prop} {F : Finset Version}
     (hg : Inv H g) (hc : Acyclic (satRel H)) (hx : Writer H x u)
     (hf : Front g.le (From H P) F) (t : Option ℕ) :
@@ -72,9 +79,10 @@ theorem hits_from {P : TxnId → Prop} {F : Finset Version}
       rw [e] at hw
       exact writer_unique hx hw
 
-/-- In a full graph with invariant `Inv` and acyclic CC saturation, let `u` and `v`
-write versions `x` and `y`, respectively. A mark from `x` in the row of `y` is a path
-via the indicated key. The conflict mark requires a different writer of the key of `x`. -/
+/-- In a full graph with invariant `Inv` and acyclic CC saturation, let `H.writer?`
+select `u` for `x` and `v` for `y`. A mark from `x` in the row of `y` tests for a
+path from `u` to `v` via the indicated key. The conflict mark requires a different
+selected writer of the key of `x`. -/
 theorem hits_via (hg : Inv H g) (hc : Acyclic (satRel H))
     (hx : Writer H x u) (hy : Writer H y v) (t : Option ℕ) :
     Hits g.le (g.past y) x t ↔ Via H (t.getD x.1) t.isNone u v := by
@@ -84,12 +92,12 @@ theorem hits_via (hg : Inv H g) (hc : Acyclic (satRel H))
   refine exists_congr fun z => and_congr ?_ Iff.rfl
   exact ⟨fun ⟨p,hp,he⟩ => writer_unique hp hy ▸ he,fun he => ⟨v,hy,he⟩⟩
 
-/-- The writer at the key and lag given by `p` in the window. -/
+/-- A cell at key and lag `p` has a version for which the history selects `t`. -/
 def LiveWriter (l : List (Arrival ℕ ℕ)) (σ : State) (p : Version) (t : TxnId) : Prop :=
   ∃ w, ((p.1,w),p.2) ∈ σ.cells ∧ Writer (ofTrace l) (p.1,w) t
 
-/-- At an occupied position of a state within the bounds, `LiveWriter` selects
-the writer of the version there. -/
+/-- Assume `Fits d K V S σ` and `version V σ p = some x`. Then `LiveWriter` holds
+for `u` at that position exactly when the history selects `u` for `x`. -/
 theorem live_iff (h : Fits d K V S σ) {p : Slot d K}
     (hp : version V σ p = some x) :
     LiveWriter l σ (p.1.val,p.2.val) u ↔ Writer (ofTrace l) x u := by
@@ -118,6 +126,34 @@ theorem live_unique (hf : Fits d K V S σ) (ht : LiveWriter l σ x u)
   obtain rfl := (hf.cell hm).2.2.2 b hb
   exact writer_unique hw hb'
 
+/-- Assume a successful full run on `Admissible.stale d`, recent cells and a
+table that tracks the full graph on the versions in these cells. Let position
+`p` give version `x` and address `i` give index `j`. The history selects writers
+for `x` and for the version of `j` when it is a version row. For each tag the
+table entry agrees with the full graph test. -/
+theorem mark_at {p : Slot d K} {i : Address d K S} {j : Index}
+    (hg : Tags.Good d l g) (hr : Recent d l σ.cells)
+    (ht : Tracks g (σ.cells.image Prod.fst) g.le σ.paths)
+    (hp : version V σ p = some x) (hi : index V σ i = some j) :
+    (∃ u, Writer (ofTrace l) x u) ∧
+    (∀ y, j = Sum.inr y → ∃ v, Writer (ofTrace l) y v) ∧
+    ∀ t, (j,x,t) ∈ σ.paths ↔ Hits g.le (frontier g j) x t := by
+  have mem {q : Slot d K} {y} (e : version V σ q = some y) :
+      y ∈ σ.cells.image Prod.fst := by
+    obtain ⟨w,hw,rfl⟩ := Option.map_eq_some_iff.mp e
+    exact Finset.mem_image.mpr ⟨_,mem_value hw,rfl⟩
+  have row : keep (σ.cells.image Prod.fst) j = true := by
+    cases i with
+    | inl s => obtain rfl : Sum.inl s.val = j := Option.some.inj hi; rfl
+    | inr q =>
+      obtain ⟨y,hq,rfl⟩ := Option.map_eq_some_iff.mp hi
+      exact decide_eq_true (mem hq)
+  refine ⟨(hg.live.inv.vers x).mp (hr.subset hg.run (mem hp)),?_,?_⟩
+  · rintro y rfl
+    exact (hg.live.inv.vers y).mp (hr.subset hg.run (of_decide_eq_true row))
+  · intro t
+    rw [ht,and_iff_right row,and_iff_right (mem hp)]
+
 /-- Let `d ≥ 2`, `L > 0` and `K*d ≤ S*L`. For a successful run on
 `Admissible.stale d` with `NamesBelow S K V`, one layout of the window positions
 and two tables per key determine the marks in all version rows at occupied positions. -/
@@ -128,33 +164,20 @@ theorem exists_live (hd : 2 ≤ d) (hw : Admissible.stale d l) (hn : NamesBelow 
         version V σ p = some x → version V σ q = some y →
         ((Sum.inr y,x,t.map Fin.val) ∈ σ.paths ↔
           Path a (r (t.getD p.1,t.isNone)) (p.1.val,p.2.val) (q.1.val,q.2.val)) := by
-  have h := sim_run hd hw
-  rw [hs] at h
-  obtain ⟨g,he⟩ : ∃ g, checker.run l = some g := by
-    cases he : checker.run l with
-    | none => rw [he] at h; exact False.elim h
-    | some g => exact ⟨_,rfl⟩
-  rw [he,Sim] at h
+  obtain ⟨g,hg,hr,ht⟩ := Observe.graph hd hw hs
   have hf := fits_run hw hn hs
-  obtain ⟨hsat,hg⟩ := (ManyKeys.run_spec hw.1).2 g he
-  have hc := (sat_iff_acyclic le_rfl).mp hsat
+  have hc := hg.live.acyclic
   obtain ⟨a,ha⟩ := exists_ordered (live_bounds hn hf) (live_unique hf) hL hN
   have tr (i : Fin K × Bool) := ha _ (ordered_via hc i.1.val i.2)
   refine ⟨a,fun i => (tr i).choose,?_⟩
   intro p q t x y hp hq
-  have mem {p : Slot d K} {x} (e : version V σ p = some x) :
-      x ∈ σ.cells.image Prod.fst := by
-    obtain ⟨w,hw,rfl⟩ := Option.map_eq_some_iff.mp e
-    exact Finset.mem_image.mpr ⟨_,mem_value hw,rfl⟩
-  have hx := mem hp
-  have hy := mem hq
-  obtain ⟨u,hu⟩ := (hg.vers x).mp (h.1.subset he hx)
-  obtain ⟨v,hv⟩ := (hg.vers y).mp (h.1.subset he hy)
+  obtain ⟨⟨u,hu⟩,hy,eq⟩ := mark_at hg hr ht hp (S := S) (i := .inr q)
+    (j := .inr y) (by simp [index,hq])
+  obtain ⟨v,hv⟩ := hy y rfl
   have hk : x.1 = p.1.val := by
     obtain ⟨_,_,rfl⟩ := Option.map_eq_some_iff.mp hp
     rfl
-  rw [h.2,keep,frontier,and_iff_right (decide_eq_true hy),and_iff_right hx,
-    hits_via hg hc hu hv,(tr (t.getD p.1,t.isNone)).choose_spec]
+  rw [eq,frontier,hits_via hg.live.inv hc hu hv,(tr (t.getD p.1,t.isNone)).choose_spec]
   have ek : (t.map Fin.val).getD x.1 = (t.getD p.1).val := by cases t <;> simp [hk]
   rw [ek,Option.isNone_map]
   constructor

@@ -1,7 +1,9 @@
 module
 
+public import IsolationMonitoring.Foundations.Counting
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCompact
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowFewChains
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowObserve
 
 /-!
 # A code for CC windows with few sessions
@@ -11,12 +13,45 @@ Two tables of sets give the causal paths and the paths in CC saturation.
 The causal paths give the versions in the past of a writer. Closure on each key
 under the second relation gives its frontier. The code stores session frontiers
 directly. These data and the window values determine all marks.
+`All.eq_of_marks` gives state equality from equal values and marks at occupied
+positions for states that fit the same limits.
 
 `usesBits_chains` counts bits for the original window states on `Admissible.stale d`
 with `NamesBelow S K V`. It requires a positive length limit `L` with `K * V ≤ S * L`.
 -/
 
 @[expose] public section
+
+namespace IsolationMonitoring.Optimal.CC.Window.All
+
+variable {d K V S : ℕ} {σ τ : State}
+
+/-- Two states that fit the same depth and name limits are equal if their
+value arrays agree and they have the same marks at occupied positions
+and addresses, for every optional key below `K`. -/
+theorem eq_of_marks (hf : Fits d K V S σ) (hf' : Fits d K V S τ)
+    (hv : @value d K V σ = @value d K V τ)
+    (hm : ∀ (p : Slot d K) (i : Address d K S) (t : Option (Fin K)) x j,
+      version V σ p = some x → index V σ i = some j →
+      version V τ p = some x → index V τ i = some j →
+      ((j,x,t.map Fin.val) ∈ σ.paths ↔ (j,x,t.map Fin.val) ∈ τ.paths)) : σ = τ := by
+  have ev : @version d K V σ = @version d K V τ := by funext p; simp [version,hv]
+  have ei : @index d K S V σ = @index d K S V τ := by
+    funext i
+    cases i <;> simp [index,ev]
+  apply encode_inj hf hf'
+  refine Prod.ext hv ?_
+  funext ⟨i,p,t⟩
+  cases h₁ : version V σ p with
+  | none => simp [encode,← ev,h₁]
+  | some x =>
+    cases h₂ : index V σ i with
+    | none => simp [encode,← ei,h₂]
+    | some j =>
+      have eq := hm p i t x j h₁ h₂ (by rw [← ev,h₁]) (by rw [← ei,h₂])
+      simp [encode,← ev,← ei,h₁,h₂,eq]
+
+end IsolationMonitoring.Optimal.CC.Window.All
 
 namespace IsolationMonitoring.Optimal.CC.Window.Few
 
@@ -46,20 +81,14 @@ private def Decodes (c : ChainCode d K V S L) (σ : State) : Prop :=
 private theorem exists_code (hd : 2 ≤ d) (hw : Admissible.stale d l)
     (hn : NamesBelow S K V l) (hs : (windowChecker d).run l = some σ)
     (hL : 0 < L) (hN : K*V ≤ S*L) : ∃ c : ChainCode d K V S L, Decodes c σ := by
-  have h := sim_run hd hw
-  rw [hs] at h
-  obtain ⟨g,he⟩ : ∃ g, checker.run l = some g := by
-    cases he : checker.run l with
-    | none => rw [he] at h; exact False.elim h
-    | some g => exact ⟨_,rfl⟩
-  rw [he, Sim] at h
-  have hg := inv_run hw.1.noLateWriter he
+  obtain ⟨g,h,_,ht⟩ := Observe.graph hd hw hs
+  have hg := h.live.inv
   obtain ⟨a,ha⟩ := exists_layout hn hL hN
   obtain ⟨b,hb⟩ := ha (ofTrace l).toAbs.rel (fun _ _ e => Or.inl e)
   obtain ⟨r,hr⟩ := ha (satRel (ofTrace l)) (fun _ _ e => Or.inl (Or.inl e))
   let f (z : Fin S × Fin K × Fin V) :=
     decide ((z.2.1.val,z.2.2.val) ∈ g.sess z.1.val)
-  refine ⟨(value V σ,a,f,b,r),fits_run hw hn hs,rfl,g,h.2,
+  refine ⟨(value V σ,a,f,b,r),fits_run hw hn hs,rfl,g,ht,
     fun x y => (hg.rep x y).trans (hr x y).symm,?_,?_⟩
   · intro x y
     rw [hg.past]
@@ -73,7 +102,7 @@ private theorem exists_code (hd : 2 ≤ d) (hw : Admissible.stale d l)
     constructor
     · intro hx
       obtain ⟨u,hu,rfl⟩ := hg.sess_used hx
-      obtain ⟨w,hw,hv⟩ := (vers_run he x).mp (hg.sess_mem hx)
+      obtain ⟨w,hw,hv⟩ := (vers_run h.run x).mp (hg.sess_mem hx)
       obtain ⟨hk,hv'⟩ := hn.of_lastWrite hw hv
       exact ⟨⟨_,(hn u hu).1⟩,⟨_,hk⟩,⟨_,hv'⟩,rfl,rfl,decide_eq_true hx⟩
     · rintro ⟨u,k,v,rfl,rfl,ht⟩
@@ -102,9 +131,7 @@ private theorem unique {c : ChainCode d K V S L} (h : Decodes c σ) (h' : Decode
 
 private theorem card_le (d K V S L : ℕ) :
     Fintype.card (Option (ChainCode d K V S L)) ≤ 2 ^ chainBits d K V S L := by
-  have pow (n m : ℕ) : n ^ m ≤ 2 ^ (m * Nat.clog 2 n) := by
-    rw [Nat.mul_comm m, Nat.pow_mul]
-    exact Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two _) _
+  have pow := pow_le_two_pow_clog
   unfold chainBits
   rw [Fintype.card_option,Nat.pow_succ,Nat.mul_two]
   refine Nat.add_le_add ?_ (Nat.two_pow_pos _)

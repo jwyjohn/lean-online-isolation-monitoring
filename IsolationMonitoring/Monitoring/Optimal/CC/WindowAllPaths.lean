@@ -209,31 +209,12 @@ theorem exists_marks (hd : 2 ≤ d) (hw : Admissible.stale d l) (hn : NamesBelow
     ∃ c : Marks d K V S L B h r, ∀ (p : Slot d K) (i : Address d K S) (t : Option (Fin K)) x j,
       version V σ p = some x → index V σ i = some j →
       ((j,x,t.map Fin.val) ∈ σ.paths ↔ Marked c p i t) := by
-  have ht := sim_run hd hw
-  rw [hs] at ht
-  obtain ⟨g,he⟩ : ∃ g, checker.run l = some g := by
-    cases he : checker.run l with
-    | none => rw [he] at ht; exact False.elim ht
-    | some g => exact ⟨_,rfl⟩
-  rw [he,Sim] at ht
-  obtain ⟨hsat,hg⟩ := (ManyKeys.run_spec hw.1).2 g he
-  obtain ⟨c,hc⟩ := graph_marks hg ((sat_iff_acyclic le_rfl).mp hsat) hn
+  obtain ⟨g,hg,recent,ht⟩ := Observe.graph hd hw hs
+  obtain ⟨c,hc⟩ := graph_marks hg.live.inv hg.live.acyclic hn
     (fits_run hw hn hs) hL hN hB hV hh hr
   refine ⟨c,?_⟩
   intro p i t x j hp hj
-  have mem {p : Slot d K} {x} (e : version V σ p = some x) :
-      x ∈ σ.cells.image Prod.fst := by
-    obtain ⟨w,hw,rfl⟩ := Option.map_eq_some_iff.mp e
-    exact Finset.mem_image.mpr ⟨_,mem_value hw,rfl⟩
-  have row : keep (σ.cells.image Prod.fst) j = true := by
-    cases i with
-    | inl s => obtain rfl : Sum.inl s.val = j := Option.some.inj hj; rfl
-    | inr q =>
-      obtain ⟨y,hq,rfl⟩ := Option.map_eq_some_iff.mp hj
-      exact decide_eq_true (mem hq)
-  rw [ht.2,and_iff_right row,and_iff_right (mem hp)]
-  refine hc p i t x j hp hj ((hg.vers x).mp (ht.1.subset he (mem hp))) ?_
-  rintro y rfl
-  exact (hg.vers y).mp (ht.1.subset he (of_decide_eq_true row))
+  obtain ⟨hx,hy,eq⟩ := mark_at hg recent ht hp hj
+  exact (eq _).trans (hc p i t x j hp hj hx hy)
 
 end IsolationMonitoring.Optimal.CC.Window.All

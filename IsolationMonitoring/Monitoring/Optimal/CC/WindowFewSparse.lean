@@ -13,7 +13,9 @@ the complement of causal paths in the reverse direction.
 
 For `B > 0`, `V ≤ S*B` and `L ≤ B*2^h`, `exists_key` gives the marks through
 one key for a full graph with its invariant and acyclic CC saturation.
-Use a state within the limits and a layout of the live writers. The codes need
+Assume `NamesBelow S K V l`, `Fits d K V S σ` and a placed layout of the live writers.
+Restrict both sources and version rows to occupied positions for which the history
+selects a writer. Include every session row below `S`. The codes need
 only the occupied positions and membership in the causal past of each session.
 -/
 
@@ -30,10 +32,10 @@ a set of occupied positions with their membership in the causal past of sessions
 abbrev KeyCode (S B h : ℕ) :=
   (Bool → Packed S B h) × Packed S B h × Set ((Fin (2*S) × Fin B) × Option (Fin S))
 
-/-- The code links the source at `p` to a writer position for the key.
-The flag `strict` selects the table for a path of positive length.
-In a session row, the writer must be in the causal past of the session.
-In a version row, the writer must reach the writer of the row by a causal path. -/
+/-- Test for a link from `p` to some position `z` in the table that `strict` selects.
+For session `s`, require the bit `(z,some s)`. For a version row at `q`, require
+`(z,none)` and no link from `q` to `z` in the third table. For the code in
+`exists_key`, these tests give the path marks. -/
 def Recorded (a : Layout K d S L) (c : KeyCode S B h) (p : Slot d K)
     (r : Address d K S) (strict : Bool) : Prop :=
   ∃ z, Linked a (c.1 strict) (p.1.val,p.2.val) z ∧
@@ -75,10 +77,12 @@ private theorem back_ordered (l : List (Arrival ℕ ℕ)) :
 
 /-- Suppose the full graph has invariant `Inv` and acyclic CC saturation.
 Let the history meet `NamesBelow S K V` and let the state satisfy `Fits d K V S`.
-Use a layout of live writers with length limit `L`. Assume `B > 0`, `V ≤ S*B`
-and `L ≤ B*2^h`. For each source with a writer, one `KeyCode` for key `k`
-gives its marks in all session rows and all version rows with a writer.
-Use `some k` for any source, or the conflict mark for a source on key `k`. -/
+Use a layout of length `L` that satisfies `Placed` for the live writers. Assume
+`B > 0`, `V ≤ S*B` and `L ≤ B*2^h`. Restrict both sources and version rows to
+occupied positions for which the history selects a writer. Include every session
+row below `S`.
+For each key `k < K`, one `KeyCode` gives the full graph marks for `some k` on
+these entries and the conflict marks for sources on key `k`. -/
 theorem exists_key (hg : Inv (ofTrace l) g) (hc : Acyclic (satRel (ofTrace l)))
     (hn : NamesBelow S K V l) (hf : Fits d K V S σ)
     {a : Layout K d S L} (ha : Placed l (LiveWriter l σ) a)

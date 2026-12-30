@@ -10,7 +10,8 @@ There are `m*w` transactions in session 0. Each writes a source. For each of the
 next `m` keys, each of `n` values has `q` possible source transactions or no write
 when `n*q ≤ m*w`.
 Use disjoint groups of sources for the values. The test of a write by a given
-transaction uses only the source and two new values. The target can have expired.
+transaction uses the source and two new versions with the same value `V`.
+The target can have expired.
 
 For `2*m ≤ K`, `w+1 ≤ d`, `w ≤ V`, `1 ≤ n ≤ V`, `n*q ≤ m*w` and `1 ≤ S`,
 `needsBits_writes` counts these choices on `Admissible.stale d` with `NamesBelow S K V`.
@@ -165,10 +166,8 @@ private theorem recover {R R' : Writes m n q} (hn : 0 < n) (hq : n*q ≤ m*w)
     (he : ∀ (i : Source m w) (j : Fin m), chosen R i j = chosen R' i j) : R = R' := by
   funext ⟨j,r⟩
   have test (a : Fin q) : a.val = (R (j,r)).val ↔ a.val = (R' (j,r)).val := by
-    have bound : r.val+n*a.val < m*w := by
-      have h := Nat.mul_le_mul_left n a.isLt
-      rw [Nat.mul_succ] at h
-      omega
+    have bound : r.val+n*a.val < m*w :=
+      (finProdFinEquiv (a,r)).isLt.trans_le ((Nat.mul_comm q n).le.trans hq)
     let i : Source m w := finProdFinEquiv.symm ⟨_,bound⟩
     have hi : (number i).val = r.val+n*a.val := by
       simp [number,pack,i,Nat.mod_add_div]
@@ -189,7 +188,7 @@ private theorem recover {R R' : Writes m n q} (hn : 0 < n) (hq : n*q ≤ m*w)
 /-- With `2*m ≤ K`, `w+1 ≤ d`, `w ≤ V`, `1 ≤ n ≤ V`, `n*q ≤ m*w` and `1 ≤ S`,
 each checker correct for CC on all of `Admissible.stale d` needs `m*n*Nat.log 2 (q+1)` bits
 on the inputs there with `NamesBelow S K V`. The writes use session 0.
-The probes use sessions 1, 2 and 3 and may exceed the name limits. -/
+The probes use sessions 1, 2 and 3. Both writes use `V`, outside the value limit. -/
 theorem needsBits_writes (d K V S m w n q : ℕ) (hk : 2*m ≤ K) (hd : w+1 ≤ d)
     (hw : w ≤ V) (hn : 0 < n) (hv : n ≤ V) (hq : n*q ≤ m*w) (hs : 1 ≤ S) :
     NeedsBits .cc (Admissible.stale d) (fun l => Admissible.stale d l ∧ NamesBelow S K V l)

@@ -8,9 +8,10 @@ public import Mathlib.Order.WellFounded
 /-!
 # Paths between writers in a bounded number of sessions
 
-Order the writers by session and position. Split the order at each change of session
-and at each multiple of the length limit. A transaction can write several versions.
-Give all its versions the same position.
+In the construction of `place`, order transactions by session and index.
+For transaction `t`, let `r` count the pairs that `W` assigns to earlier transactions.
+Put all pairs for `t` at position `r % L` of chain `t.sid + r / L`.
+Some positions can stay empty.
 
 `exists_ordered` gives one layout for all relations that persist when the source
 moves back or the target moves forward in session order. In `exists_layout` these

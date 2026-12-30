@@ -7,7 +7,8 @@ public import IsolationMonitoring.Monitoring.SingleSession.StoreLowerBound
 /-!
 # Two blind writes at depth two
 
-Session 0 writes two rows. It can then read either written value of any key.
+Session 0 writes two rows that differ at every key. It can then read either
+written value of any key.
 CC permits only the second value. Thus the count for two codes applies even when
 there is no space for a third value in the window.
 

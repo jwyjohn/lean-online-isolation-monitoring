@@ -41,57 +41,19 @@ private theorem exists_sparse (hd : 2 ≤ d) (hw : Admissible.stale d l) (hn : N
     (hs : (windowChecker d).run l = some σ) (hL : 0 < L) (hN : K*d ≤ S*L)
     (hb : 0 < B) (hV : V ≤ S*B) (hl : L ≤ B*2^h) :
     ∃ c : SparseCode d K V S L B h, Represents c σ := by
-  have ht := sim_run hd hw
-  rw [hs] at ht
-  obtain ⟨g,he⟩ : ∃ g, checker.run l = some g := by
-    cases he : checker.run l with
-    | none => rw [he] at ht; exact False.elim ht
-    | some g => exact ⟨_,rfl⟩
-  rw [he,Sim] at ht
+  obtain ⟨g,hg,hr,ht⟩ := Observe.graph hd hw hs
   have hf := fits_run hw hn hs
-  obtain ⟨hsat,hg⟩ := (ManyKeys.run_spec hw.1).2 g he
-  have hc := (sat_iff_acyclic le_rfl).mp hsat
   obtain ⟨a,ha⟩ := place (live_bounds hn hf) (live_unique hf) hL hN
-  have key := exists_key hg hc hn hf ha hb hV hl
+  have key := exists_key hg.live.inv hg.live.acyclic hn hf ha hb hV hl
   refine ⟨(value V σ,a,fun k => (key k).choose),hf,rfl,?_⟩
   intro p r t x j hp hj
-  have mem {p : Slot d K} {x} (e : version V σ p = some x) :
-      x ∈ σ.cells.image Prod.fst := by
-    obtain ⟨w,hw,rfl⟩ := Option.map_eq_some_iff.mp e
-    exact Finset.mem_image.mpr ⟨_,mem_value hw,rfl⟩
-  have hrow : keep (σ.cells.image Prod.fst) j = true := by
-    cases r with
-    | inl s => obtain rfl : Sum.inl s.val = j := Option.some.inj hj; rfl
-    | inr q =>
-      obtain ⟨y,hq,rfl⟩ := Option.map_eq_some_iff.mp hj
-      exact decide_eq_true (mem hq)
-  rw [ht.2,and_iff_right hrow,and_iff_right (mem hp)]
-  refine (key (t.getD p.1)).choose_spec p r t x j rfl hp hj
-    ((hg.vers x).mp (ht.1.subset he (mem hp))) ?_
-  rintro y rfl
-  exact (hg.vers y).mp (ht.1.subset he (of_decide_eq_true hrow))
+  obtain ⟨hx,hy,eq⟩ := mark_at hg hr ht hp hj
+  exact (eq _).trans ((key (t.getD p.1)).choose_spec p r t x j rfl hp hj hx hy)
 
 private theorem unique_sparse {c : SparseCode d K V S L B h}
-    (h : Represents c σ) (h' : Represents c τ) : σ = τ := by
-  obtain ⟨hf,he,hp⟩ := h
-  obtain ⟨hf',he',hp'⟩ := h'
-  have hv := he.symm.trans he'
-  have ev : @version d K V σ = @version d K V τ := by funext p; simp [version,hv]
-  have ei : @index d K S V σ = @index d K S V τ := by
-    funext i
-    cases i <;> simp [index,ev]
-  apply encode_inj hf hf'
-  refine Prod.ext hv ?_
-  funext ⟨r,p,t⟩
-  cases h₁ : version V σ p with
-  | none => simp [encode,← ev,h₁]
-  | some x =>
-    cases h₂ : index V σ r with
-    | none => simp [encode,← ei,h₂]
-    | some j =>
-      have eq := (hp p r t x j h₁ h₂).trans
-        (hp' p r t x j (by rw [← ev,h₁]) (by rw [← ei,h₂])).symm
-      simp [encode,← ev,← ei,h₁,h₂,eq]
+    (h : Represents c σ) (h' : Represents c τ) : σ = τ :=
+  All.eq_of_marks h.1 h'.1 (h.2.1.symm.trans h'.2.1) fun p i t x j hv hi hv' hi' =>
+    (h.2.2 p i t x j hv hi).trans (h'.2.2 p i t x j hv' hi').symm
 
 private theorem key_card (S B h : ℕ) :
     Fintype.card (KeyCode S B h) = 2 ^ (3*(2*S)*(2*S)*B*(h+2) + 2*S*B*(S+1)) := by
@@ -104,9 +66,7 @@ private local instance finiteKeyCode (S B h : ℕ) : Fintype (KeyCode S B h) := 
 
 private theorem sparse_card (d K V S L B h : ℕ) :
     Fintype.card (Option (SparseCode d K V S L B h)) ≤ 2 ^ sparseBits d K V S L B h := by
-  have pow (n m : ℕ) : n ^ m ≤ 2 ^ (m * Nat.clog 2 n) := by
-    rw [Nat.mul_comm m,Nat.pow_mul]
-    exact Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two _) _
+  have pow := pow_le_two_pow_clog
   unfold sparseBits
   rw [Fintype.card_option,Nat.pow_succ,Nat.mul_two]
   refine Nat.add_le_add ?_ (Nat.two_pow_pos _)
