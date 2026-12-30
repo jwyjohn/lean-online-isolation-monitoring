@@ -9,9 +9,10 @@ public import IsolationMonitoring.Monitoring.Optimal.Comparison
 `Canonical.Rel` joins inputs with the same admissible continuations and the same
 verdict after every common admissible continuation. `checker` uses the quotient
 of this relation as its state type. It is noncomputable and is not an algorithm.
-The statements show that a checker with the least possible state partition
-exists. `usesBits_labels` adds a finite label cost to any code of a correct
-checker.
+Inside each class of inputs with the same admissible continuations, no correct
+checker has fewer states. Across such classes the canonical checker can have
+more states than a correct checker. `usesBits_labels` bounds this by the bits of
+a label.
 -/
 
 @[expose] public section

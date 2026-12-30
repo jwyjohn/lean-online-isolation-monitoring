@@ -10,9 +10,10 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowExactLabels
 
 The canonical checker is noncomputable and is not an algorithm. For SI and SER
 on `Admissible.stale d`, labels for the ordered windows and the sets of versions
-give a comparison with the CC window checker when at least four keys are
-available. The factor is 362 and the additive term is zero. Fewer than four
-keys remain outside this comparison.
+give a comparison with each checker that monitors SI or SER on
+`Admissible.stale d` when at least four keys are available. `CC.Window.All.Within`
+names the class of inputs used in the comparison. The factor is 362 and the
+additive term is zero. Fewer than four keys remain outside this comparison.
 -/
 
 @[expose] public section
