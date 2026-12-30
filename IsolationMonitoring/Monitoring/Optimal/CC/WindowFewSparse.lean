@@ -11,9 +11,10 @@ its writers in session order. For each pair of chains, use three codes of prefix
 lengths. They give paths in CC saturation, strict paths in CC saturation and
 the complement of causal paths in the reverse direction.
 
-`exists_key` gives the marks through one key in all rows. Only the occupied
-positions and session membership of the writers of that key are necessary
-in addition to the three codes and the common layout.
+For `B > 0`, `V ≤ S*B` and `L ≤ B*2^h`, `exists_key` gives the marks through
+one key for a full graph with its invariant and acyclic CC saturation.
+Use a state within the limits and a layout of the live writers. The codes need
+only the occupied positions and membership in the causal past of each session.
 -/
 
 @[expose] public section
@@ -29,7 +30,8 @@ a set of occupied positions with their membership in the causal past of sessions
 abbrev KeyCode (S B h : ℕ) :=
   (Bool → Packed S B h) × Packed S B h × Set ((Fin (2*S) × Fin B) × Option (Fin S))
 
-/-- A path from the source at `p` reaches an occupied writer position for the key.
+/-- The code links the source at `p` to a writer position for the key.
+The flag `strict` selects the table for a path of positive length.
 In a session row, the writer must be in the causal past of the session.
 In a version row, the writer must reach the writer of the row by a causal path. -/
 def Recorded (a : Layout K d S L) (c : KeyCode S B h) (p : Slot d K)
@@ -72,9 +74,10 @@ private theorem back_ordered (l : List (Arrival ℕ ℕ)) :
   · exact h.tail (Or.inl ht)
 
 /-- Suppose the full graph has invariant `Inv` and acyclic CC saturation.
-Let the history meet `NamesBelow S K V`. Use a layout of live writers with length
-limit `L`. Assume `B > 0`, `V ≤ S*B` and `L ≤ B*2^h`. Then one `KeyCode` for
-key `k` gives its marks in all session rows and occupied version rows.
+Let the history meet `NamesBelow S K V` and let the state satisfy `Fits d K V S`.
+Use a layout of live writers with length limit `L`. Assume `B > 0`, `V ≤ S*B`
+and `L ≤ B*2^h`. For each source with a writer, one `KeyCode` for key `k`
+gives its marks in all session rows and all version rows with a writer.
 Use `some k` for any source, or the conflict mark for a source on key `k`. -/
 theorem exists_key (hg : Inv (ofTrace l) g) (hc : Acyclic (satRel (ofTrace l)))
     (hn : NamesBelow S K V l) (hf : Fits d K V S σ)

@@ -44,7 +44,9 @@ structure Good (d : ℕ) (l : List (Arrival ℕ ℕ)) (g : Graph) : Prop where
 
 theorem Good.live (h : Good d l g) : Live l g := ⟨h.adm.1.noLateWriter, h.run⟩
 
-private theorem Good.unused (h : Good d l g) (hb : b ∉ g.vers) : Unused l b := by
+/-- After a successful full run on `Admissible.stale d`, a pair absent from
+`g.vers` occurs in no external read and no last write of the input. -/
+theorem Good.unused (h : Good d l g) (hb : b ∉ g.vers) : Unused l b := by
   intro a ha
   refine ⟨fun he => hb ?_, fun hw => hb ((vers_run h.run _).mpr ⟨a, ha, hw⟩)⟩
   exact (vers_run h.run _).mpr (readsResolved_ofTrace_iff.mp h.adm.1.readsResolved a ha b he)
@@ -478,19 +480,27 @@ private theorem absent (h : Good (w + 1) (prefixFrom c R ts) g) (ht : t ∉ ts) 
         (Fin.ext (Nat.add_left_cancel (Prod.mk.inj he).1))
       exact ht (e.symm ▸ hv)
 
-private theorem source_fresh (h : Good (w + 1) (prefixFrom c R ts) g) (i : Source m w) :
-    (source i).2 ∈ (versions (prefixFrom c R ts) (source i).1).take w := by
-  let key := (source i).1
-  have bound : (versions (prefixFrom c R ts) key).length ≤ w := by
-    rw [← List.toFinset_card_of_nodup (versions_nodup h.adm.1.1 key)]
+/-- On a differentiated trace, let all versions of the source key have values
+below `w`. If the trace contains the source, it is among the last `w` versions. -/
+theorem source_fresh (hd : (ofTrace l).Differentiated) (i : Source m w)
+    (hv : ∀ v ∈ versions l i.1.val, v < w) (hi : i.2.val ∈ versions l i.1.val) :
+    (source i).2 ∈ (versions l (source i).1).take w := by
+  have bound : (versions l i.1.val).length ≤ w := by
+    rw [← List.toFinset_card_of_nodup (versions_nodup hd i.1.val)]
     refine (Finset.card_le_card (t := Finset.range w) ?_).trans (Finset.card_range w).le
-    intro v hv
-    have he := (vers_run h.run (key, v)).mpr (mem_versions.mp (List.mem_toFinset.mp hv))
+    exact fun v hm => Finset.mem_range.mpr (hv v (List.mem_toFinset.mp hm))
+  rwa [source, List.take_of_length_le bound]
+
+private theorem prefix_source_fresh (h : Good (w + 1) (prefixFrom c R ts) g) (i : Source m w) :
+    (source i).2 ∈ (versions (prefixFrom c R ts) (source i).1).take w := by
+  apply source_fresh h.adm.1.1
+  · intro v hv
+    have he := (vers_run h.run (i.1.val, v)).mpr (mem_versions.mp hv)
     rcases versions_cases h he with ⟨j, hj⟩ | ⟨t, _, ht | ht⟩
-    · exact Finset.mem_range.mpr ((show v = j.2.val from (Prod.mk.inj hj).2) ▸ j.2.isLt)
+    · exact (show v = j.2.val from (Prod.mk.inj hj).2) ▸ j.2.isLt
     · exact (xy i t (Prod.mk.inj ht).1).elim
     · exact (xz i t (Prod.mk.inj ht).1).elim
-  rw [List.take_of_length_le bound]
+  change (source i).2 ∈ versions _ (source i).1
   refine mem_versions.mpr ⟨writeAt (number i).val (source i),
     List.mem_append_left _ (List.mem_map.mpr ⟨i, Subsets.mem_items i, rfl⟩), mem_writes.mp ?_⟩
   simp
@@ -565,7 +575,7 @@ private theorem record (R : Link m w × Fin n → Bool) (hn : ts.Nodup)
     have htc := hc t (by simp)
     obtain ⟨hb, hz⟩ := absent h ht
     obtain ⟨q, hq, _, hr', htags'⟩ := h.send_tags (available h ht htc)
-      (List.take_subset_take_left _ (Nat.le_succ w) (source_fresh h t.1)) (hr t.1)
+      (List.take_subset_take_left _ (Nat.le_succ w) (prefix_source_fresh h t.1)) (hr t.1)
       hb hz (fun e => yz t t (congrArg Prod.fst e.symm)) (selectedFrom c R t)
     have hxb (i : Source m w) : source i ≠ target t := fun e => xy i t (congrArg Prod.fst e)
     have hxz (i : Source m w) : source i ≠ signal t := fun e => xz i t (congrArg Prod.fst e)
@@ -629,7 +639,7 @@ theorem records_tags (R : Link m w × Fin n → Bool) (hw : 1 ≤ w) :
     rw [hs, Sim] at h
     refine ⟨σ, rfl, fun t r => ?_⟩
     have hv : source t.1 ∈ σ.cells.image Prod.fst :=
-      h.1.mem.mpr (List.take_subset_take_left _ (Nat.le_succ w) (source_fresh hg t.1))
+      h.1.mem.mpr (List.take_subset_take_left _ (Nat.le_succ w) (prefix_source_fresh hg t.1))
     rw [h.2, keep, and_iff_right rfl, and_iff_right hv]
     exact (ht t r).trans (and_iff_right (mem_link t))
 
@@ -660,7 +670,7 @@ theorem sat_prefix_iff (R : Link m w × Fin n → Bool) (hn : ts.Nodup)
     · exact xy t.1 v (Prod.mk.inj he).1
     · exact xz t.1 v (Prod.mk.inj he).1
   have h := hg.test_tag (fun a ha => (hn a ha).1) (Nat.add_lt_add_left r.isLt _)
-    hb hc (source_fresh hg t.1) rfl (xy t.1 t)
+    hb hc (prefix_source_fresh hg t.1) rfl (xy t.1 t)
   exact ⟨h.1, h.2.trans (by rw [ht, and_iff_right hmem, Bool.eq_false_iff])⟩
 
 /-- All probes are admissible at window size `w + 1`. CC holds after the probe

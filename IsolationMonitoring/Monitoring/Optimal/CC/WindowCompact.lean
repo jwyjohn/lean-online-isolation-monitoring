@@ -94,11 +94,13 @@ def compactEncode (d K V S : ℕ) (σ : State) : CompactCode d K V S :=
     fun p => decide (∃ y ∈ version V σ p.1, ∃ a ∈ version V σ p.2,
       (.inr y, a, some y.1) ∈ σ.paths)⟩
 
-private theorem cells_subset (h : Fits d K V S σ)
-    (he : compactEncode d K V S σ = compactEncode d K V S τ) : σ.cells ⊆ τ.cells := by
+/-- If `σ` fits the depth and name limits and both value arrays agree at depth
+`d` and limits `K,V`, then each cell of `σ` is a cell of `τ`. -/
+theorem cells_subset (h : Fits d K V S σ)
+    (he : @value d K V σ = @value d K V τ) : σ.cells ⊆ τ.cells := by
   rintro ⟨⟨k, v⟩, j⟩ hm
   obtain ⟨p, w, rfl, rfl, rfl, hw⟩ := h.slot hm
-  exact mem_value ((congrFun (congrArg Prod.fst he) p).symm.trans hw)
+  exact mem_value ((congrFun he p).symm.trans hw)
 
 private theorem paths_subset (h : Fits d K V S σ) (hr : Recoverable σ)
     (hr' : Recoverable τ) (hc : σ.cells = τ.cells)
@@ -132,7 +134,8 @@ recovery rule. This includes both the cells and all marks of the original state.
 theorem compactEncode_inj (h : Fits d K V S σ) (h' : Fits d K V S τ)
     (hr : Recoverable σ) (hr' : Recoverable τ)
     (he : compactEncode d K V S σ = compactEncode d K V S τ) : σ = τ := by
-  have hc := Finset.Subset.antisymm (cells_subset h he) (cells_subset h' he.symm)
+  have ev := congrArg Prod.fst he
+  have hc := Finset.Subset.antisymm (cells_subset h ev) (cells_subset h' ev.symm)
   have hp := Finset.Subset.antisymm (paths_subset h hr hr' hc he)
     (paths_subset h' hr' hr hc.symm he.symm)
   cases σ

@@ -7,12 +7,14 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowFewNames
 # A code indexed by the live versions
 
 Store the session rows and a layout of the window positions. Use `exists_live`
-to encode the version rows. At `1 ≤ S ≤ K` the total cost per position is at most
+to encode the version rows. For `1 ≤ d ≤ V` and `1 ≤ S ≤ K`, the cost per position is at most
 two value names and `38*K*S` bits. The bound does not count a position for each
 writer outside the window.
 
 `tightBits_live` compares the window checker with all checkers correct for CC
-on `Admissible.stale d` when `K*S ≤ Nat.clog 2 (V+1)` and `2 ≤ d ≤ V`.
+on `Admissible.stale d` when `1 ≤ S ≤ K`, `K*S ≤ Nat.clog 2 (V+1)` and `2 ≤ d ≤ V`.
+It uses `nameBits d K V`, factor 5360 and additive term zero on the inputs there
+with `NamesBelow S K V`.
 -/
 
 @[expose] public section

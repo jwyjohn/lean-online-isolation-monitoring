@@ -8,10 +8,10 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowFewSparse
 
 Give the live writers chains of length `L`. For each key, give all its writers
 chains of length `B`. Store only the live layout, the window values and the data
-of `KeyCode` for each key. The two lengths can differ by a factor of up to `2^h`.
+of `KeyCode` for each key. Take `L,B > 0`, `K*d ≤ S*L`, `V ≤ S*B` and `L ≤ B*2^h`.
 
 `usesBits_sparse` gives a code for the original window checker on inputs in
-`Admissible.stale d` with the stated name limits.
+`Admissible.stale d` with `NamesBelow S K V`.
 -/
 
 @[expose] public section

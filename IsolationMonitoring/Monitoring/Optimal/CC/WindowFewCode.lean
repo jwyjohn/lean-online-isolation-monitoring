@@ -1,5 +1,6 @@
 module
 
+public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCompact
 public import IsolationMonitoring.Monitoring.Optimal.CC.WindowFewChains
 
 /-!
@@ -77,13 +78,6 @@ private theorem exists_code (hd : 2 ≤ d) (hw : Admissible.stale d l)
       exact ⟨⟨_,(hn u hu).1⟩,⟨_,hk⟩,⟨_,hv'⟩,rfl,rfl,decide_eq_true hx⟩
     · rintro ⟨u,k,v,rfl,rfl,ht⟩
       exact of_decide_eq_true ht
-
-private theorem cells_subset (h : Fits d K V S σ)
-    (he : @value d K V σ = @value d K V τ) : σ.cells ⊆ τ.cells := by
-  rintro ⟨⟨k,v⟩,i⟩ hm
-  obtain ⟨p,w,rfl,rfl,rfl,hp⟩ := h.slot hm
-  rw [he] at hp
-  exact mem_value hp
 
 private theorem unique {c : ChainCode d K V S L} (h : Decodes c σ) (h' : Decodes c τ) :
     σ = τ := by

@@ -13,8 +13,9 @@ bounds pay for the bits of a position, a key and one bit per session at each cel
 
 `tightBits_few` compares the original checker with every checker correct for CC
 on all of `Admissible.stale d` when `V = d`. The factor is 1332.
-`tightBits_ratio` permits `d ≤ V ≤ M*d` and gives a factor that depends only on `M`.
-Both results count states on the admissible inputs with the given name limits.
+`tightBits_ratio` permits `1 ≤ M` and `d ≤ V ≤ M*d`. Its factor is
+`M * (1332 + 18 * Nat.clog 2 M)`. Both results have additive term zero.
+They count states on the admissible inputs with `NamesBelow S K V`.
 -/
 
 @[expose] public section

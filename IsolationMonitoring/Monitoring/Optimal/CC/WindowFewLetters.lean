@@ -10,7 +10,8 @@ Use the rows of the SI front checker. In session 0 each update reads the previou
 row. Session 1 reads a value and then zero. A value newer than zero gives a cycle
 in CC saturation. For an older value the extension satisfies SI and thus CC.
 
-`values_card` bounds the number of tables by two codes of a CC checker and the
+For `q*(a+2) < V`, `2*q+1 ≤ d` and `1 ≤ S`, `values_card` bounds the number
+of tables by two codes of a CC checker and the
 cost of selecting coordinates. It counts states on inputs in `Admissible.stale d`
 with `NamesBelow S K V`. The checker must be correct on all of `Admissible.stale d`.
 -/
@@ -166,9 +167,10 @@ private theorem separate (ha : Avoids s x y) (hb : Avoids s w z) (hv : q*(a+2) <
     (ht.mp (eq.mpr (hu.mpr (by omega))))⟩
 
 /-- Assume `q*(a+2) < V`, `2*q+1 ≤ d` and `1 ≤ S`. Session 0 writes each row.
-Session 1 reads a value and then zero. For each checker correct for CC on all of
-`Admissible.stale d`, two codes of its states on the inputs there with
-`NamesBelow S K V` and a choice of coordinates give this bound on the table count. -/
+Session 1 reads a value and then zero. For a checker correct for CC on all of
+`Admissible.stale d`, let `b` bits encode its states there with `NamesBelow S K V`.
+The table count `(a+1)^(K*q)` is at most the number of pairs of codes times
+`(K*q+1)^(K*q)`. -/
 theorem values_card (C : OnlineChecker ℕ ℕ) (hc : C.Monitors .cc (Admissible.stale d))
     (hh : C.UsesBits (fun l => Admissible.stale d l ∧ NamesBelow S K V l) b)
     (hv : q*(a+2) < V) (hd : 2*q+1 ≤ d) (hs : 1 ≤ S) :

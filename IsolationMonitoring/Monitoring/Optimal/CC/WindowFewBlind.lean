@@ -11,8 +11,9 @@ Session 0 writes two rows. It can then read either written value of any key.
 CC permits only the second value. Thus the count for two codes applies even when
 there is no space for a third value in the window.
 
-`blind_card` bounds the number of rows by the bits of a checker correct for CC on
-all of `Admissible.stale 2`. It counts states on the inputs there with the name limits.
+For `a+2 ≤ V` and `1 ≤ S`, `blind_card` bounds the number of rows by two state
+codes and a choice of coordinates. The checker must be correct for CC on all of
+`Admissible.stale 2`. Count states on inputs there with `NamesBelow S K V`.
 -/
 
 @[expose] public section
@@ -81,8 +82,9 @@ private theorem names_one {x : Fin K → ℕ} (hx : ∀ k, x k < V) (hs : 1 ≤ 
 
 /-- For `a+2 ≤ V` and `1 ≤ S`, session 0 can write an old row with entries below
 `a+1` and a new row with one extra letter. The probe reads in session 0.
-Two codes for a checker correct for CC on all of `Admissible.stale 2` give this
-bound on the row count. Count states there with `NamesBelow S K V`. -/
+For a checker correct for CC on all of `Admissible.stale 2`, let `b` bits encode
+its states there with `NamesBelow S K V`. The row count `(a+1)^K` is at most
+the number of pairs of codes times `(K+1)^K`. -/
 theorem blind_card (C : OnlineChecker ℕ ℕ) (hc : C.Monitors .cc (Admissible.stale 2))
     (hh : C.UsesBits (fun l => Admissible.stale 2 l ∧ NamesBelow S K V l) b)
     (hv : a+2 ≤ V) (hs : 1 ≤ S) :

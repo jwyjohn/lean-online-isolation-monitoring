@@ -12,9 +12,10 @@ between two tables. The costs of selecting coordinates and of assigning disjoint
 alphabets to rows follow from the lower bounds for version orders and write times.
 
 `needsBits_names` applies for every positive session limit and `2 ≤ d ≤ V`.
-`tightBits_names` gives a comparison for the window checker when one value name
-costs at least `(S + K*d)*(K+1)` bits. Both results require the comparison checkers
-to be correct for CC on all of `Admissible.stale d`.
+With these conditions, `1 ≤ K` and `(S + K*d)*(K+1) ≤ Nat.clog 2 (V+1)`,
+`tightBits_names` gives factor 402 and additive term zero for the window checker.
+Both results count states on `Admissible.stale d` with `NamesBelow S K V`.
+The comparison checkers must be correct for CC on all of `Admissible.stale d`.
 -/
 
 @[expose] public section

@@ -14,8 +14,10 @@ gives acceptance at CC. The tests below use these implications on the same pairs
 
 `time_probe` tests a choice of write time in session 0. It uses session 1.
 `block_probe` tests one read between the two groups of a block in sessions below
-`2*m`. It uses session `2*m`. The two lower bounds count the choices for all
-checkers correct for CC on `Admissible.stale d`.
+`2*m`. It uses session `2*m`. For `d ≤ V`, the two lower bounds count the choices
+on `Admissible.stale d` with `NamesBelow S K V` for all checkers correct for CC on
+all of `Admissible.stale d`. Times require `2*m ≤ K` and `1 ≤ S`. Blocks require
+`B*(2*m) ≤ K` and `2*m ≤ S`.
 -/
 
 @[expose] public section
@@ -27,7 +29,8 @@ open History Relation OnlineChecker SI.Front
 variable {d K V S n k v u b m : ℕ}
 
 /-- Let an input and two reads in session `S` give a differentiated history.
-The second read names version `(k,v)` of writer `x`. A causal edge leads from
+The input has writers `z` of `(u,b)` and `x` of `(k,v)`. The two reads name those
+versions in that order. A causal edge leads from
 `x` to a writer `y` of key `k`. If `y` reaches the first read's writer by zero
 or more causal edges of the input, the extension violates CC. -/
 theorem reject_reads {l : List (Arrival ℕ ℕ)} {x y z : TxnId}
@@ -124,7 +127,8 @@ private theorem different_times {F G : Times d m} (hne : F ≠ G) :
   exact not_iff_not.mp (ef.symm.trans ((not_not.mp fun e => hn ⟨_,hf,hg,e⟩).trans eg))
 
 /-- Assume `2*m ≤ K`, `1 ≤ S` and `d ≤ V`. The choices of write times in session 0
-give a lower bound on `Admissible.stale d` with `NamesBelow S K V`.
+give a lower bound of `(d-1)*m*Nat.log 2 (m+1)` bits on `Admissible.stale d`
+with `NamesBelow S K V`.
 Each checker must be correct for CC on all of `Admissible.stale d`.
 The two reads of each probe use session 1. -/
 theorem needsBits_times (d m K V S : ℕ) (hk : 2*m ≤ K) (hs : 1 ≤ S) (hv : d ≤ V) :

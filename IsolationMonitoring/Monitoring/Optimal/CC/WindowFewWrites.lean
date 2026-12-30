@@ -7,12 +7,15 @@ public import IsolationMonitoring.Monitoring.SingleSession.StoreLowerBound
 # Choices of keys in one session
 
 There are `m*w` transactions in session 0. Each writes a source. For each of the
-next `m` keys, each of `n` values has `q` possible source transactions or no write.
+next `m` keys, each of `n` values has `q` possible source transactions or no write
+when `n*q ≤ m*w`.
 Use disjoint groups of sources for the values. The test of a write by a given
 transaction uses only the source and two new values. The target can have expired.
 
-`needsBits_writes` counts these choices when `n*q ≤ m*w` and `w+1 ≤ d`.
-It applies to every checker correct for CC on all of `Admissible.stale d`.
+For `2*m ≤ K`, `w+1 ≤ d`, `w ≤ V`, `1 ≤ n ≤ V`, `n*q ≤ m*w` and `1 ≤ S`,
+`needsBits_writes` counts these choices on `Admissible.stale d` with `NamesBelow S K V`.
+The probes use sessions 1, 2 and 3. The bound applies to every checker correct
+for CC on all of `Admissible.stale d`.
 -/
 
 @[expose] public section
@@ -26,8 +29,9 @@ variable {m w n q d K S V : ℕ}
 /-- For each target key and each value, choose a number below `q` or skip the write. -/
 abbrev Writes (m n q : ℕ) := Fin m × Fin n → Fin (q+1)
 
-/-- A source writes the target if its quotient is the chosen number for this
-target and its remainder. The choice `q` skips the write. -/
+/-- For `n > 0`, divide the source number by `n`. Select the target exactly when
+the quotient is below `q` and equals the choice for the target and the remainder.
+For `n = 0`, select no target. -/
 def chosen (R : Writes m n q) (i : Source m w) (j : Fin m) : Bool :=
   if h : 0 < n then
     let c := R (j,⟨(number i).val % n,Nat.mod_lt _ h⟩)
@@ -124,16 +128,13 @@ private theorem names (R : Writes m n q) (hn : 0 < n) (hw : w ≤ V) (hv : n ≤
 
 private theorem fresh_source (R : Writes m n q) (hn : 0 < n) (i : Source m w) :
     (source i).2 ∈ (versions (jointInput w R) (source i).1).take w := by
-  have bound : (versions (jointInput w R) i.1.val).length ≤ w := by
-    rw [← List.toFinset_card_of_nodup (versions_nodup (diff hn R) i.1.val)]
-    refine (Finset.card_le_card (t := Finset.range w) ?_).trans (Finset.card_range w).le
-    intro v hv
-    obtain ⟨a,ha,hw⟩ := mem_versions.mp (List.mem_toFinset.mp hv)
+  apply source_fresh (diff hn R)
+  · intro v hv
+    obtain ⟨a,ha,hw⟩ := mem_versions.mp hv
     obtain ⟨i',_,rfl⟩ := List.mem_map.mp ha
     rcases classify hw with ⟨_,rfl⟩ | ⟨j,hj,_⟩
-    · exact Finset.mem_range.mpr i'.2.isLt
+    · exact i'.2.isLt
     · omega
-  rw [source,List.take_of_length_le bound]
   exact mem_versions.mpr ⟨_,List.mem_map.mpr ⟨i,Subsets.mem_items i,rfl⟩,source_write R i⟩
 
 /-- Assume `1 ≤ n ≤ V` and `w ≤ V`. The input writes all sources and selected
@@ -186,7 +187,7 @@ private theorem recover {R R' : Writes m n q} (hn : 0 < n) (hq : n*q ≤ m*w)
   · exact (test ⟨_,show (R' (j,r)).val < q by omega⟩).mpr rfl |>.symm
 
 /-- With `2*m ≤ K`, `w+1 ≤ d`, `w ≤ V`, `1 ≤ n ≤ V`, `n*q ≤ m*w` and `1 ≤ S`,
-each checker correct for CC on all of `Admissible.stale d` needs this many bits
+each checker correct for CC on all of `Admissible.stale d` needs `m*n*Nat.log 2 (q+1)` bits
 on the inputs there with `NamesBelow S K V`. The writes use session 0.
 The probes use sessions 1, 2 and 3 and may exceed the name limits. -/
 theorem needsBits_writes (d K V S m w n q : ℕ) (hk : 2*m ≤ K) (hd : w+1 ≤ d)
