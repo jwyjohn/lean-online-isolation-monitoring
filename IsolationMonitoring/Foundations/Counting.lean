@@ -171,6 +171,77 @@ theorem exists_lastBelow {p : ℕ → Bool} {n i : ℕ} (hi : i < n) (hp : p i =
 
 /-! ### Natural numbers -/
 
+/-- The tests `i < a` for all `i < m` determine a number from `0` through `m`. -/
+theorem SI.Front.cut_unique {m : ℕ} {a b : Fin (m+1)}
+    (h : ∀ i : Fin m, i.val < a.val ↔ i.val < b.val) : a = b := by
+  apply Fin.ext
+  rcases lt_trichotomy a.val b.val with he | he | he
+  · exact (Nat.lt_irrefl _ ((h ⟨a,by omega⟩).mpr he)).elim
+  · exact he
+  · exact (Nat.lt_irrefl _ ((h ⟨b,by omega⟩).mp he)).elim
+
+/-- The number of words of length `m` on `n` letters is at most `2 ^ (m * Nat.clog 2 n)`. -/
+theorem pow_le_two_pow_clog (n m : ℕ) : n ^ m ≤ 2 ^ (m * Nat.clog 2 n) := by
+  rw [Nat.mul_comm m, Nat.pow_mul]
+  exact Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two _) _
+
+/-- A product bound gives a sum bound on the ceiling logarithm. -/
+theorem clog_factor {x a b : ℕ} (h : x ≤ a*b) :
+    Nat.clog 2 x ≤ Nat.clog 2 a + Nat.clog 2 b := by
+  apply Nat.clog_le_of_le_pow
+  rw [Nat.pow_add]
+  exact h.trans (Nat.mul_le_mul (Nat.le_pow_clog Nat.one_lt_two _)
+    (Nat.le_pow_clog Nat.one_lt_two _))
+
+/-- For positive `a`, an upper bound of `m+a` gives an upper bound of `(m+1)*a`. -/
+theorem le_succ_mul_of_le_add {m a b : ℕ} (ha : 1 ≤ a) (h : b ≤ m+a) :
+    b ≤ (m+1)*a := by
+  rw [Nat.succ_mul]
+  exact h.trans (Nat.add_le_add_right (Nat.le_mul_of_pos_right _ ha) _)
+
+/-- Halve `n` before adding one. Two extra bits cover the original ceiling logarithm. -/
+theorem half_log (n : ℕ) : Nat.clog 2 (n+1) ≤ Nat.log 2 (n/2+1) + 2 := by
+  apply Nat.clog_le_of_le_pow
+  rw [Nat.pow_succ]
+  have := Nat.lt_pow_succ_log_self Nat.one_lt_two (n/2+1)
+  omega
+
+/-- For fixed `u` and `v`, the ceiling logarithm eventually exceeds this affine
+function of the second ceiling logarithm with offset three. -/
+theorem log_gap (u v : ℕ) :
+    ∃ N, ∀ V ≥ N, u * Nat.clog 2 (Nat.clog 2 V+3) + v < Nat.clog 2 V := by
+  let a := 2*(2*u+v+3)+2
+  refine ⟨2^(2^a),fun V hv => ?_⟩
+  let x := Nat.clog 2 V
+  let y := Nat.clog 2 (x+3)
+  let n := (y-1)/2
+  have hy : a ≤ y := by
+    have h : 2^a ≤ x := by
+      have := Nat.clog_mono_right 2 hv
+      rwa [Nat.clog_pow _ _ Nat.one_lt_two] at this
+    have := Nat.clog_mono_right 2 (h.trans (Nat.le_add_right x 3))
+    rwa [Nat.clog_pow _ _ Nat.one_lt_two] at this
+  have hn : 2*u+v+3 ≤ n+1 := by unfold a at hy; unfold n; omega
+  have ht : y ≤ 2*(n+1) := by unfold n; omega
+  have h₁ : u*y + v + 3 ≤ (n+1)*(n+1) := by
+    apply le_trans _ (Nat.mul_le_mul_right _ hn)
+    have hm := Nat.mul_le_mul_left u ht
+    rw [← Nat.mul_assoc,Nat.mul_comm u 2] at hm
+    have hp := Nat.mul_le_mul_left (v+3) (show 1 ≤ n+1 by omega)
+    rw [Nat.mul_one] at hp
+    rw [Nat.add_assoc (2*u),Nat.add_mul]
+    omega
+  have h₂ : (n+1)*(n+1) ≤ 2^(2*n) := by
+    rw [Nat.two_mul,Nat.pow_add]
+    exact Nat.mul_le_mul Nat.lt_two_pow_self Nat.lt_two_pow_self
+  have h₃ : 2^(2*n) < x+3 := Nat.pow_lt_of_lt_clog (by
+    change 2*n < y
+    unfold a at hy
+    unfold n
+    omega)
+  change u*y + v < x
+  omega
+
 /-- The number `2 ^ N` is at most `(N + 1)!`. -/
 theorem two_pow_le_factorial_succ (N : ℕ) : 2 ^ N ≤ (N + 1)! := by
   simpa [Nat.add_comm] using @Nat.factorial_mul_pow_le_factorial 1 N
@@ -198,6 +269,25 @@ theorem pow_half_le_factorial (d : ℕ) : d ^ (d / 2) ≤ Nat.factorial d := by
   apply Nat.le_of_mul_le_mul_right _ (Nat.factorial_pos (d / 2))
   rw [Nat.mul_comm (Nat.factorial d)]
   exact le_trans (Nat.mul_le_mul_left _ (Nat.factorial_le (by omega))) (pairs d _ (by omega))
+
+/-- For `d ≥ 2`, the bit cost of `d` cells with `d+1` choices each is at most
+nine times the floor logarithm of `d!`. -/
+theorem window_estimate {d : ℕ} (hd : 2 ≤ d) :
+    d * Nat.clog 2 (d + 1) ≤ 9 * Nat.log 2 (Nat.factorial d) := by
+  have hp : d / 2 * Nat.log 2 d ≤ Nat.log 2 (Nat.factorial d) := by
+    apply Nat.le_log_of_pow_le Nat.one_lt_two
+    rw [Nat.mul_comm (d / 2), Nat.pow_mul]
+    exact (Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (by omega : d ≠ 0)) _).trans
+      (pow_half_le_factorial d)
+  have hl : Nat.clog 2 (d+1) ≤ 3 * Nat.log 2 d := by
+    have := Nat.log_pos Nat.one_lt_two hd
+    have : Nat.clog 2 (d+1) ≤ Nat.log 2 d + 1 :=
+      Nat.clog_le_of_le_pow (Nat.lt_pow_succ_log_self Nat.one_lt_two d)
+    omega
+  calc
+    _ ≤ 3 * (d / 2) * (3 * Nat.log 2 d) := Nat.mul_le_mul (by omega) hl
+    _ = 9 * (d / 2 * Nat.log 2 d) := by ring
+    _ ≤ _ := Nat.mul_le_mul_left 9 hp
 
 /--
 The bound `N ! ≤ 2 ^ b` gives `(N / 2) * Nat.log 2 (N / 2) ≤ b`. The division and the logarithm

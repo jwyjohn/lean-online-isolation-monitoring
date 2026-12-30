@@ -1,5 +1,6 @@
 module
 
+public import IsolationMonitoring.Monitoring.Optimal.Bridge
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountJoint
 
 /-!
@@ -27,13 +28,8 @@ open History Staleness OnlineChecker
 variable {d K V S : ℕ} {l r : List (Arrival ℕ ℕ)} {σ τ ζ : Core ℕ ℕ}
 
 /-- Each input in `SI.Within d K V S` also belongs to `SI.Within V K V S`. -/
-theorem within_values (hl : SI.Within d K V S l) : SI.Within V K V S l := by
-  refine ⟨⟨hl.1.1, ?_⟩, hl.2⟩
-  intro p a hp kv hkv
-  have hpl := (List.prefix_append p [a]).trans hp
-  have hlen := length_versions_le (hl.1.1.of_prefix hpl).1.1 (hl.2.of_prefix hpl) kv.1
-  rw [List.take_of_length_le hlen]
-  exact mem_versions.mpr (writer?_ofTrace_isSome_iff.mp (hl.1.1.1.2.2 p a hp kv hkv))
+theorem within_values (hl : SI.Within d K V S l) : SI.Within V K V S l :=
+  ⟨⟨hl.1.1, hl.1.2.of_length_versions_le (hl.2.length_versions_le hl.1.1.1.1)⟩, hl.2⟩
 
 private theorem all_versions (hl : SI.Within d K V S l) (h : Inv V l ζ) (k : ℕ) :
     ζ.window k = versions l k := by
@@ -132,51 +128,41 @@ theorem run_eq_of_value_eq (hl : SI.Within d K V S l) (hr : SI.Within d K V S r)
     rw [hz] at hu'
     exact congrArg some (eq_of_value_inv (ζ := z) hl hr hu hu' hs ht)
 
-/-- The full code at the value limit gives a bound on the states at any depth. -/
-theorem usesBits_values (d K V S : ℕ) :
-    (checker ℕ ℕ d).UsesBits (SI.Within d K V S) (fullBits V K V S) := by
-  classical
-  let c := checker ℕ ℕ d
-  let rep (s : c.State) :=
-    if h : ∃ l, SI.Within d K V S l ∧ c.run l = s then h.choose else []
-  have spec (l) (hl : SI.Within d K V S l) :
-      SI.Within d K V S (rep (c.run l)) ∧ c.run (rep (c.run l)) = c.run l := by
-    unfold rep
-    split
-    next h => exact h.choose_spec
-    next h => exact (h ⟨l, hl, rfl⟩).elim
-  obtain ⟨f, hf⟩ := usesBits_full V K V S le_rfl
+/-- A code of the front states at depth `V` on `SI.Within V K V S` gives a code of
+the same length at any depth `d` on `SI.Within d K V S`. -/
+theorem usesBits_of_values {b : ℕ}
+    (h : (checker ℕ ℕ V).UsesBits (SI.Within V K V S) b) :
+    (checker ℕ ℕ d).UsesBits (SI.Within d K V S) b := by
+  obtain ⟨rep, spec⟩ := exists_run_repr (checker ℕ ℕ d) (SI.Within d K V S)
+  obtain ⟨f, hf⟩ := h
   refine ⟨fun s => f ((checker ℕ ℕ V).run (rep s)), fun l r hl hr he => ?_⟩
   obtain ⟨h₁, e₁⟩ := spec l hl
   obtain ⟨h₂, e₂⟩ := spec r hr
   exact e₁.symm.trans ((run_eq_of_value_eq h₁ h₂
     (hf _ _ (within_values h₁) (within_values h₂) he)).trans e₂)
 
+/-- The full code at the value limit gives a bound on the states at any depth. -/
+theorem usesBits_values (d K V S : ℕ) :
+    (checker ℕ ℕ d).UsesBits (SI.Within d K V S) (fullBits V K V S) :=
+  usesBits_of_values (usesBits_full V K V S le_rfl)
+
+/-- A lower bound at depth `min d V` also holds on `SI.Within d K V S` for every
+checker correct for level `I` on `Admissible.updateStale d`. -/
+theorem needsBits_of_min {I : Level} {b : ℕ}
+    (h : NeedsBits I (Admissible.updateStale (min d V)) (SI.Within (min d V) K V S) b) :
+    NeedsBits I (Admissible.updateStale d) (SI.Within d K V S) b := by
+  intro C hc n hn
+  have ha : ∀ l : List (Arrival ℕ ℕ), Admissible.updateStale (min d V) l →
+      Admissible.updateStale d l := fun _ a => ⟨a.1, a.2.mono (min_le_left _ _)⟩
+  exact h C (hc.mono ha) n (hn.mono fun l a => ⟨ha l a.1, a.2⟩)
+
 /-- Assume `2 ≤ d`, `2 ≤ V` and `K ≤ S`. On `SI.Within d K V S`, the lower bound
 uses depth `min d V`. It applies to every SI checker correct on all of
 `Admissible.updateStale d`. -/
 theorem needsBits_values (d K V S : ℕ) (hd : 2 ≤ d) (hv : 2 ≤ V) (hs : K ≤ S) :
     NeedsBits .si (Admissible.updateStale d) (SI.Within d K V S)
-      (jointBits (min d V) K S) := by
-  intro C hc b hb
-  have ha : ∀ l : List (Arrival ℕ ℕ), Admissible.updateStale (min d V) l →
-      Admissible.updateStale d l := fun _ h => ⟨h.1, h.2.mono (min_le_left _ _)⟩
-  exact needsBits_joint _ _ _ _ (le_min hd hv) hs (min_le_right _ _) C (hc.mono ha)
-    b (hb.mono fun l h => ⟨ha l h.1, h.2⟩)
-
-private theorem clog_factor {a b M : ℕ} (h : b ≤ M*a) :
-    Nat.clog 2 b ≤ Nat.clog 2 M + Nat.clog 2 a := by
-  apply Nat.clog_le_of_le_pow
-  rw [Nat.pow_add]
-  exact h.trans (Nat.mul_le_mul (Nat.le_pow_clog Nat.one_lt_two _)
-    (Nat.le_pow_clog Nat.one_lt_two _))
-
-private theorem times_log {m a b : ℕ} (ha : 1 ≤ a) (h : b ≤ m+a) :
-    b ≤ (m+1)*a := by
-  rw [Nat.add_mul, Nat.one_mul]
-  have hm := Nat.mul_le_mul_left m ha
-  rw [Nat.mul_one] at hm
-  omega
+      (jointBits (min d V) K S) :=
+  needsBits_of_min (needsBits_joint _ _ _ _ (le_min hd hv) hs (min_le_right _ _))
 
 /-- The factor for the size of the full code when the number of values increases. -/
 def valueFactor (M : ℕ) : ℕ := M * (Nat.clog 2 M + 1)
@@ -189,7 +175,8 @@ private theorem full_scale {M : ℕ} (hm : 1 ≤ M) (hd : 2 ≤ d) (hk : 1 ≤ K
     rw [Nat.mul_add, Nat.mul_one] at h
     omega
   have hw : Nat.clog 2 (V+1) ≤ (Nat.clog 2 M + 1) * Nat.clog 2 (d+1) := by
-    apply times_log (le_trans (Nat.log_pos Nat.one_lt_two (by omega)) (Nat.log_le_clog _ _))
+    apply le_succ_mul_of_le_add
+      (le_trans (Nat.log_pos Nat.one_lt_two (by omega)) (Nat.log_le_clog _ _))
     apply clog_factor
     rw [Nat.mul_add, Nat.mul_one]
     omega
@@ -204,7 +191,7 @@ private theorem full_scale {M : ℕ} (hm : 1 ≤ M) (hd : 2 ≤ d) (hk : 1 ≤ K
     have hl := clog_factor hb
     have hc : 1 ≤ sessionBits d K := hk.trans (Nat.le_add_right _ _)
     have h : sessionBits V K ≤ (Nat.clog 2 M + 1) * sessionBits d K := by
-      apply times_log hc
+      apply le_succ_mul_of_le_add hc
       unfold sessionBits
       omega
     have h' := Nat.mul_le_mul_right (Nat.clog 2 M + 1) hm
@@ -281,7 +268,8 @@ private theorem scale_keys {C k : ℕ} (hc : 1 ≤ C) (hk : 1 ≤ k) (hv : 2 ≤
       omega
     unfold sessionBits
     rw [Nat.mul_add]
-    exact Nat.add_le_add h₁ ((times_log ha (clog_factor hp)).trans (Nat.mul_le_mul_right _ hm))
+    exact Nat.add_le_add h₁
+      ((le_succ_mul_of_le_add ha (clog_factor hp)).trans (Nat.mul_le_mul_right _ hm))
   unfold fullBits
   rw [Nat.mul_add (C ^ 2), Nat.mul_add (C ^ 2), Nat.mul_add (C ^ 2), Nat.mul_one]
   refine Nat.add_le_add (Nat.add_le_add (Nat.add_le_add ?_ ?_) ?_) hc''

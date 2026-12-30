@@ -9,6 +9,8 @@ public import IsolationMonitoring.Foundations.Chain
 public import IsolationMonitoring.Foundations.ListOrder
 public import IsolationMonitoring.Foundations.RestrictedClosure
 public import IsolationMonitoring.Foundations.Counting
+public import IsolationMonitoring.Foundations.Cover
+public import IsolationMonitoring.Foundations.Projection
 public import IsolationMonitoring.Model.Op
 public import IsolationMonitoring.Model.Txn
 public import IsolationMonitoring.Model.History
@@ -302,6 +304,7 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.ManyModel
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyProbes
 public import IsolationMonitoring.Monitoring.Optimal.SI.ManyUpdates
 public import IsolationMonitoring.Monitoring.Optimal.Size
+public import IsolationMonitoring.Monitoring.Optimal.Versions
 
 /-!
 # Isolation monitoring

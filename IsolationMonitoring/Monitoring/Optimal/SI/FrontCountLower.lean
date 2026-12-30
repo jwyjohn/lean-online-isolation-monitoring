@@ -24,45 +24,8 @@ open History Relation Staleness OnlineChecker
 
 variable {d m K V S k v : ℕ} {F : Choices d m} {x y z : TxnId}
 
-/-- In the round family, `x` writes version `(k, v)` exactly when it occurs
-in the history with session index `k` and transaction index `v`. -/
-theorem rounds_writer :
-    (ofTrace (rounds F d)).writer? k v = some x ↔
-      x ∈ ofTrace (rounds F d) ∧ k = x.sid ∧ v = x.idx := by
-  rw [writer?_eq_some_iff (noBlind_rounds F d).1.1]
-  refine and_congr_right fun hx => ?_
-  rw [rounds_txn hx]
-  constructor
-  · intro hw
-    have hk := round_writes.mp (Txn.writes_of_lastWrite hw)
-    rw [hk] at hw
-    exact ⟨hk, Option.some.inj (hw.symm.trans round_last)⟩
-  · rintro ⟨rfl,rfl⟩
-    exact round_last
-
-/-- A read from `x` uses the key with index `x.sid`. The reader is the next
-transaction in that session or selects this key in the same round. -/
-theorem rounds_wr (h : (ofTrace (rounds F d)).toAbs.wrK k x y) :
-    k = x.sid ∧ ((x.sid = y.sid ∧ y.idx = x.idx + 1) ∨
-      (selected F y.sid y.idx x.sid = true ∧ x.idx = y.idx)) := by
-  have hy : y ∈ ofTrace (rounds F d) := (mem_of_rel (Or.inr h.wr)).2
-  obtain ⟨v, hv, hw⟩ := mem_toAbs_reads.mp h
-  obtain ⟨_, hk, he⟩ := rounds_writer.mp hw
-  rw [rounds_txn hy, hk, he] at hv
-  exact ⟨hk, round_reads.mp hv⟩
-
-/-- A child on key `k` belongs to session `k` and writes in the next round. -/
-theorem rounds_child (h : (ofTrace (rounds F d)).toAbs.Child k x y) :
-    k = y.sid ∧ y.idx = x.idx + 1 := by
-  have hw := h.writes
-  rw [toAbs_writes_iff, rounds_txn (mem_of_toAbs_writes h.writes)] at hw
-  have hk := round_writes.mp hw
-  obtain ⟨he, ⟨_, hr⟩ | ⟨hs, _⟩⟩ := rounds_wr h.wrK
-  · exact ⟨hk, hr⟩
-  · have := selected_bounds hs
-    omega
-
-private theorem rounds_anti (h : (ofTrace (rounds F d)).toAbs.anti y z) :
+/-- An anti-dependency in the round family leads to a later round. -/
+theorem rounds_anti (h : (ofTrace (rounds F d)).toAbs.anti y z) :
     y.idx < z.idx := by
   obtain ⟨k, x, hw, hc, hne⟩ := h
   obtain ⟨hk, hz⟩ := rounds_child hc
@@ -71,10 +34,11 @@ private theorem rounds_anti (h : (ofTrace (rounds F d)).toAbs.anti y z) :
   · omega
 
 /-- A strict increase of the round, or one selected read within a round. -/
-private def RoundOrder (F : Choices d m) (x y : TxnId) : Prop :=
+def RoundOrder (F : Choices d m) (x y : TxnId) : Prop :=
   x.idx < y.idx ∨ (x.idx = y.idx ∧ selected F y.sid y.idx x.sid = true)
 
-private theorem rounds_rel (h : (ofTrace (rounds F d)).toAbs.rel x y) :
+/-- Each direct dependency of the round family respects the round order. -/
+theorem rounds_rel (h : (ofTrace (rounds F d)).toAbs.rel x y) :
     RoundOrder F x y := by
   rcases h with hs | hw
   · exact Or.inl hs.2.1
@@ -89,11 +53,13 @@ private theorem rounds_edge (h : graph (rounds F d) x y) : RoundOrder F x y := b
   · have hb := rounds_anti ha
     rcases rounds_rel hr with h | ⟨h, _⟩ <;> exact Or.inl (by omega)
 
-private theorem rounds_path (p : TransGen (graph (rounds F d)) x y) : RoundOrder F x y := by
+/-- If each edge respects the round order, each nonempty path respects it. -/
+theorem RoundOrder.path {R : TxnId → TxnId → Prop}
+    (edge : ∀ {a b}, R a b → RoundOrder F a b) (p : TransGen R x y) : RoundOrder F x y := by
   induction p with
-  | single h => exact rounds_edge h
+  | single h => exact edge h
   | tail _ h ih =>
-    rcases ih with hu | ⟨hu, hs⟩ <;> rcases rounds_edge h with hv | ⟨hv, ht⟩
+    rcases ih with hu | ⟨hu, hs⟩ <;> rcases edge h with hv | ⟨hv, ht⟩
     · exact Or.inl (by omega)
     · exact Or.inl (by omega)
     · exact Or.inl (by omega)
@@ -110,7 +76,7 @@ theorem sat_rounds (F : Choices d m) : ofTrace (rounds F d) ⊨ .si := by
     obtain ⟨ht, hj⟩ := rounds_child hc
     exact congrArg₂ TxnId.mk (hs.symm.trans ht) (hi.trans hj.symm)
   · refine ⟨fun x hp => ?_⟩
-    rcases rounds_path hp with h | ⟨_, hs⟩
+    rcases RoundOrder.path rounds_edge hp with h | ⟨_, hs⟩
     · exact Nat.lt_irrefl _ h
     · have := selected_bounds hs
       omega
@@ -124,7 +90,7 @@ private theorem path_bit (F : Choices d m) (t : Fin (d - 1)) (i j : Fin m) :
     rcases reflTransGen_iff_eq_or_transGen.mp h with he | hp
     · simp only [TxnId.mk.injEq] at he
       omega
-    · rcases rounds_path hp with h | ⟨_, h⟩
+    · rcases RoundOrder.path rounds_edge hp with h | ⟨_, h⟩
       · exact (Nat.lt_irrefl _ h).elim
       · exact h
   · intro he

@@ -40,32 +40,6 @@ theorem needsBits_joint (d K V S : ℕ) (hd : 2 ≤ d) (hs : K ≤ S) (hv : d �
   · simp
   · exact Optimal.LowerBound.needsBits_windows hi hk (hk.trans_le hs) hv C hc b hb
 
-private theorem window_estimate {d : ℕ} (hd : 2 ≤ d) :
-    d * Nat.clog 2 (d + 1) ≤ 9 * Nat.log 2 (Nat.factorial d) := by
-  let t := d / 2
-  have ht : 1 ≤ t := by unfold t; omega
-  have hp : t * Nat.log 2 (t + 1) ≤ Nat.log 2 (Nat.factorial d) := by
-    apply Nat.le_log_of_pow_le Nat.one_lt_two
-    rw [Nat.mul_comm t, Nat.pow_mul]
-    have hh := Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (Nat.succ_ne_zero t)) t
-    have hm := Nat.mul_le_mul_right ((t + 1) ^ t) (Nat.factorial_pos t)
-    rw [Nat.one_mul] at hm
-    exact hh.trans (hm.trans (Nat.factorial_mul_pow_le_factorial.trans
-      (Nat.factorial_le (by unfold t; omega))))
-  have hl : Nat.clog 2 (d + 1) ≤ 3 * Nat.log 2 (t + 1) := by
-    have h : Nat.clog 2 (d + 1) ≤ Nat.log 2 (t + 1) + 1 + 1 := by
-      apply Nat.clog_le_of_le_pow
-      rw [Nat.pow_succ]
-      have h₁ := Nat.lt_pow_succ_log_self Nat.one_lt_two (t + 1)
-      have h₂ : d ≤ 2*t+1 := by unfold t; omega
-      omega
-    have := Nat.log_pos Nat.one_lt_two (show 2 ≤ t + 1 by omega)
-    omega
-  calc
-    _ ≤ 3 * t * (3 * Nat.log 2 (t + 1)) := Nat.mul_le_mul (by unfold t; omega) hl
-    _ = 9 * (t * Nat.log 2 (t + 1)) := by ring
-    _ ≤ _ := Nat.mul_le_mul_left 9 hp
-
 /-- For `2 ≤ d`, `V = d` and `1 ≤ K ≤ S`, the full code bound is at most
 61 times the joint bound. -/
 theorem full_estimate {d K S : ℕ} (hd : 2 ≤ d) (hk : 1 ≤ K) (hs : K ≤ S) :

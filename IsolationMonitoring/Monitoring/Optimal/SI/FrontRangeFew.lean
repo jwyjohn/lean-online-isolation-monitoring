@@ -27,38 +27,19 @@ open OnlineChecker
 theorem needsBits_few_min (d K V S : ℕ) (hd : 2 ≤ d) (hv : 2 ≤ V)
     (hs : 1 ≤ S) (hk : S ≤ K) :
     NeedsBits .si (Admissible.updateStale d) (SI.Within d K V S)
-      (fewBits (min d V) K S) := by
-  intro C hc b hb
-  have ha : ∀ l : List (Arrival ℕ ℕ), Admissible.updateStale (min d V) l →
-      Admissible.updateStale d l := fun _ h => ⟨h.1, h.2.mono (min_le_left _ _)⟩
-  exact needsBits_few _ _ _ _ (le_min hd hv) (min_le_right _ _) hs hk C (hc.mono ha)
-    b (hb.mono fun l h => ⟨ha l h.1,h.2⟩)
+      (fewBits (min d V) K S) :=
+  needsBits_of_min (needsBits_few _ _ _ _ (le_min hd hv) (min_le_right _ _) hs hk)
 
 /-- On the bounded class with `d,V ≥ 2` and `1 ≤ S ≤ K`, a code at the smaller
 depth also bounds the number of states reached at depth `d`. -/
 theorem usesBits_few_min (d K V S : ℕ) (hd : 2 ≤ d) (hv : 2 ≤ V) (hs : 1 ≤ S) (hk : S ≤ K) :
     (checker ℕ ℕ d).UsesBits (SI.Within d K V S)
       (K * min d V * Nat.clog 2 (V+1) + 1807 * fewBits (min d V) K S) := by
-  classical
   rcases le_total d V with h | h
   · rw [min_eq_left h]
     exact usesBits_few d K V S hd hs hk
   rw [min_eq_right h]
-  let c := checker ℕ ℕ d
-  let rep (s : c.State) :=
-    if h : ∃ l, SI.Within d K V S l ∧ c.run l = s then h.choose else []
-  have spec (l) (hl : SI.Within d K V S l) :
-      SI.Within d K V S (rep (c.run l)) ∧ c.run (rep (c.run l)) = c.run l := by
-    unfold rep
-    split
-    next h => exact h.choose_spec
-    next h => exact (h ⟨l,hl,rfl⟩).elim
-  obtain ⟨f,hf⟩ := usesBits_few V K V S hv hs hk
-  refine ⟨fun s => f ((checker ℕ ℕ V).run (rep s)),fun l r hl hr he => ?_⟩
-  obtain ⟨h₁,e₁⟩ := spec l hl
-  obtain ⟨h₂,e₂⟩ := spec r hr
-  exact e₁.symm.trans ((run_eq_of_value_eq h₁ h₂
-    (hf _ _ (within_values h₁) (within_values h₂) he)).trans e₂)
+  exact usesBits_of_values (usesBits_few V K V S hv hs hk)
 
 /-- Session, key and value limits. A factor `M` bounds the cost of one value. -/
 structure FewLimits (d M : ℕ) where

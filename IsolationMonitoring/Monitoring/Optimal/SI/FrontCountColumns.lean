@@ -1,6 +1,7 @@
 module
 
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCountCode
+public import IsolationMonitoring.Monitoring.Optimal.Versions
 public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Order.WellFounded
 
@@ -28,10 +29,8 @@ variable {d K V S : ℕ} {l r : List (Arrival ℕ ℕ)} {σ τ : Core ℕ ℕ}
 /-- Assume `NamesBelow S K V l` and a differentiated history. Each key has at most
 `V` versions. -/
 theorem length_versions_le (hd : (ofTrace l).Differentiated)
-    (hn : NamesBelow S K V l) (k : ℕ) : (versions l k).length ≤ V := by
-  rw [← List.toFinset_card_of_nodup (versions_nodup hd k)]
-  refine (Finset.card_le_card (t := Finset.range V) ?_).trans (Finset.card_range V).le
-  exact fun _ hv => Finset.mem_range.mpr (version_bounds hn (List.mem_toFinset.mp hv)).2
+    (hn : NamesBelow S K V l) (k : ℕ) : (versions l k).length ≤ V :=
+  hn.length_versions_le hd k
 
 /-- Put the reader group first and the versions in order of increasing lag. -/
 def targetRole (u : ℕ) : ℕ → Role ℕ

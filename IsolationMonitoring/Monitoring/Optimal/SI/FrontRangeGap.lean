@@ -26,13 +26,30 @@ open History Staleness OnlineChecker
 
 variable {d K V S b : ℕ}
 
-private def singleRow (x : Fin K → Fin V) := Rows.trace [fun k => (x k).val]
+/-- One transaction in session zero writes the values of `x` to the `K` keys. -/
+def singleRow (x : Fin K → Fin V) := Rows.trace [fun k => (x k).val]
 
-private theorem one_row (x : Fin K → Fin V) : SI.Within 1 K V 1 (singleRow x) := by
+/-- One row satisfies the depth one promise and the given key and value limits. -/
+theorem one_row (x : Fin K → Fin V) : SI.Within 1 K V 1 (singleRow x) := by
   apply Rows.within _ (by simp)
   intro r hr k
   obtain rfl := List.mem_singleton.mp hr
   exact (x k).isLt
+
+/-- At positive depth with a positive session limit, a checker that recovers the
+row from its state needs at least `V^K` code words on `SI.Within d K V S`. -/
+theorem card_of_row {C : OnlineChecker ℕ ℕ} (hd : 1 ≤ d) (hs : 1 ≤ S)
+    (hh : C.UsesBits (SI.Within d K V S) b)
+    (recover : ∀ x y : Fin K → Fin V, SI.Within d K V S (singleRow x) →
+      SI.Within d K V S (singleRow y) → C.run (singleRow x) = C.run (singleRow y) → x = y) :
+    V^K ≤ 2^b := by
+  have hw (x : Fin K → Fin V) : SI.Within d K V S (singleRow x) := by
+    obtain ⟨⟨ha,hf⟩,hn⟩ := one_row x
+    exact ⟨⟨ha,hf.mono hd⟩,hn.mono hs le_rfl le_rfl⟩
+  obtain ⟨enc,henc⟩ := hh
+  have hi : Function.Injective fun x : Fin K → Fin V => enc (C.run (singleRow x)) :=
+    fun x y e => recover x y (hw x) (hw y) (henc _ _ (hw x) (hw y) e)
+  simpa only [Fintype.card_fun,Fintype.card_fin] using Fintype.card_le_of_injective _ hi
 
 private theorem row_spec (hd : 1 ≤ d) (x : Fin K → Fin V) :
     ∃ σ : Core ℕ ℕ, (checker ℕ ℕ d).run (singleRow x) = some σ ∧
@@ -54,57 +71,16 @@ private theorem row_spec (hd : 1 ≤ d) (x : Fin K → Fin V) :
 front states on `SI.Within d K V S` has at least `V^K` possible code words. -/
 theorem front_values_card (hd : 1 ≤ d) (hs : 1 ≤ S)
     (hh : (checker ℕ ℕ d).UsesBits (SI.Within d K V S) b) : V^K ≤ 2^b := by
-  have hw (x : Fin K → Fin V) : SI.Within d K V S (singleRow x) := by
-    obtain ⟨⟨ha,hf⟩,hn⟩ := one_row x
-    exact ⟨⟨ha,hf.mono hd⟩,hn.mono hs le_rfl le_rfl⟩
-  obtain ⟨enc,henc⟩ := hh
-  let f (x : Fin K → Fin V) := enc ((checker ℕ ℕ d).run (singleRow x))
-  have hi : Function.Injective f := by
-    intro x y e
-    have he := henc _ _ (hw x) (hw y) e
-    obtain ⟨σ,hσ,hx⟩ := row_spec hd x
-    obtain ⟨τ,hτ,hy⟩ := row_spec hd y
-    rw [hσ,hτ] at he
-    obtain rfl := Option.some.inj he
-    funext k
-    exact Fin.ext (List.singleton_inj.mp ((hx k).symm.trans (hy k)))
-  simpa only [Fintype.card_fun,Fintype.card_fin] using Fintype.card_le_of_injective f hi
+  refine card_of_row hd hs hh fun x y _ _ he => ?_
+  obtain ⟨σ,hσ,hx⟩ := row_spec hd x
+  obtain ⟨τ,hτ,hy⟩ := row_spec hd y
+  rw [hσ,hτ] at he
+  obtain rfl := Option.some.inj he
+  funext k
+  exact Fin.ext (List.singleton_inj.mp ((hx k).symm.trans (hy k)))
 
-private theorem log_gap (u v : ℕ) :
-    ∃ N, ∀ V ≥ N, u * Nat.clog 2 (Nat.clog 2 V+3) + v < Nat.clog 2 V := by
-  let a := 2*(2*u+v+3)+2
-  refine ⟨2^(2^a),fun V hv => ?_⟩
-  let x := Nat.clog 2 V
-  let y := Nat.clog 2 (x+3)
-  let n := (y-1)/2
-  have hy : a ≤ y := by
-    have h : 2^a ≤ x := by
-      have := Nat.clog_mono_right 2 hv
-      rwa [Nat.clog_pow _ _ Nat.one_lt_two] at this
-    have := Nat.clog_mono_right 2 (h.trans (Nat.le_add_right x 3))
-    rwa [Nat.clog_pow _ _ Nat.one_lt_two] at this
-  have hn : 2*u+v+3 ≤ n+1 := by unfold a at hy; unfold n; omega
-  have ht : y ≤ 2*(n+1) := by unfold n; omega
-  have h₁ : u*y + v + 3 ≤ (n+1)*(n+1) := by
-    apply le_trans _ (Nat.mul_le_mul_right _ hn)
-    have hm := Nat.mul_le_mul_left u ht
-    rw [← Nat.mul_assoc,Nat.mul_comm u 2] at hm
-    have hp := Nat.mul_le_mul_left (v+3) (show 1 ≤ n+1 by omega)
-    rw [Nat.mul_one] at hp
-    rw [Nat.add_assoc (2*u),Nat.add_mul]
-    omega
-  have h₂ : (n+1)*(n+1) ≤ 2^(2*n) := by
-    rw [Nat.two_mul,Nat.pow_add]
-    exact Nat.mul_le_mul Nat.lt_two_pow_self Nat.lt_two_pow_self
-  have h₃ : 2^(2*n) < x+3 := Nat.pow_lt_of_lt_clog (by
-    change 2*n < y
-    unfold a at hy
-    unfold n
-    omega)
-  change u*y + v < x
-  omega
-
-private theorem tags_lt (K S c c' : ℕ) :
+/-- Each fixed affine function of the tag cost is below `Nat.clog 2 V` for large `V`. -/
+theorem tags_lt (K S c c' : ℕ) :
     ∃ N, ∀ V ≥ N, c * Pair.pairBits K V S + c' < Nat.clog 2 V := by
   obtain ⟨N,hN⟩ := log_gap (c*(K*2)) (c*((S+3*K)*K+1)+c')
   exact ⟨N,fun V hv => lt_of_eq_of_lt (by unfold Pair.pairBits; ring) (hN V hv)⟩
@@ -123,11 +99,11 @@ theorem not_needsBits_letters_two (hk : 1 ≤ K) (S : ℕ) :
   unfold letterBits
   omega
 
-/-- For fixed positive `K` and `S` and any constants `c` and `c'`, all sufficiently
-large `V` exclude a code of the SI front states on `SI.Within 2 K V S` of size
-`c * Pair.pairBits K V S + c'`. The tag checker has a code of `Pair.pairBits K V S` bits. -/
-theorem front_gap (hk : 1 ≤ K) (hs : 1 ≤ S) (c c' : ℕ) :
-    ∃ N, ∀ V ≥ N, ¬ (checker ℕ ℕ 2).UsesBits (SI.Within 2 K V S)
+/-- For positive `K`, a checker that needs `V^K` code words on `SI.Within 2 K V S`
+exceeds each fixed affine bit bound in the tag cost for all sufficiently large `V`. -/
+theorem front_gap_of {C : OnlineChecker ℕ ℕ} (hk : 1 ≤ K)
+    (card : ∀ {V b}, C.UsesBits (SI.Within 2 K V S) b → V^K ≤ 2^b) (c c' : ℕ) :
+    ∃ N, ∀ V ≥ N, ¬ C.UsesBits (SI.Within 2 K V S)
       (c * Pair.pairBits K V S + c') := by
   obtain ⟨N,hN⟩ := tags_lt K S c c'
   refine ⟨N,fun V hV hh => ?_⟩
@@ -135,8 +111,15 @@ theorem front_gap (hk : 1 ≤ K) (hs : 1 ≤ S) (c c' : ℕ) :
     rcases Nat.eq_zero_or_pos V with rfl | hp
     · exact Nat.zero_le _
     · simpa using Nat.pow_le_pow_right hp hk
-  exact (hN V hV).not_ge (Nat.clog_le_of_le_pow
-    (hv.trans (front_values_card (by decide : 1 ≤ 2) hs hh)))
+  exact (hN V hV).not_ge (Nat.clog_le_of_le_pow (hv.trans (card hh)))
+
+/-- For fixed positive `K` and `S` and any constants `c` and `c'`, all sufficiently
+large `V` exclude a code of the SI front states on `SI.Within 2 K V S` of size
+`c * Pair.pairBits K V S + c'`. The tag checker has a code of `Pair.pairBits K V S` bits. -/
+theorem front_gap (hk : 1 ≤ K) (hs : 1 ≤ S) (c c' : ℕ) :
+    ∃ N, ∀ V ≥ N, ¬ (checker ℕ ℕ 2).UsesBits (SI.Within 2 K V S)
+      (c * Pair.pairBits K V S + c') :=
+  front_gap_of hk (front_values_card (by decide : 1 ≤ 2) hs) c c'
 
 /-- With fixed positive `K` and `S` and all `V ≥ 2`, the SI front checker at depth two
 has no constant factor and additive constant for any lower bound on `SI.Within 2 K V S`

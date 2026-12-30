@@ -19,18 +19,11 @@ namespace IsolationMonitoring.OptimalSIFrontCount
 
 open SI.Front
 
-/-- All subsets of a list of distinct values, in the order of the list. -/
-def subsets : List ℕ → List (List ℕ)
-  | [] => [[]]
-  | v :: vs =>
-    let xs := subsets vs
-    xs ++ xs.map (v :: ·)
-
 /-- Read a subset of the versions of the key. A write needs a fresh value and a read
 of this key if it already has a version. -/
 def actions (σ : Core ℕ ℕ) (d k : ℕ) : List (List (Op ℕ ℕ)) :=
   let w := σ.window k
-  (subsets w).flatMap fun r =>
+  w.sublists'.flatMap fun r =>
     let ops := r.map (Op.read k)
     if !w.isEmpty && r.isEmpty then [ops]
     else ops :: ((List.range d).filter fun v => !w.contains v).map fun v =>

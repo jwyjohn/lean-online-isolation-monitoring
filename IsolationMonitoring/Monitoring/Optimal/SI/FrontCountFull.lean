@@ -79,9 +79,7 @@ def fullBits (d K V S : ℕ) : ℕ :=
 
 private theorem full_card (d K V S : ℕ) :
     Fintype.card (FullCode d K V S) ≤ 2 ^ fullBits d K V S := by
-  have hw : (V + 1) ^ (K * d) ≤ 2 ^ (K * d * Nat.clog 2 (V + 1)) := by
-    rw [Nat.mul_comm (K * d), Nat.pow_mul 2]
-    exact Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two _) _
+  have hw := pow_le_two_pow_clog (V + 1) (K * d)
   have hs : Fintype.card (Fin S → SessionCode d K) ≤ 2 ^ (S * sessionBits d K) := by
     rw [Fintype.card_fun, Fintype.card_fin, Nat.mul_comm S, Nat.pow_mul]
     exact Nat.pow_le_pow_left (session_card d K) _

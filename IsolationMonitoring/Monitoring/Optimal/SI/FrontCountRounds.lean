@@ -57,31 +57,22 @@ def roundReads (F : Choices d m) (k r : ℕ) : List (ℕ × ℕ) :=
 def roundTxn (F : Choices d m) (k r : ℕ) : Txn ℕ ℕ :=
   ⟨((roundReads F k r).map fun p => .read p.1 p.2) ++ [.write k r]⟩
 
-private theorem read_write_spec (xs : List (ℕ × ℕ)) (k r : ℕ) :
-    let t : Txn ℕ ℕ := ⟨(xs.map fun p => .read p.1 p.2) ++ [.write k r]⟩
-    t.writeKeys = [k] ∧ t.lastWrite k = some r ∧ t.IntConsistent ∧ t.extReads = xs := by
-  simp only [Txn.writeKeys, Txn.lastWrite, Txn.IntConsistent, Txn.extReads]
-  induction xs with
-  | nil => simp [Op.writeKey?, Txn.bufAux, Txn.intConsAux, Txn.extReadsAux]
-  | cons p xs ih =>
-    exact ⟨ih.1, ih.2.1, ih.2.2.1, congrArg (p :: ·) ih.2.2.2⟩
-
 /-- The transaction for key `k` writes exactly that key. -/
 theorem round_writes : (roundTxn F k r).Writes u ↔ u = k := by
   unfold Txn.Writes
-  rw [roundTxn, (read_write_spec (roundReads F k r) k r).1]
+  rw [roundTxn, (Txn.read_write_spec (roundReads F k r) k r).1]
   exact List.mem_singleton
 
 /-- The last write on the key gives the round number. -/
 theorem round_last : (roundTxn F k r).lastWrite k = some r :=
-  (read_write_spec (roundReads F k r) k r).2.1
+  (Txn.read_write_spec (roundReads F k r) k r).2.1
 
 /-- The external reads are the preceding version of the key, if any, and the
 versions of the selected keys in this round. -/
 theorem round_reads : (u, v) ∈ (roundTxn F k r).extReads ↔
     (u = k ∧ r = v + 1) ∨ (selected F k r u = true ∧ v = r) := by
   have he : (roundTxn F k r).extReads = roundReads F k r :=
-    (read_write_spec (roundReads F k r) k r).2.2.2
+    (Txn.read_write_spec (roundReads F k r) k r).2.2.2
   have hm : selected F k r u = true → u < m := fun h => (selected_bounds h).2.2.2.2
   rw [he, roundReads, List.mem_append]
   apply or_congr
@@ -126,7 +117,7 @@ private theorem noBlind_step (h : Admissible.noBlindOverwrite (rounds F n ++ rou
     Admissible.noBlindOverwrite (rounds F n ++ roundBlock F n (j+1)) := by
   rw [block_succ, ← List.append_assoc, Admissible.noBlindOverwrite_concat_iff]
   refine ⟨h, Admissible.writerFirst_concat_iff.mpr ⟨h.1, ?_,
-    (read_write_spec (roundReads F j n) j n).2.2.1, ?_⟩, ?_⟩
+    (Txn.read_write_spec (roundReads F j n) j n).2.2.1, ?_⟩, ?_⟩
   · refine differentiated_ofTrace_concat_iff.mpr ⟨h.1.1, ?_⟩
     intro b hb k v hw ht
     obtain ⟨u, r, hr, rfl⟩ := mem_before hb
@@ -175,7 +166,7 @@ theorem names_rounds (F : Choices d m) : NamesBelow (2*m) (2*m) d (rounds F d) :
   · obtain ⟨⟨u,v⟩, he, rfl⟩ := List.mem_map.mp h
     change u < 2*m ∧ v < d
     have he' : (u,v) ∈ (roundTxn F k r).extReads := by
-      rwa [roundTxn, (read_write_spec (roundReads F k r) k r).2.2.2]
+      rwa [roundTxn, (Txn.read_write_spec (roundReads F k r) k r).2.2.2]
     rcases round_reads.mp he' with h | ⟨hs, _⟩
     · omega
     · have := selected_bounds hs
@@ -232,5 +223,45 @@ theorem rounds_txn {t : TxnId} (h : t ∈ ofTrace (rounds F n)) :
     (ofTrace (rounds F n)).txn t = roundTxn F t.sid t.idx := by
   obtain ⟨hk, hn⟩ := rounds_mem.mp h
   simp [txn, rounds_session, hk, List.getD_eq_getElem?_getD, hn]
+
+variable {x y : TxnId}
+
+/-- In the round family, `x` writes version `(k, v)` exactly when it occurs
+in the history with session index `k` and transaction index `v`. -/
+theorem rounds_writer :
+    (ofTrace (rounds F d)).writer? k v = some x ↔
+      x ∈ ofTrace (rounds F d) ∧ k = x.sid ∧ v = x.idx := by
+  rw [writer?_eq_some_iff (noBlind_rounds F d).1.1]
+  refine and_congr_right fun hx => ?_
+  rw [rounds_txn hx]
+  constructor
+  · intro hw
+    have hk := round_writes.mp (Txn.writes_of_lastWrite hw)
+    rw [hk] at hw
+    exact ⟨hk, Option.some.inj (hw.symm.trans round_last)⟩
+  · rintro ⟨rfl,rfl⟩
+    exact round_last
+
+/-- A read from `x` uses the key with index `x.sid`. The reader is the next
+transaction in that session or selects this key in the same round. -/
+theorem rounds_wr (h : (ofTrace (rounds F d)).toAbs.wrK k x y) :
+    k = x.sid ∧ ((x.sid = y.sid ∧ y.idx = x.idx + 1) ∨
+      (selected F y.sid y.idx x.sid = true ∧ x.idx = y.idx)) := by
+  have hy : y ∈ ofTrace (rounds F d) := (mem_of_rel (Or.inr h.wr)).2
+  obtain ⟨v, hv, hw⟩ := mem_toAbs_reads.mp h
+  obtain ⟨_, hk, he⟩ := rounds_writer.mp hw
+  rw [rounds_txn hy, hk, he] at hv
+  exact ⟨hk, round_reads.mp hv⟩
+
+/-- A child on key `k` belongs to session `k` and writes in the next round. -/
+theorem rounds_child (h : (ofTrace (rounds F d)).toAbs.Child k x y) :
+    k = y.sid ∧ y.idx = x.idx + 1 := by
+  have hw := h.writes
+  rw [toAbs_writes_iff, rounds_txn (mem_of_toAbs_writes h.writes)] at hw
+  have hk := round_writes.mp hw
+  obtain ⟨he, ⟨_, hr⟩ | ⟨hs, _⟩⟩ := rounds_wr h.wrK
+  · exact ⟨hk, hr⟩
+  · have := selected_bounds hs
+    omega
 
 end IsolationMonitoring.SI.Front

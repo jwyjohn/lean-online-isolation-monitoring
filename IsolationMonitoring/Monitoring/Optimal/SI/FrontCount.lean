@@ -56,28 +56,13 @@ private theorem count_card (d K V S : ℕ) :
   let W := K * d * Nat.clog 2 (V + 1) + (K * d + K) * K * Nat.clog 2 d + 1
   let N := K * (d - 1)
   have hwin : Fintype.card (Code d K V 0) ≤ 2 ^ W := by
-    have h₁ : (V + 1) ^ (K * d) ≤ 2 ^ (K * d * Nat.clog 2 (V + 1)) := by
-      rw [Nat.mul_comm (K * d), Nat.pow_mul 2]
-      exact Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two _) _
-    have h₂ : (d - 1 + 1) ^ ((K * d + K) * K) ≤ 2 ^ ((K * d + K) * K * Nat.clog 2 d) := by
-      rw [Nat.mul_comm ((K * d + K) * K), Nat.pow_mul 2]
-      apply Nat.pow_le_pow_left
-      have := Nat.le_pow_clog Nat.one_lt_two d
-      have := Nat.two_pow_pos (Nat.clog 2 d)
-      omega
-    rw [card_code, Nat.zero_add]
-    unfold W
-    rw [Nat.pow_succ, Nat.pow_add]
-    have := Nat.mul_le_mul h₁ h₂
-    have := Nat.mul_pos (Nat.two_pow_pos (K * d * Nat.clog 2 (V + 1)))
-      (Nat.two_pow_pos ((K * d + K) * K * Nat.clog 2 d))
-    omega
+    simpa only [Nat.zero_add] using code_le d K V 0
   have hr : Fintype.card (Fin K → Source d K → Fin (N + 1)) ≤
       2 ^ (K * N * Nat.clog 2 (N + 1)) := by
     rw [Fintype.card_fun, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin]
     have hn : Fintype.card (Source d K) = N := by simp [Source, N]
-    rw [hn, ← Nat.pow_mul, Nat.mul_comm N K, Nat.mul_comm (K * N), Nat.pow_mul 2]
-    exact Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two _) _
+    rw [hn, ← Nat.pow_mul, Nat.mul_comm N K]
+    exact pow_le_two_pow_clog _ _
   have hs : Fintype.card (Fin S → SessionCode d K) ≤ 2 ^ (S * sessionBits d K) := by
     rw [Fintype.card_fun, Fintype.card_fin, Nat.mul_comm S, Nat.pow_mul]
     exact Nat.pow_le_pow_left (session_card d K) _

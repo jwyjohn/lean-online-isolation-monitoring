@@ -11,6 +11,8 @@ import all IsolationMonitoring.Foundations.Chain
 import all IsolationMonitoring.Foundations.ListOrder
 import all IsolationMonitoring.Foundations.RestrictedClosure
 import all IsolationMonitoring.Foundations.Counting
+import all IsolationMonitoring.Foundations.Cover
+import all IsolationMonitoring.Foundations.Projection
 import all IsolationMonitoring.Model.Op
 import all IsolationMonitoring.Model.Txn
 import all IsolationMonitoring.Model.History
@@ -304,6 +306,7 @@ import all IsolationMonitoring.Monitoring.Optimal.SI.ManyModel
 import all IsolationMonitoring.Monitoring.Optimal.SI.ManyProbes
 import all IsolationMonitoring.Monitoring.Optimal.SI.ManyUpdates
 import all IsolationMonitoring.Monitoring.Optimal.Size
+import all IsolationMonitoring.Monitoring.Optimal.Versions
 public meta import Lean.Elab.Command
 public meta import Lean.Util.CollectAxioms
 

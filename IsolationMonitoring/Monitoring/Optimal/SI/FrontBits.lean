@@ -1,5 +1,6 @@
 module
 
+public import IsolationMonitoring.Foundations.Counting
 public import IsolationMonitoring.Monitoring.Optimal.Basic
 public import IsolationMonitoring.Monitoring.Optimal.SI.FrontCode
 public import Mathlib.Data.Fintype.BigOperators
@@ -37,12 +38,11 @@ theorem card_code (d K V S : ℕ) :
       (V + 1) ^ (K * d) * (d - 1 + 1) ^ ((S + (K * d + K)) * K) + 1 := by
   simp [Code, Index]
 
-private theorem code_le (d K V S : ℕ) :
+/-- Count the window cells, the role entries and one bit for rejection. -/
+theorem code_le (d K V S : ℕ) :
     Fintype.card (Code d K V S) ≤
       2 ^ (K * d * Nat.clog 2 (V + 1) + (S + (K * d + K)) * K * Nat.clog 2 d + 1) := by
-  have hw : (V + 1) ^ (K * d) ≤ 2 ^ (K * d * Nat.clog 2 (V + 1)) := by
-    rw [Nat.mul_comm (K * d), Nat.pow_mul 2]
-    exact Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two _) _
+  have hw := pow_le_two_pow_clog (V + 1) (K * d)
   have hd : d - 1 + 1 ≤ 2 ^ Nat.clog 2 d := by
     have := Nat.le_pow_clog Nat.one_lt_two d
     have := Nat.two_pow_pos (Nat.clog 2 d)

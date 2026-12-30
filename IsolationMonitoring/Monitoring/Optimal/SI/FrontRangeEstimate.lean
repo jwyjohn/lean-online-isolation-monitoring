@@ -49,34 +49,6 @@ theorem needsBits_few (d K V S : ℕ) (hd : 2 ≤ d) (hv : d ≤ V) (hs : 1 ≤ 
       (max_le (needsBits_blocks d (K/S) (S/2) K V S hp (by omega) hv C hc b hb)
         (needsBits_groups d (K/(2*S)) (K/2) K V S hd hg hs hv C hc b hb)))
 
-private theorem half_log (n : ℕ) :
-    Nat.clog 2 (n+1) ≤ Nat.log 2 (n/2+1) + 2 := by
-  apply Nat.clog_le_of_le_pow
-  rw [Nat.pow_succ]
-  have := Nat.lt_pow_succ_log_self Nat.one_lt_two (n/2+1)
-  omega
-
-private theorem window_cost (hd : 2 ≤ d) :
-    d * Nat.clog 2 (d+1) ≤ 9 * Nat.log 2 (Nat.factorial d) := by
-  let t := d/2
-  have hp : t * Nat.log 2 (t+1) ≤ Nat.log 2 (Nat.factorial d) := by
-    apply Nat.le_log_of_pow_le Nat.one_lt_two
-    rw [Nat.mul_comm t, Nat.pow_mul]
-    have hh := Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (Nat.succ_ne_zero t)) t
-    have hm := Nat.mul_le_mul_right ((t+1)^t) (Nat.factorial_pos t)
-    rw [Nat.one_mul] at hm
-    exact hh.trans (hm.trans (Nat.factorial_mul_pow_le_factorial.trans
-      (Nat.factorial_le (by unfold t; omega))))
-  have hl : Nat.clog 2 (d+1) ≤ 3 * Nat.log 2 (t+1) := by
-    have := Nat.log_pos Nat.one_lt_two (show 2 ≤ t+1 by unfold t; omega)
-    have hh := half_log d
-    unfold t at *
-    omega
-  calc
-    _ ≤ 3*t * (3 * Nat.log 2 (t+1)) := Nat.mul_le_mul (by unfold t; omega) hl
-    _ = 9 * (t * Nat.log 2 (t+1)) := by ring
-    _ ≤ _ := Nat.mul_le_mul_left 9 hp
-
 /-- Assume `2 ≤ d` and `1 ≤ S ≤ K`. The total cost of the depth, key and session
 limits for all `K*d` window cells is at most `69 * fewBits d K S`. -/
 theorem few_cost (hd : 2 ≤ d) (hs : 1 ≤ S) (hk : S ≤ K) :
@@ -88,7 +60,7 @@ theorem few_cost (hd : 2 ≤ d) (hs : 1 ≤ S) (hk : S ≤ K) :
     le_trans (le_max_left _ _) (le_trans (le_max_right _ _) (le_max_right _ _))
   have ha : K*d * Nat.clog 2 (d+1) ≤ 9 * fewBits d K S := by
     rw [Nat.mul_assoc]
-    have := Nat.mul_le_mul_left K (window_cost hd)
+    have := Nat.mul_le_mul_left K (window_estimate hd)
     rw [Nat.mul_left_comm K 9] at this
     exact this.trans (Nat.mul_le_mul_left 9 hw)
   have hn : K*d ≤ 9 * fewBits d K S := by
@@ -145,13 +117,6 @@ theorem length_bounds (d : ℕ) (hs : 1 ≤ S) (hk : S ≤ K) :
   exact ⟨Nat.mul_le_mul_right _ (by rw [Nat.mul_add,Nat.mul_one]; omega),
     Nat.mul_le_mul_right _ (by rw [Nat.mul_add,Nat.mul_one]; omega)⟩
 
-private theorem log_prod {x a b : ℕ} (h : x ≤ a*b) :
-    Nat.clog 2 x ≤ Nat.clog 2 a + Nat.clog 2 b := by
-  apply Nat.clog_le_of_le_pow
-  rw [Nat.pow_add]
-  exact h.trans (Nat.mul_le_mul (Nat.le_pow_clog Nat.one_lt_two _)
-    (Nat.le_pow_clog Nat.one_lt_two _))
-
 private theorem groups_cost (hd : 2 ≤ d) (hs : 1 ≤ S) (hk : S ≤ K) :
     2*S*(S+K) * Nat.clog 2 (chainLength d K S + 1) ≤
       8*(K*d*S) + 12*fewBits d K S := by
@@ -165,7 +130,7 @@ private theorem groups_cost (hd : 2 ≤ d) (hs : 1 ≤ S) (hk : S ≤ K) :
       unfold chainLength
       rw [Nat.mul_add,Nat.mul_one]
       exact Nat.add_le_add_left (Nat.succ_pos _) _
-    have := log_prod h₄
+    have := clog_factor h₄
     omega
   have h₂ : 2*S*(S+K) ≤ 4*S*K := by
     exact (Nat.mul_le_mul_left (2*S) (show S+K ≤ 2*K by omega)).trans (le_of_eq (by ring))
@@ -202,9 +167,9 @@ theorem chain_estimate (V : ℕ) (hd : 2 ≤ d) (hs : 1 ≤ S) (hk : S ≤ K) :
     have h₃ : 2*S*L+1 ≤ 4*((K+1)*(d+1)) := by
       rw [Nat.mul_assoc 2,Nat.add_mul,Nat.mul_add K]
       omega
-    have h₄ := log_prod h₃
+    have h₄ := clog_factor h₃
     rw [show Nat.clog 2 4 = 2 by decide] at h₄
-    have h₅ := log_prod (le_refl ((K+1)*(d+1)))
+    have h₅ := clog_factor (le_refl ((K+1)*(d+1)))
     have h₆ := Nat.mul_le_mul_left (K*d) (h₄.trans (Nat.add_le_add_left h₅ _))
     rw [Nat.mul_add,Nat.mul_add] at h₆
     omega

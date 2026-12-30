@@ -273,4 +273,32 @@ theorem acyclic_extra {τ : Type*} {co base extra : τ → τ → Prop} [IsStric
   obtain ⟨z, hyz, hzx⟩ := TransGen.head'_iff.mp h'
   exact Std.Irrefl.irrefl y ((path y z x (hyz.resolve_right (hn _ _ _ h)) hzx).2 y h)
 
+namespace SI.Front
+
+open Relation
+
+variable {α : Type*} {R : α → α → Prop} {Q : α → Prop} {x y : α}
+
+/-- There is a path of length zero or more from `x` to a node in `Q`. -/
+def Reach (R : α → α → Prop) (x : α) (Q : α → Prop) : Prop :=
+  ∃ y, ReflTransGen R x y ∧ Q y
+
+/-- A node in the target set reaches that set by a path of length zero. -/
+theorem Reach.self (h : Q x) : Reach R x Q := ⟨x, .refl, h⟩
+
+/-- A path to a node that reaches the target set also leads to that set. -/
+theorem Reach.of_path (h : Reach R y Q) (p : ReflTransGen R x y) : Reach R x Q := by
+  obtain ⟨z, hz, hq⟩ := h
+  exact ⟨z, p.trans hz, hq⟩
+
+/-- A node reaches a union exactly when it reaches at least one of the two sets. -/
+theorem reach_or {Q' : α → Prop} : Reach R x (fun y => Q y ∨ Q' y) ↔
+    Reach R x Q ∨ Reach R x Q' := by
+  simp only [Reach, and_or_left, exists_or]
+
+/-- A path to a singleton ends at its only member. -/
+theorem reach_single : Reach R x (fun u => u = y) ↔ ReflTransGen R x y := by simp [Reach]
+
+end SI.Front
+
 end IsolationMonitoring

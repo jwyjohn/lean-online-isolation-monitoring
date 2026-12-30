@@ -62,9 +62,14 @@ theorem time_valid (F : Times d m) : (timeSchedule F).Valid := by
   · intro _ _ _ _ _ he
     contradiction
 
-private theorem time_path (F : Times d m) (v : Fin (d-1)) (i j : Fin m) :
+/-- In a graph that contains the direct dependencies and preserves the order of
+positive indices along paths, the path test recovers a cut of the selected time. -/
+theorem time_path (F : Times d m) {R : TxnId → TxnId → Prop}
+    (step : ∀ {x y}, (ofTrace (timeSchedule F).trace).toAbs.rel x y → R x y)
+    (mono : ∀ {x y : TxnId}, 0 < x.idx → TransGen R x y → x.idx ≤ y.idx)
+    (v : Fin (d-1)) (i j : Fin m) :
     let A := timeSchedule F
-    ReflTransGen (graph A.trace) (A.pos i (v.val+1)) (A.pos (m+j.val) (v.val+1)) ↔
+    ReflTransGen R (A.pos i (v.val+1)) (A.pos (m+j.val) (v.val+1)) ↔
       i.val < (F v j).val := by
   let A := timeSchedule F
   let x := A.pos i (v.val+1)
@@ -89,21 +94,12 @@ private theorem time_path (F : Times d m) (v : Fin (d-1)) (i j : Fin m) :
   · intro hp
     rcases reflTransGen_iff_eq_or_transGen.mp hp with he | hp
     · exact (congrArg TxnId.idx he.symm).le
-    · exact ((time_valid F).local_path (by intros; contradiction) hx hp).2.le
+    · exact mono hx hp
   · intro h
     rcases lt_or_eq_of_le h with ht | ht
-    · exact .single (Or.inl (Or.inl ⟨rfl,ht,hy⟩))
-    · change ReflTransGen (graph A.trace) x y
+    · exact .single (step (Or.inl ⟨rfl,ht,hy⟩))
+    · change ReflTransGen R x y
       rw [show x = y from congrArg₂ TxnId.mk rfl ht]
-
-/-- The tests `i < a` for all `i < m` determine a number from `0` through `m`. -/
-theorem cut_unique {a b : Fin (m+1)}
-    (h : ∀ i : Fin m, i.val < a.val ↔ i.val < b.val) : a = b := by
-  apply Fin.ext
-  rcases lt_trichotomy a.val b.val with he | he | he
-  · exact (Nat.lt_irrefl _ ((h ⟨a,by omega⟩).mpr he)).elim
-  · exact he
-  · exact (Nat.lt_irrefl _ ((h ⟨b,by omega⟩).mp he)).elim
 
 /-- For different choices of times, two reads in session 1 separate the inputs
 for SI on `Admissible.updateStale d`. -/
@@ -116,21 +112,32 @@ theorem distinguishable_times {F G : Times d m} (hne : F ≠ G) :
   apply cut_unique
   intro i
   have hv : v.val+1 < d := by omega
-  exact (time_path F v i j).symm.trans (((time_valid F).agree (time_valid G) hn
+  have path (A : Times d m) := time_path A (R := graph (timeSchedule A).trace) Or.inl
+    (fun hx hp => ((time_valid A).local_path (by intros; contradiction) hx hp).2.le) v i j
+  exact (path F).symm.trans (((time_valid F).agree (time_valid G) hn
     (k := i.val) (v := v.val) (u := m+j.val) (b := v.val+1)
-    (by omega) hv hv (by omega) hv hv).trans (time_path G v i j))
+    (by omega) hv hv (by omega) hv hv).trans (path G))
+
+/-- If level `I` separates different choices of times, their count gives a bit
+bound on `SI.Within d K V S` for all checkers correct for `I` on `updateStale d`. -/
+theorem needsBits_times_of {I : Level} (hk : 2*m ≤ K) (hs : 1 ≤ S) (hv : d ≤ V)
+    (sep : ∀ {F G : Times d m}, F ≠ G → Distinguishable I (Admissible.updateStale d)
+      (timeSchedule F).trace (timeSchedule G).trace) :
+    NeedsBits I (Admissible.updateStale d) (SI.Within d K V S)
+      ((d-1)*m*Nat.log 2 (m+1)) := by
+  apply NeedsBits.of_distinguishable_card (fun F : Times d m => (timeSchedule F).trace)
+  · exact fun F => ⟨(time_valid F).within.1,(timeSchedule F).names.mono hs hk hv⟩
+  · exact fun _ _ => sep
+  · simp only [Times,Fintype.card_fun,Fintype.card_fin]
+    rw [← Nat.pow_mul, Nat.mul_comm ((d-1)*m),Nat.mul_comm m, Nat.pow_mul]
+    exact Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (Nat.succ_ne_zero m)) _
 
 /-- With one session, `2*m` keys and `d` values available, the choices of write times
 give this bit bound on `SI.Within d K V S` for all checkers correct for SI on
 `Admissible.updateStale d`. -/
 theorem needsBits_times (d m K V S : ℕ) (hk : 2*m ≤ K) (hs : 1 ≤ S) (hv : d ≤ V) :
     NeedsBits .si (Admissible.updateStale d) (SI.Within d K V S)
-      ((d-1)*m*Nat.log 2 (m+1)) := by
-  apply NeedsBits.of_distinguishable_card (fun F : Times d m => (timeSchedule F).trace)
-  · exact fun F => ⟨(time_valid F).within.1,(timeSchedule F).names.mono hs hk hv⟩
-  · exact fun _ _ => distinguishable_times
-  · simp only [Times,Fintype.card_fun,Fintype.card_fin]
-    rw [← Nat.pow_mul, Nat.mul_comm ((d-1)*m),Nat.mul_comm m, Nat.pow_mul]
-    exact Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (Nat.succ_ne_zero m)) _
+      ((d-1)*m*Nat.log 2 (m+1)) :=
+  needsBits_times_of hk hs hv distinguishable_times
 
 end IsolationMonitoring.SI.Front

@@ -231,6 +231,17 @@ theorem reads_spec {α : Type} (ks : List α) (key val : α → ℕ) :
   | cons k ks ih =>
     simp [Txn.intConsAux, Txn.extReadsAux, Op.writeKey?, ih.2.1, ih.2.2]
 
+/-- Reads followed by one write give a consistent transaction. Each read is external.
+The final operation gives the only written key and its value. -/
+theorem read_write_spec [DecidableEq ν] (xs : List (κ × ν)) (k : κ) (r : ν) :
+    let t : Txn κ ν := ⟨(xs.map fun p => .read p.1 p.2) ++ [.write k r]⟩
+    t.writeKeys = [k] ∧ t.lastWrite k = some r ∧ t.IntConsistent ∧ t.extReads = xs := by
+  simp only [Txn.writeKeys, Txn.lastWrite, Txn.IntConsistent, Txn.extReads]
+  induction xs with
+  | nil => simp [Op.writeKey?, Txn.bufAux, Txn.intConsAux, Txn.extReadsAux]
+  | cons p xs ih =>
+    exact ⟨ih.1, ih.2.1, ih.2.2.1, congrArg (p :: ·) ih.2.2.2⟩
+
 end Txn
 
 end IsolationMonitoring

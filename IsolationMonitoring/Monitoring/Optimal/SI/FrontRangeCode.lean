@@ -144,9 +144,6 @@ def chainBits (d K V S L : ℕ) : ℕ :=
 
 private theorem chain_card (d K V S L : ℕ) :
     Fintype.card (Option (ChainCode d K V S L)) ≤ 2 ^ chainBits d K V S L := by
-  have pow (n m : ℕ) : n ^ m ≤ 2 ^ (m * Nat.clog 2 n) := by
-    rw [Nat.mul_comm m, Nat.pow_mul]
-    exact Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two _) _
   unfold chainBits
   rw [Fintype.card_option, Nat.pow_succ, Nat.mul_two]
   refine Nat.add_le_add ?_ (Nat.two_pow_pos _)
@@ -154,7 +151,9 @@ private theorem chain_card (d K V S L : ℕ) :
     Fintype.card_fin, Fintype.card_sum, Fintype.card_set]
   rw [← Nat.pow_mul, Nat.mul_comm (2*L), Nat.pow_add, Nat.pow_add, Nat.pow_add,
     ← Nat.mul_assoc, ← Nat.mul_assoc]
-  exact Nat.mul_le_mul_right _ (Nat.mul_le_mul (Nat.mul_le_mul (pow _ _) (pow _ _)) (pow _ _))
+  exact Nat.mul_le_mul_right _ (Nat.mul_le_mul
+    (Nat.mul_le_mul (pow_le_two_pow_clog _ _) (pow_le_two_pow_clog _ _))
+    (pow_le_two_pow_clog _ _))
 
 /-- Let `0 < L` and `K * d ≤ S * L`. On each successful run on `SI.Within d K V S`,
 let `g` give a state that satisfies `Fits d K U S` with the same lags and window lengths.
