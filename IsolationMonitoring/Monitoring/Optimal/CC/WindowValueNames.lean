@@ -32,10 +32,8 @@ abbrev Place (K p : ℕ) := Fin K × Fin p
 /-- One session per position. -/
 def session (i : Place K p) := Subsets.writer i
 
-/-- Zero is the extra value of the second round. -/
-def digit : Option (Fin R) → Fin (R + 1)
-  | none => 0
-  | some u => u.succ
+/-- Digit zero selects the extra value in each block for the second round. -/
+def digit : Option (Fin R) → Fin (R + 1) := (finSuccEquiv R).symm
 
 /-- Each position uses a separate block of values on its key. -/
 def name (i : Place K p) (v : Option (Fin R)) : Version :=
@@ -52,10 +50,8 @@ private theorem name_inj {i j : Place K p} {v w : Option (Fin R)}
     (he : name i v = name j w) : i = j ∧ v = w := by
   obtain ⟨hk, hn⟩ := Prod.mk.inj he
   have h : (i.2, digit v) = (j.2, digit w) := finProdFinEquiv.injective (Fin.ext hn)
-  refine ⟨Prod.ext (Fin.ext hk) (Prod.mk.inj h).1, ?_⟩
-  have hd := congrArg Fin.val (Prod.mk.inj h).2
-  cases v <;> cases w <;> simp [digit] at hd ⊢
-  exact Fin.ext hd
+  exact ⟨Prod.ext (Fin.ext hk) (Prod.mk.inj h).1,
+    (finSuccEquiv R).symm.injective (Prod.mk.inj h).2⟩
 
 private theorem written_iff {y : Place K p → Option (Fin R)} {a : Version} :
     (∃ e ∈ round y, e.txn.lastWrite a.1 = some a.2) ↔ ∃ i, a = name i (y i) := by
@@ -213,9 +209,10 @@ private theorem fresh_read (hd : 2 * p ≤ d) (hg : Good d (both x y) g)
   rw [List.take_of_length_le bound]
   exact (occurs i v).mpr hv
 
-/-- In two inputs with fresh second rounds, the same value occurs at the same
-position in opposite rounds. For `2 * p ≤ d`, a common read in the writer session
-is admissible on both inputs. It succeeds only for the second round. -/
+/-- Suppose two inputs have fresh second rounds. A value occurs at the same
+position in opposite rounds. For `2 * p ≤ d`, the inputs are distinguishable
+for CC on `Admissible.stale d`. The proof uses a read in the writer session.
+The read succeeds only on the input that writes this value in the second round. -/
 theorem separate {z : Place K p → Fin R} {v : Place K p → Option (Fin R)}
     (hd : 2 * p ≤ d) (h : Fresh x y) (h' : Fresh z v)
     (i : Place K p) (hi : y i = some (z i)) :
@@ -237,9 +234,9 @@ theorem separate {z : Place K p → Fin R} {v : Place K p → Option (Fin R)}
 
 /-- Use two rounds on `K` keys with `p` positions per key and one session per
 position. Assume `K * p = 2 * q ≤ B`, `B > 0`, `2 * p ≤ d`, `K * p ≤ S`
-and `p * (B ^ 4 + 1) ≤ V`. Each checker correct for CC on all of
-`Admissible.stale d` needs at least `B ^ q` codes for the admissible inputs
-with `NamesBelow S K V`. -/
+and `p * (B ^ 4 + 1) ≤ V`. Take any checker correct for CC on all of
+`Admissible.stale d`. Each `b`-bit code for its states on admissible inputs
+with `NamesBelow S K V` must satisfy `B ^ q ≤ 2 ^ b`. -/
 theorem needsBits_rounds {q B : ℕ} (he : K * p = 2 * q) (hb : K * p ≤ B)
     (hp : 0 < B) (hd : 2 * p ≤ d) (hs : K * p ≤ S) (hv : p * (B ^ 4 + 1) ≤ V)
     {C : OnlineChecker ℕ ℕ} (hm : C.Monitors .cc (Admissible.stale d)) {b : ℕ}

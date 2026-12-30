@@ -156,11 +156,13 @@ private theorem codes (hb : 0 < B) (U : Finset J) (hu : q ≤ U.card)
   exact (Nat.pow_le_pow_right hb hu).trans (by
     simpa using Fintype.card_le_of_injective _ hg)
 
-/-- There are `2 * q ≤ B` coordinates and `B ^ 4` first values at each coordinate.
+/-- Assume `0 < B` and `2 * q ≤ B`. Each of the `2 * q` coordinates has
+`B ^ 4` possible first values.
 Let `f` and `g` encode the states after the first and second rounds in `Fin M`.
 Assume equal first codes give equal final codes for each common fresh second round.
-If a second value in one input is a first value at that coordinate in another
-input, assume the final codes differ. Then the codes need at least `B ^ q` indices. -/
+Take two inputs with fresh second rounds. If a second value of one equals a first
+value of the other at the same coordinate, assume their final codes differ.
+Then the codes need at least `B ^ q` indices. -/
 theorem count_rounds (hj : Fintype.card J = 2 * q) (hb : Fintype.card J ≤ B)
     (hp : 0 < B) (f : (J → Fin (B ^ 4)) → Fin M)
     (g : (J → Fin (B ^ 4)) → (J → Option (Fin (B ^ 4))) → Fin M)

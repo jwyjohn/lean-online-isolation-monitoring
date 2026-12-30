@@ -11,8 +11,9 @@ The tag count controls the table size. For very large `V`, the names of the
 live versions can cost more than the table. Two rounds of writes give a lower
 bound for this cost. The maximum of the two lower bounds is `valueBits`.
 `valueBits_eq_tags` gives a range where the tag count alone suffices.
+Fix `d ≥ 2`, `K ≥ 3` and `S ≥ 2 * tagWriters d K`. Then
 `exists_needsBits_values` shows that the bit count grows without bound with
-the value limit even when the other three limits stay fixed.
+the value limit.
 
 `tightBits_values` and `tightBits_values_fixed` have factor 521 and no additive
 term. They compare the window checker with each checker correct for CC on all

@@ -6,9 +6,10 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowValueTags
 /-!
 # CC bounds from the window size to the number of source versions
 
-For `d ≤ V ≤ (K / 3) * (d - 1)`, the compact code at depth `V` gives the upper
-bound in `tightBits_between`. The lower bound has one independent choice for
-each value, target key and available reader index. The factor is 66.
+Assume `3 ≤ K`, `2 ≤ d ≤ V ≤ (K / 3) * (d - 1)` and `2 * valueWriters d K V ≤ S`.
+The compact code at depth `V` gives the upper bound in `tightBits_between`.
+The lower bound has one independent choice for each value, target key and
+available reader index. The factor is 66.
 
 `valueTags_scale` compares the tag count with `K * min V (K * d) * S`.
 For larger value limits the direct window code bounds the table size.
@@ -23,12 +24,15 @@ open OnlineChecker
 
 variable {d K V S : ℕ}
 
+/-- For `d ≥ 2` and `K ≥ 3`, ten times the source count bounds `K * d`. -/
 theorem depth_le_sources (hd : 2 ≤ d) (hk : 3 ≤ K) :
     K * d ≤ 10 * (K / 3 * (d - 1)) := by
   calc
     _ ≤ 5 * (K / 3) * (2 * (d - 1)) := Nat.mul_le_mul (by omega) (by omega)
     _ = _ := by ring
 
+/-- For `K ≥ 3` and `2 ≤ d ≤ V`, the tag count is positive if the session
+limit is at least twice the number of reserved writer indices. -/
 theorem valueTags_pos (hd : 2 ≤ d) (hk : 3 ≤ K) (hv : d ≤ V)
     (hs : 2 * valueWriters d K V ≤ S) : 0 < valueTags d K V S := by
   have hm : 0 < K / 3 := by omega

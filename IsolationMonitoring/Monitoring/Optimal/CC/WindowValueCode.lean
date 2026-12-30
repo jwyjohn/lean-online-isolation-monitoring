@@ -6,12 +6,14 @@ public import IsolationMonitoring.Monitoring.Optimal.CC.WindowCompact
 # A code for CC windows from a larger window
 
 On inputs in `Admissible.stale d`, the state at any depth at least `d` determines
-the state at depth `d`. The function `narrow` restricts the cells, the version rows
-and the sources. It keeps paths to versions outside the smaller window.
+the state at depth `d`. For `2 ≤ d`, `narrow` restricts the cells, version rows
+and sources. The retained marks can refer to paths that end outside the smaller
+window. For `d ≤ 1`, `narrow` returns the empty state.
 
 With keys below `K`, sessions below `S` and values below `V`, the checker at
 depth `V` admits the compact code on `Admissible.stale V`.
 `usesBits_values` transfers that bound to the original checker for `d ≤ V`.
+`usesBits_values_all` gives the same bit bound for all depths and name limits.
 -/
 
 @[expose] public section
@@ -20,8 +22,9 @@ namespace IsolationMonitoring.Optimal.CC.Window
 
 open ManyKeys Staleness
 
-/-- Keep cells of lag below `d` and restrict the rows and sources to these cells.
-Depth zero or one has a single reachable state on admissible inputs. -/
+/-- For `2 ≤ d`, keep cells of lag below `d`. Keep all session rows.
+Restrict the version rows and sources to the retained cells.
+For `d ≤ 1`, return `State.empty`. -/
 def narrow (d : ℕ) (σ : State) : State :=
   if d ≤ 1 then State.empty else
     let C := σ.cells.filter fun p => p.2 < d
@@ -88,5 +91,12 @@ theorem usesBits_values (d K V S : ℕ) (hv : d ≤ V) :
   usesBits_of_window (C := windowChecker d) (Option.map (narrow d))
     (fun _ h => run_narrow hv h.1)
     ((usesBits_compact V K S).mono fun _ h => ⟨h.1.mono hv, h.2⟩)
+
+/-- For every depth and all name limits, `compactBits V K V S` bits suffice for
+the states of the window checker on `Admissible.stale d` with `NamesBelow S K V`. -/
+theorem usesBits_values_all (d K V S : ℕ) :
+    (windowChecker d).UsesBits (fun l => Admissible.stale d l ∧ NamesBelow S K V l)
+      (compactBits V K V S) :=
+  (le_total d V).elim (usesBits_values d K V S) (usesBits_compact_of_le d K V S)
 
 end IsolationMonitoring.Optimal.CC.Window

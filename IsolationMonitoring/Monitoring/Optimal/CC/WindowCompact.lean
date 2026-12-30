@@ -164,24 +164,49 @@ private theorem card_le (d K V S : ℕ) :
   have := Nat.two_pow_pos (K * d * Nat.clog 2 (V + 1) + (S + 2 * (K * d)) * (K * d))
   omega
 
-/-- On inputs in `Admissible.stale d` with `NamesBelow S K V` and at most `d`
-versions of each key, the original window states have a code of `compactBits d K V S`
-bits. The number of arrivals has no effect on the bound. -/
-theorem usesBits_all_versions (d K V S : ℕ) :
+private theorem fits_length {n : ℕ} (hw : Admissible.stale d l) (hn : NamesBelow S K V l)
+    (hl : ∀ k, (versions l k).length ≤ n) (hs : (windowChecker d).run l = some σ) :
+    Fits n K V S σ := by
+  have h := fits_run hw hn hs
+  refine ⟨?_, h.path⟩
+  intro k j v hm
+  refine ⟨(h.cell hm).1, ?_, (h.cell hm).2.2⟩
+  by_cases hd : d ≤ 1
+  · rw [run_small hd] at hs
+    obtain rfl := Option.some.inj hs
+    simp [State.empty] at hm
+  have ht := sim_run (by omega) hw
+  rw [hs] at ht
+  cases he : checker.run l with
+  | none => rw [he] at ht; exact False.elim ht
+  | some g =>
+    rw [he, Sim] at ht
+    exact (List.getElem?_eq_some_iff.mp ((ht.1 (k, v) j).mp hm).2).1.trans_le (hl k)
+
+private theorem compact_of_length (d K V S n : ℕ) (hnd : n ≤ d) :
     (windowChecker d).UsesBits (fun l => Admissible.stale d l ∧ NamesBelow S K V l ∧
-      ∀ k, (versions l k).length ≤ d) (compactBits d K V S) := by
-  have hc := card_le d K V S
+      ∀ k, (versions l k).length ≤ n) (compactBits n K V S) := by
+  have hc := card_le n K V S
   rw [← Fintype.card_fin (2 ^ _)] at hc
   obtain ⟨e⟩ := Function.Embedding.nonempty_of_card_le hc
-  refine ⟨fun o => e (Option.map (compactEncode d K V S) o), ?_⟩
+  refine ⟨fun o => e (Option.map (compactEncode n K V S) o), ?_⟩
   rintro l l' ⟨hw, hn, hl⟩ ⟨hw', hn', hl'⟩ he
   have h := e.injective he
   cases hs : (windowChecker d).run l <;> cases ht : (windowChecker d).run l' <;>
     rw [hs, ht] at h
   · cases h
   · cases h
-  · exact congrArg some (compactEncode_inj (fits_run hw hn hs) (fits_run hw' hn' ht)
-      (recoverable_run hw hl hs) (recoverable_run hw' hl' ht) (Option.some.inj h))
+  · exact congrArg some (compactEncode_inj (fits_length hw hn hl hs)
+      (fits_length hw' hn' hl' ht) (recoverable_run hw (fun k => (hl k).trans hnd) hs)
+      (recoverable_run hw' (fun k => (hl' k).trans hnd) ht) (Option.some.inj h))
+
+/-- On inputs in `Admissible.stale d` with `NamesBelow S K V` and at most `d`
+versions of each key, the original window states have a code of `compactBits d K V S`
+bits. The number of arrivals has no effect on the bound. -/
+theorem usesBits_all_versions (d K V S : ℕ) :
+    (windowChecker d).UsesBits (fun l => Admissible.stale d l ∧ NamesBelow S K V l ∧
+      ∀ k, (versions l k).length ≤ d) (compactBits d K V S) :=
+  compact_of_length d K V S d le_rfl
 
 private theorem length_le_values (hd : (ofTrace l).Differentiated)
     (hn : NamesBelow S K V l) (k : ℕ) : (versions l k).length ≤ V := by
@@ -191,14 +216,21 @@ private theorem length_le_values (hd : (ofTrace l).Differentiated)
   obtain ⟨a, ha, he⟩ := mem_versions.mp (List.mem_toFinset.mp hv)
   exact Finset.mem_range.mpr (hn.of_lastWrite ha he).2
 
+/-- For `V ≤ d`, each key has at most `V` versions on inputs in `Admissible.stale d`
+with `NamesBelow S K V`. The compact code needs only `V` positions per key. -/
+theorem usesBits_compact_of_le (d K V S : ℕ) (hv : V ≤ d) :
+    (windowChecker d).UsesBits (fun l => Admissible.stale d l ∧ NamesBelow S K V l)
+      (compactBits V K V S) :=
+  (compact_of_length d K V S V hv).mono fun _ h =>
+    ⟨h.1, h.2, length_le_values h.1.1.1 h.2⟩
+
 /-- For the full class of inputs in `Admissible.stale d` with `NamesBelow S K d`,
 differentiation limits each key to `d` versions. Thus `compactBits d K d S` bits
 suffice for the reached states of the window checker. -/
 theorem usesBits_compact (d K S : ℕ) :
     (windowChecker d).UsesBits (fun l => Admissible.stale d l ∧ NamesBelow S K d l)
       (compactBits d K d S) :=
-  (usesBits_all_versions d K d S).mono fun _ h =>
-    ⟨h.1, h.2, length_le_values h.1.1.1 h.2⟩
+  usesBits_compact_of_le d K d S le_rfl
 
 /-! ### A single machine for different window sizes -/
 
