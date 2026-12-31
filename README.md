@@ -1281,7 +1281,7 @@ of the state of <code>Optimal.SI.OneKey.checker</code>.</td>
 <code>stale d</code> with values below <code>V</code> and sessions below <code>S</code>)
 the states use <code>bits d V S</code> bits. This number is
 <code>1 + (4 * d + 3 * S) * clog 2 (V + 1) + S * clog 2 (S + 1) + (d + S) ^ 2</code>.
-No lower bound in bits for one key.</td>
+No lower bound in bits for the key type <code>Unit</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -1318,10 +1318,15 @@ all of `updateStale 2`.
   (`Optimal.SI.ChainWindow.usesBits`). This number is
   `1 + (4 * d + 3 * S) * Nat.clog 2 (V + 1) + S * Nat.clog 2 (S + 1) + (d + S) ^ 2`.
   The limit `V` occurs only in the logarithm. An input of this class has at most `V`
-  versions, because no value is written two times. The library gives no lower bound
-  in bits for one key and no exactness theorem for this checker. The lower bound
-  `V - 1` of `Optimal.Blind.Narrow.needsBits_narrow` needs three or more keys of type `ℕ`.
-  No theorem compares the two results.
+  versions, because no value is written two times. The library gives no exactness
+  theorem for this checker and no lower bound in bits for the key type `Unit`.
+  For keys of type `ℕ`, two lower bounds apply to the inputs with key 0 only (key
+  limit `K = 1`). Let the level be SI or SER, `2 ≤ d`, `2 ≤ V` and `1 ≤ S`. Let a checker
+  be correct on all of `stale d`, and let it have a code of `b` bits on the inputs of
+  `stale d` with `NamesBelow S 1 V`. Then `(Nat.clog 2 V + 1) / 2 ≤ b`
+  (`Optimal.Blind.needsBits_values`) and `min d V * Nat.clog 2 (V + 1) ≤ 353 * b`
+  (`Optimal.Blind.window_le_bits`). These checkers must be correct also on inputs with
+  more keys. No theorem compares these bounds with `Optimal.SI.ChainWindow.bits`.
 - The proofs for `Optimal.SI.Many.siChecker` and `Optimal.SER.serChecker` require a read
   from an earlier writer for each overwrite. On `noBlindOverwrite` they give
   `monitors_noBlindOverwrite`, `exactRel_noBlindOverwrite` and `tightBits_noBlindOverwrite`.
