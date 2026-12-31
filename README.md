@@ -1335,7 +1335,9 @@ all of `updateStale 2`.
   (`Optimal.SI.ChainWindow.usesBits`). This number is
   `1 + (4 * d + 3 * S) * Nat.clog 2 (V + 1) + S * Nat.clog 2 (S + 1) + (d + S) ^ 2`.
   The limit `V` occurs only in the logarithm. An input of this class has at most `V`
-  versions, because no value is written two times. Let `2 ≤ d` and `1 ≤ S`. For each
+  versions: a version is the last write of a transaction, the versions of an input of
+  `Admissible.stale d` are different values, and each value is below `V`.
+  Let `2 ≤ d` and `1 ≤ S`. For each
   level from RA through SER, each checker with the key type `Unit` that is correct on
   all of `stale d` needs at least `(Nat.clog 2 V + 1) / 2` bits on `Within d V S`
   (`Optimal.SI.ChainWindow.needsBits_values`). For SI and SER,
