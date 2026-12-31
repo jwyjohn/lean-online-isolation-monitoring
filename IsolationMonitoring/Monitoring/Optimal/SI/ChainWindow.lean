@@ -6,10 +6,14 @@ public import IsolationMonitoring.Monitoring.Staleness.Basic
 /-!
 # A window restriction of the one-key chain checker
 
-This file defines a state restriction for the one-key chain checker. It keeps the newest
-versions in a window, the chain entries of these versions, the current entry of every session,
-the lengths of the window chains and the order on the interface roots. `checker` runs the chain
-step on the restricted state and restricts the result to the next window.
+This file defines a restricted state for the one-key chain checker.
+
+## Main definitions
+
+* `restrict` keeps the versions in a window and the entries of selected sessions.
+* `nextWindow` computes the newest version window after one arrival.
+* `State` stores the session list, the version window, and the restricted chain state.
+* `checker` runs the chain step on the restricted state and builds the next `State`.
 -/
 
 @[expose] public section
@@ -46,7 +50,7 @@ def tableSessions (S : List ℕ) (σ : Core ν) : Finmap (fun _ : ℕ => ν × �
   S.foldl (fun m s => (σ.cur s).elim m fun x => m.insert s x) ∅
 
 /-- Restrict a chain state to the versions in `W` and the sessions in `S`. -/
-def restrictCore (W : List ν) (S : List ℕ) (σ : Core ν) : Core ν :=
+def restrict (W : List ν) (S : List ℕ) (σ : Core ν) : Core ν :=
   let wr := windowRoots σ W
   let ir := interfaceRoots σ W S
   { versions := tableVersions W σ
@@ -54,15 +58,13 @@ def restrictCore (W : List ν) (S : List ℕ) (σ : Core ν) : Core ν :=
     pairs := σ.pairs.filter fun p => p.1 ∈ ir ∧ p.2 ∈ ir
     sessions := tableSessions S σ }
 
-/-- Restrict a chain state to the versions in `W` and the sessions in `S`. -/
-def Core.restrict (W : List ν) (S : List ℕ) (σ : Core ν) : Core ν :=
-  restrictCore W S σ
-
 /-- The next newest-first window after one arrival. -/
 def nextWindow (d : ℕ) (W : List ν) (a : Arrival Unit ν) : List ν :=
   ((a.txn.lastWrite ()).toList ++ W).take d
 
-/-- The state of the chain checker with its version window. -/
+/-- The state of the chain checker with its version window.
+
+The session list uses first-arrival order, so its order is part of the state. -/
 structure State where
   sessions : List ℕ
   window : List ν
@@ -77,7 +79,7 @@ def checker (d : ℕ) : OnlineChecker Unit ν where
     let S := if a.sid ∈ p.sessions then p.sessions else a.sid :: p.sessions
     let W := nextWindow d p.window a
     (p.core.step a).map fun τ =>
-      ⟨S, W, Core.restrict W S τ⟩
+      ⟨S, W, restrict W S τ⟩
   verdict o := o.isSome
 
 end IsolationMonitoring.Optimal.SI.ChainWindow

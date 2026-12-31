@@ -516,6 +516,7 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | One-key chain checker with a window of `d` versions | `Optimal.SI.ChainWindow.checker` |
 | On `stale d`, its state restricts the chain state | `Optimal.SI.ChainWindow.run_eq_restrict` |
 | Its correctness for SI and SER on `stale d` | `Optimal.SI.ChainWindow.monitors` |
+| Numbers of entries of its state on `stale d` | `Optimal.SI.ChainWindow.state_size` |
 | Counts of operations, transactions, session slots and distinct keys | `Params`, `History.params` |
 | One constant `c` gives `f p ≤ c * (g p + 1)` for every `p` | `BoundedBy f g` |
 
@@ -1271,7 +1272,10 @@ For <code>1 ≤ K</code>, <code>bounds</code> gives the second checker a code of
 (<code>Optimal.SI.ChainWindow.monitors</code>)</td>
 <td>No exactness theorem. <code>run_eq_restrict</code> gives the state as a restriction
 of the state of <code>Optimal.SI.OneKey.checker</code>.</td>
-<td>No bit bound.</td>
+<td>No bit bound. <code>Optimal.SI.ChainWindow.state_size</code> bounds the numbers of
+entries: at most <code>d</code> version entries, at most <code>d</code> chain ends, and
+at most <code>(d + n) ^ 2</code> pairs of the order, where <code>n</code> is the length
+of the session list of the state.</td>
 </tr>
 </tbody>
 </table>
@@ -1292,14 +1296,18 @@ all of `updateStale 2`.
 - The one-key checkers and the CC checker for many keys are exact on `noLateWriter`.
   On `writerFirst` they give `monitors_writerFirst` and `exactRel_writerFirst`.
 - After an accepted input, the state of `Optimal.SI.OneKey.checker` has an entry for each
-  version of the input (`state_size`).
+  version of the input (`Optimal.SI.OneKey.state_size`).
   `Optimal.SI.ChainWindow.checker d` runs the same step on a part of this state: the
   last `d` values, their chain entries, the lengths of their chains, the current entry
   of each session, and the order between the chains of these entries. On
   `Admissible.stale d`, its state is this part of the state of the full checker
   (`Optimal.SI.ChainWindow.run_eq_restrict`), and it is correct for SI and SER
   (`Optimal.SI.ChainWindow.monitors`). This set permits blind overwrites. The key type
-  is `Unit`. The library gives no bit bound and no exactness theorem for this checker.
+  is `Unit`. After an accepted input of this set, the state has at most `d` version
+  entries, at most `d` chain ends, and at most `(d + n) ^ 2` pairs of the order, where
+  `n` is the length of the session list of the state
+  (`Optimal.SI.ChainWindow.state_size`). The library gives no bit bound and no exactness
+  theorem for this checker.
 - The proofs for `Optimal.SI.Many.siChecker` and `Optimal.SER.serChecker` require a read
   from an earlier writer for each overwrite. On `noBlindOverwrite` they give
   `monitors_noBlindOverwrite`, `exactRel_noBlindOverwrite` and `tightBits_noBlindOverwrite`.

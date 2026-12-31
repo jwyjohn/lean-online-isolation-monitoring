@@ -6,8 +6,15 @@ public import IsolationMonitoring.Monitoring.Optimal.SI.ChainCorrect
 /-!
 # Correctness of the chain checker with a version window
 
-This file proves the query equations for a restricted chain state. It then uses these equations
-to relate the window checker to the full one-key chain checker on stale inputs.
+This file proves the query equations for a restricted chain state.
+
+## Main statements
+
+* `restrict_ver`, `restrict_cur`, `restrict_len` and `restrict_before` describe the tables.
+* `step_isSome` compares one restricted step with one full step.
+* `sessionIds` and `expectedState` describe the state reached by the full checker.
+* `run_eq_restrict` proves the state equation on stale inputs.
+* `monitors` proves correctness on stale inputs for levels at least SI.
 -/
 
 @[expose] public section
@@ -119,43 +126,43 @@ private theorem tableSessions_lookup (S : List ℕ) (σ : Core ν) (s : ℕ) :
 
 /-- The restricted state keeps the version entries in the window. -/
 theorem restrict_ver (W : List ν) (S : List ℕ) (σ : Core ν) (v : ν) :
-    (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).ver v =
+    (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).ver v =
       if v ∈ W then σ.ver v else none := by
-  simp [IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict, restrictCore, Core.ver,
+  simp [IsolationMonitoring.Optimal.SI.ChainWindow.restrict, restrict, Core.ver,
     tableVersions_lookup]
 
 /-- The restricted state keeps the current entries of the selected sessions. -/
 theorem restrict_cur (W : List ν) (S : List ℕ) (σ : Core ν) (s : ℕ) :
-    (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).cur s =
+    (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).cur s =
       if s ∈ S then σ.cur s else none := by
-  simp [IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict, restrictCore, Core.cur,
+  simp [IsolationMonitoring.Optimal.SI.ChainWindow.restrict, restrict, Core.cur,
     tableSessions_lookup]
 
 /-- The restricted state keeps the length of each chain root in the window. -/
 theorem restrict_len (W : List ν) (S : List ℕ) (σ : Core ν) (r : ν) :
-    (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).len r =
+    (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).len r =
       if r ∈ windowRoots σ W then σ.len r else 0 := by
   by_cases hr : r ∈ windowRoots σ W
   · cases he : σ.ends.lookup r <;>
-      simp [IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict, restrictCore, Core.len,
+      simp [IsolationMonitoring.Optimal.SI.ChainWindow.restrict, restrict, Core.len,
         tableEnds_lookup, hr]
   · cases he : σ.ends.lookup r <;>
-      simp [IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict, restrictCore, Core.len,
+      simp [IsolationMonitoring.Optimal.SI.ChainWindow.restrict, restrict, Core.len,
         tableEnds_lookup, hr]
 
 /-- The restricted order is the full order on interface roots. -/
 theorem restrict_before (W : List ν) (S : List ℕ) (σ : Core ν) (p q : ν) :
-    (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).before p q =
+    (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).before p q =
       if p ∈ interfaceRoots σ W S ∧ q ∈ interfaceRoots σ W S then
         σ.before p q else false := by
   by_cases hp : p ∈ interfaceRoots σ W S <;>
     by_cases hq : q ∈ interfaceRoots σ W S <;>
-      simp [IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict, restrictCore, Core.before, hp,
+      simp [IsolationMonitoring.Optimal.SI.ChainWindow.restrict, restrict, Core.before, hp,
         hq]
 
 private theorem restrict_lt (W : List ν) (S : List ℕ) (σ : Core ν) (x y : ν × ℕ)
     (hx : x.1 ∈ interfaceRoots σ W S) (hy : y.1 ∈ interfaceRoots σ W S) :
-    (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).lt x y = σ.lt x y := by
+    (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).lt x y = σ.lt x y := by
   by_cases h : x.1 = y.1
   · simp [OneKey.Core.lt, h]
   · simp [OneKey.Core.lt, h, restrict_before W S σ x.1 y.1, hx, hy]
@@ -174,7 +181,7 @@ private theorem filterMap_congr {α β : Type} (f g : α → Option β) (xs : Li
 /-- A restricted state resolves each read whose value is in the window. -/
 theorem restrict_readEntries (W : List ν) (S : List ℕ) (σ : Core ν)
     (a : Arrival Unit ν) (ha : ∀ kv ∈ a.txn.extReads, kv.2 ∈ W) :
-    (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).readEntries a =
+    (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).readEntries a =
       σ.readEntries a := by
   unfold OneKey.Core.readEntries
   apply filterMap_congr
@@ -251,15 +258,15 @@ private theorem readRoot_interface (W : List ν) (S : List ℕ) (σ : Core ν)
 
 private theorem restrict_cur_eq (W : List ν) (S : List ℕ) (σ : Core ν) {s : ℕ}
     (hs : s ∈ S) :
-    (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).cur s = σ.cur s := by
+    (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).cur s = σ.cur s := by
   simp [restrict_cur W S σ s, hs]
 
 private theorem restrict_blocked (W : List ν) (S : List ℕ) (σ : Core ν) {s : ℕ}
     (hcur : ∀ _hs : s ∉ S, σ.cur s = none) {a : Arrival Unit ν} {y : ν × ℕ}
     (ha : ∀ kv ∈ a.txn.extReads, kv.2 ∈ W) (hy : y ∈ σ.readEntries a) :
-    (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).blocked s y =
+    (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).blocked s y =
       σ.blocked s y := by
-  have hce : (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).cur s =
+  have hce : (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).cur s =
       σ.cur s := by
     by_cases hs : s ∈ S
     · exact restrict_cur_eq W S σ hs
@@ -277,14 +284,14 @@ private theorem restrict_blocked (W : List ν) (S : List ℕ) (σ : Core ν) {s 
 
 private theorem restrict_before_support (W : List ν) (S : List ℕ) (σ : Core ν)
     {p q : ν} (h :
-      (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).before p q = true) :
+      (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).before p q = true) :
     p ∈ interfaceRoots σ W S ∧ q ∈ interfaceRoots σ W S := by
   rw [restrict_before W S σ p q] at h
   by_cases hp : p ∈ interfaceRoots σ W S <;>
     by_cases hq : q ∈ interfaceRoots σ W S <;> simp [hp, hq] at h ⊢
 
 private theorem restrict_before_iff (W : List ν) (S : List ℕ) (σ : Core ν) (p q : ν) :
-    (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).before p q = true ↔
+    (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).before p q = true ↔
       p ∈ interfaceRoots σ W S ∧ q ∈ interfaceRoots σ W S ∧ σ.before p q = true := by
   rw [restrict_before W S σ p q]
   by_cases hp : p ∈ interfaceRoots σ W S <;>
@@ -293,9 +300,9 @@ private theorem restrict_before_iff (W : List ν) (S : List ℕ) (σ : Core ν) 
 private theorem restrict_join_support (W : List ν) (S : List ℕ) (σ : Core ν)
     {s : ℕ} {r p q : ν}
     (hr : r ∈ interfaceRoots σ W S)
-    (hc : ∀ x, (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).cur s =
+    (hc : ∀ x, (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).cur s =
       some x → x.1 ∈ interfaceRoots σ W S)
-    (h : (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).join s r p q = true) :
+    (h : (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).join s r p q = true) :
     p ∈ interfaceRoots σ W S ∧ q ∈ interfaceRoots σ W S := by
   rcases OneKey.Core.join_iff.mp h with h | ⟨x, hx, hne, hp, hq⟩
   · exact restrict_before_support W S σ h
@@ -311,10 +318,10 @@ private theorem restrict_join_support (W : List ν) (S : List ℕ) (σ : Core ν
 private theorem restrict_join (W : List ν) (S : List ℕ) (σ : Core ν) {s : ℕ} {r p q : ν}
     (hr : r ∈ interfaceRoots σ W S) (hp : p ∈ interfaceRoots σ W S)
     (hq : q ∈ interfaceRoots σ W S)
-    (hcur : (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).cur s =
+    (hcur : (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).cur s =
       σ.cur s)
     (hcurRoot : ∀ x, σ.cur s = some x → x.1 ∈ interfaceRoots σ W S) :
-    (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).join s r p q =
+    (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).join s r p q =
       σ.join s r p q := by
   apply Bool.eq_iff_iff.mpr
   constructor
@@ -337,7 +344,7 @@ private theorem restrict_join (W : List ν) (S : List ℕ) (σ : Core ν) {s : �
     rcases OneKey.Core.join_iff.mp h with h | ⟨x, hx, hne, hp', hq'⟩
     · have hh := (restrict_before_iff W S σ p q).mpr ⟨hp, hq, h⟩
       exact OneKey.Core.join_iff.mpr (Or.inl hh)
-    · have hx' : (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).cur s =
+    · have hx' : (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).cur s =
           some x := hcur ▸ hx
       apply OneKey.Core.join_iff.mpr
       refine Or.inr ⟨x, hx', hne, ?_, ?_⟩
@@ -364,8 +371,8 @@ private theorem restrict_congr (W : List ν) (S : List ℕ) (σ τ : Core ν)
     (hlen : ∀ r, r ∈ windowRoots σ W → σ.ends.lookup r = τ.ends.lookup r)
     (hbefore : ∀ p q, p ∈ interfaceRoots σ W S → q ∈ interfaceRoots σ W S →
       σ.before p q = τ.before p q) :
-    IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ =
-      IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S τ := by
+    IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ =
+      IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S τ := by
   have hwr : windowRoots σ W = windowRoots τ W := by
     unfold windowRoots
     have hfilter : W.filterMap σ.ver = W.filterMap τ.ver :=
@@ -427,14 +434,14 @@ private theorem not_interface_of_fresh (W : List ν) (S : List ℕ) (σ : Core �
 
 private theorem restrict_before_fresh (W : List ν) (S : List ℕ) (σ : Core ν)
     (hσ : σ.WF) {c p : ν} (hc : σ.ver c = none) :
-    (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).before c p = false := by
+    (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).before c p = false := by
   have hnot := not_interface_of_fresh W S σ hσ hc
   rw [restrict_before]
   simp [hnot]
 
 private theorem restrict_before_fresh' (W : List ν) (S : List ℕ) (σ : Core ν)
     (hσ : σ.WF) {c p : ν} (hc : σ.ver c = none) :
-    (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).before p c = false := by
+    (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).before p c = false := by
   have hnot := not_interface_of_fresh W S σ hσ hc
   rw [restrict_before]
   simp [hnot]
@@ -457,12 +464,12 @@ private theorem full_before_fresh' (σ : Core ν) (hσ : σ.WF) {c p : ν}
 
 private theorem restrict_join_newRoot (W : List ν) (S : List ℕ) (σ : Core ν)
     {s : ℕ} {c p q : ν} (hσ : σ.WF) (hc : σ.ver c = none)
-    (hcur : (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).cur s =
+    (hcur : (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).cur s =
       σ.cur s)
     (hcurRoot : ∀ x, σ.cur s = some x → x.1 ∈ interfaceRoots σ W S)
     (hp : p = c ∨ p ∈ interfaceRoots σ W S)
     (hq : q = c ∨ q ∈ interfaceRoots σ W S) :
-    (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).join s c p q =
+    (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).join s c p q =
       σ.join s c p q := by
   apply Bool.eq_iff_iff.mpr
   constructor
@@ -512,7 +519,7 @@ private theorem restrict_join_newRoot (W : List ν) (S : List ℕ) (σ : Core ν
           exact False.elim (Bool.noConfusion
             ((full_before_fresh' σ hσ hc).symm.trans hB))
         · exact (restrict_before_iff W S σ p q).mpr ⟨hp, hq, hB⟩
-    · have hR : (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).cur s =
+    · have hR : (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).cur s =
           some x := hcur.trans hx
       apply OneKey.Core.join_iff.mpr
       refine Or.inr ⟨x, hR, hne, ?_, ?_⟩
@@ -538,14 +545,14 @@ private theorem restrict_newRoot (W : List ν) (S : List ℕ) (W' : List ν) (S'
     (σ : Core ν) {s : ℕ} {c : ν} (hσ : σ.WF) (hc : σ.ver c = none)
     (hW' : ∀ v, v ∈ W' → v = c ∨ v ∈ W)
     (hS' : ∀ t, t ∈ S' → t = s ∨ t ∈ S)
-    (hcur : ∀ t, (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).cur t =
+    (hcur : ∀ t, (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).cur t =
       σ.cur t)
     (hcurRoot : ∀ x, σ.cur s = some x → x.1 ∈ interfaceRoots σ W S) :
-    IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W' S'
-        ((IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).newRoot s c) =
-      IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W' S'
+    IsolationMonitoring.Optimal.SI.ChainWindow.restrict W' S'
+        ((IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).newRoot s c) =
+      IsolationMonitoring.Optimal.SI.ChainWindow.restrict W' S'
         (σ.newRoot s c) := by
-  let R := IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ
+  let R := IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ
   apply restrict_congr (W := W') (S := S') (R.newRoot s c) (σ.newRoot s c)
   · intro v hv
     by_cases ev : v = c
@@ -579,7 +586,7 @@ private theorem restrict_newRoot (W : List ν) (S : List ℕ) (W' : List ν) (S'
       have hvσ : σ.ver v = some (r, i) := hver.symm.trans hvi
       have hrσ : r ∈ windowRoots σ W := windowRoot_of_ver W σ hvW hvσ
       have he : R.ends.lookup r = σ.ends.lookup r := by
-        simp [R, IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict, restrictCore,
+        simp [R, IsolationMonitoring.Optimal.SI.ChainWindow.restrict, restrict,
           tableEnds_lookup, hrσ]
       have er : r ≠ c := by
         intro e
@@ -628,16 +635,16 @@ private theorem restrict_newRoot (W : List ν) (S : List ℕ) (W' : List ν) (S'
 
 private theorem restrict_moved (W : List ν) (S : List ℕ) (σ : Core ν) {s : ℕ} {y : ν × ℕ}
     (hy : y.1 ∈ interfaceRoots σ W S)
-    (hcur : (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).cur s =
+    (hcur : (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).cur s =
       σ.cur s)
     (hcurRoot : ∀ x, σ.cur s = some x → x.1 ∈ interfaceRoots σ W S)
     (S' : List ℕ) (hS' : ∀ t, t ∈ S' → t = s ∨ t ∈ S)
     (hs : s ∈ S' ) :
-    IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S'
-        ((IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).moved s y) =
-      IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S'
+    IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S'
+        ((IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).moved s y) =
+      IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S'
         (σ.moved s y) := by
-  let R := IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ
+  let R := IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ
   let R' := R.moved s y
   let T := σ.moved s y
   apply restrict_congr (W := W) (S := S') R' T
@@ -661,7 +668,7 @@ private theorem restrict_moved (W : List ν) (S : List ℕ) (σ : Core ν) {s : 
       exact hver.symm.trans hvi
     have hrσ : r ∈ windowRoots σ W := windowRoot_of_ver W σ hv hvσ
     have he : R.ends.lookup r = σ.ends.lookup r := by
-      simp [R, IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict, restrictCore,
+      simp [R, IsolationMonitoring.Optimal.SI.ChainWindow.restrict, restrict,
         tableEnds_lookup, hrσ]
     simp [R', T, OneKey.Core.moved, he]
   · intro p q hp hq
@@ -702,9 +709,9 @@ theorem step_isSome (W : List ν) (S : List ℕ) (σ : Core ν) (a : Arrival Uni
     (hcurMissing : ∀ s, s ∉ S → σ.cur s = none)
     (ha : ∀ kv ∈ a.txn.extReads, kv.2 ∈ W)
     (hfresh : ∀ c, a.txn.lastWrite () = some c → σ.ver c = none ∧ c ∉ W) :
-    ((IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).step a).isSome =
+    ((IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).step a).isSome =
       (σ.step a).isSome := by
-  let R := IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ
+  let R := IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ
   have hrread : R.readEntries a = σ.readEntries a := restrict_readEntries W S σ a ha
   cases hr : σ.readEntries a with
   | nil =>
@@ -751,12 +758,12 @@ theorem step_isSome (W : List ν) (S : List ℕ) (σ : Core ν) (a : Arrival Uni
           by_cases hlt : y.2 + 1 < σ.len y.1 <;> simp [hlast, hlt]
 
 private theorem restrict_same_window (W : List ν) (S : List ℕ) (S' : List ℕ) (σ : Core ν)
-    (hcur : ∀ t, (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).cur t =
+    (hcur : ∀ t, (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).cur t =
       σ.cur t) :
-    IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S'
-        (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ) =
-      IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S' σ := by
-  let R := IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ
+    IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S'
+        (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ) =
+      IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S' σ := by
+  let R := IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ
   have hver : ∀ v, v ∈ W → R.ver v = σ.ver v := by
     intro v hv
     rw [restrict_ver W S σ v, ite_eq_left hv]
@@ -778,7 +785,7 @@ private theorem restrict_same_window (W : List ν) (S : List ℕ) (S' : List ℕ
     exact hcur t
   · intro r hr
     have hr' : r ∈ windowRoots σ W := by simpa [hwr] using hr
-    simp [R, IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict, restrictCore,
+    simp [R, IsolationMonitoring.Optimal.SI.ChainWindow.restrict, restrict,
       tableEnds_lookup, hr']
   · intro p q hp hq
     have support : ∀ z, z ∈ interfaceRoots R W S' →
@@ -811,17 +818,17 @@ private theorem restrict_newChild (d : ℕ) (W : List ν) (S : List ℕ) (σ : C
     (hw : a.txn.lastWrite () = some c)
     (hyroot : y.1 ∈ windowRoots σ W)
     (hyroot' : y.1 ∈ interfaceRoots σ W S)
-    (hcur : ∀ t, (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).cur t =
+    (hcur : ∀ t, (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).cur t =
       σ.cur t)
     (hcurMissing : ∀ t, t ∉ S → σ.cur t = none)
     (S' : List ℕ) (hS' : ∀ t, t ∈ S' → t = a.sid ∨ t ∈ S) :
     let W' := nextWindow d W a
-    IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W' S'
-        (((IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).moved a.sid y).newChild
+    IsolationMonitoring.Optimal.SI.ChainWindow.restrict W' S'
+        (((IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).moved a.sid y).newChild
           a.sid y c) =
-      IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W' S'
+      IsolationMonitoring.Optimal.SI.ChainWindow.restrict W' S'
         ((σ.moved a.sid y).newChild a.sid y c) := by
-  let R := IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ
+  let R := IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ
   let W' := nextWindow d W a
   apply restrict_congr (W := W') (S := S')
     ((R.moved a.sid y).newChild a.sid y c) ((σ.moved a.sid y).newChild a.sid y c)
@@ -851,7 +858,7 @@ private theorem restrict_newChild (d : ℕ) (W : List ν) (S : List ℕ) (σ : C
       subst i
       have he : R.ends.lookup y.1 = σ.ends.lookup y.1 := by
         have hrσ : y.1 ∈ windowRoots σ W := hyroot
-        simp [R, IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict, restrictCore,
+        simp [R, IsolationMonitoring.Optimal.SI.ChainWindow.restrict, restrict,
           tableEnds_lookup, hrσ]
       simp [OneKey.Core.newChild]
     · have hvW : v ∈ W := mem_nextWindow_of_ne d W a hw hv e
@@ -861,7 +868,7 @@ private theorem restrict_newChild (d : ℕ) (W : List ν) (S : List ℕ) (σ : C
       have hvσ : σ.ver v = some (r, i) := hver.symm.trans hvi
       have hrσ : r ∈ windowRoots σ W := windowRoot_of_ver W σ hvW hvσ
       have he : R.ends.lookup r = σ.ends.lookup r := by
-        simp [R, IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict, restrictCore,
+        simp [R, IsolationMonitoring.Optimal.SI.ChainWindow.restrict, restrict,
           tableEnds_lookup, hrσ]
       by_cases er : r = y.1
       · subst r
@@ -915,7 +922,7 @@ private theorem restrict_newChild (d : ℕ) (W : List ν) (S : List ℕ) (σ : C
 
 private theorem restrict_step (d : ℕ) (W : List ν) (S S' : List ℕ) (σ : Core ν)
     (a : Arrival Unit ν) (hσ : σ.WF)
-    (hcur : ∀ t, (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).cur t =
+    (hcur : ∀ t, (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).cur t =
       σ.cur t)
     (hcurMissing : ∀ t, t ∉ S → σ.cur t = none)
     (hcurRoot : ∀ x, σ.cur a.sid = some x → x.1 ∈ interfaceRoots σ W S)
@@ -923,12 +930,12 @@ private theorem restrict_step (d : ℕ) (W : List ν) (S S' : List ℕ) (σ : Co
     (hs : a.sid ∈ S') (hW : W.length ≤ d)
     (ha : ∀ kv ∈ a.txn.extReads, kv.2 ∈ W)
     (hfresh : ∀ c, a.txn.lastWrite () = some c → σ.ver c = none ∧ c ∉ W) :
-    ((IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).step a).map
-        (fun τ => IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict
+    ((IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).step a).map
+        (fun τ => IsolationMonitoring.Optimal.SI.ChainWindow.restrict
           (nextWindow d W a) S' τ) =
       (σ.step a).map (fun τ =>
-        IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict (nextWindow d W a) S' τ) := by
-  let R := IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ
+        IsolationMonitoring.Optimal.SI.ChainWindow.restrict (nextWindow d W a) S' τ) := by
+  let R := IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ
   have hrread : R.readEntries a = σ.readEntries a := restrict_readEntries W S σ a ha
   cases hr : σ.readEntries a with
   | nil =>
@@ -1008,7 +1015,7 @@ private theorem current_missing {l : List (Arrival Unit ν)} {σ : Core ν}
 
 private theorem restrict_cur_all {σ : Core ν}
     (S : List ℕ) (W : List ν) (hcurMissing : ∀ s, s ∉ S → σ.cur s = none) :
-    ∀ s, (IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict W S σ).cur s = σ.cur s := by
+    ∀ s, (IsolationMonitoring.Optimal.SI.ChainWindow.restrict W S σ).cur s = σ.cur s := by
   intro s
   by_cases hs : s ∈ S
   · exact restrict_cur_eq W S σ hs
@@ -1033,7 +1040,7 @@ def expectedState (d : ℕ) (l : List (Arrival Unit ν)) :
     Option (State (ν := ν)) :=
   (OneKey.checker ν).run l |>.map fun σ =>
     ⟨sessionIds l, (Staleness.versions l ()).take d,
-      IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict
+      IsolationMonitoring.Optimal.SI.ChainWindow.restrict
         ((Staleness.versions l ()).take d) (sessionIds l) σ⟩
 
 /-- The window checker state equals the restricted full chain state on stale inputs. -/
@@ -1042,7 +1049,7 @@ theorem run_eq_restrict (d : ℕ) (l : List (Arrival Unit ν))
     (checker d).run l = expectedState d l := by
   induction l using List.reverseRecOn with
   | nil => simp [expectedState, sessionIds, ChainWindow.checker, OneKey.checker,
-      OneKey.Core.empty, Core.restrict, restrictCore, tableVersions, tableEnds, tableSessions]
+      OneKey.Core.empty, restrict, tableVersions, tableEnds, tableSessions]
   | append_singleton l a ih =>
     have hlp := hl.of_prefix (List.prefix_append l [a])
     have hi := ih hlp
@@ -1059,7 +1066,7 @@ theorem run_eq_restrict (d : ℕ) (l : List (Arrival Unit ν))
     | some σ =>
       have hleft : (checker d).run l = some ⟨sessionIds l,
           (Staleness.versions l ()).take d,
-          IsolationMonitoring.Optimal.SI.ChainWindow.Core.restrict
+          IsolationMonitoring.Optimal.SI.ChainWindow.restrict
             ((Staleness.versions l ()).take d) (sessionIds l) σ⟩ := by
         simpa [expectedState, hr]
           using hi
@@ -1105,6 +1112,139 @@ theorem run_eq_restrict (d : ℕ) (l : List (Arrival Unit ν))
             sessionIds (l ++ [a]) := (sessionIds_concat l a).symm
       simpa [ChainWindow.checker, OneKey.checker, S, W, nextWindow_versions,
         Function.comp_def, hSessions] using hmap
+
+private theorem state_form {d : ℕ} {l : List (Arrival Unit ν)}
+    {p : State (ν := ν)} (hl : Admissible.stale d l)
+    (hr : (checker d).run l = some p) :
+    ∃ σ, (OneKey.checker ν).run l = some σ ∧
+      p = ⟨sessionIds l, (versions l ()).take d,
+        restrict ((versions l ()).take d) (sessionIds l) σ⟩ := by
+  have he := run_eq_restrict d l hl
+  rw [hr] at he
+  cases hf : (OneKey.checker ν).run l with
+  | none => simp [expectedState, hf] at he
+  | some σ =>
+    refine ⟨σ, rfl, ?_⟩
+    rw [expectedState, hf] at he
+    exact Option.some.inj he
+
+omit [DecidableEq ν] in
+private theorem mem_sessionIds' (l : List (Arrival Unit ν)) (s : ℕ) :
+    s ∈ sessionIds l ↔ s ∈ l.map Arrival.sid := by
+  simp [sessionIds]
+
+private theorem roots_card_le {W : List ν} {σ : Core ν} :
+    (windowRoots σ W).toFinset.card ≤ W.length := by
+  have hnodup : (windowRoots σ W).Nodup := by
+    unfold windowRoots
+    exact List.nodup_dedup _
+  have hsub : (windowRoots σ W).toFinset ⊆
+      ((W.filterMap σ.ver).map Prod.fst).toFinset := by
+    intro r hr
+    have hr' : r ∈ windowRoots σ W := List.mem_toFinset.mp hr
+    unfold windowRoots at hr'
+    exact List.mem_toFinset.mpr (List.mem_dedup.mp hr')
+  calc
+    (windowRoots σ W).toFinset.card ≤
+        ((W.filterMap σ.ver).map Prod.fst).toFinset.card := Finset.card_le_card hsub
+    _ ≤ ((W.filterMap σ.ver).map Prod.fst).length := List.toFinset_card_le _
+    _ = (W.filterMap σ.ver).length := List.length_map _
+    _ ≤ W.length := List.length_filterMap_le _ _
+
+private theorem roots_length_le {W : List ν} {σ : Core ν} :
+    (windowRoots σ W).length ≤ W.length := by
+  rw [← List.toFinset_card_of_nodup (by
+    unfold windowRoots
+    exact List.nodup_dedup _)]
+  exact roots_card_le
+
+/-- The accepted window state has bounded tables and a bounded interface relation. -/
+theorem state_size {d : ℕ} {l : List (Arrival Unit ν)}
+    {p : State (ν := ν)} (hl : Admissible.stale d l)
+    (hr : (checker d).run l = some p) :
+    p.window.length ≤ d ∧
+      p.window = (versions l ()).take d ∧
+      p.core.versions.keys.card ≤ d ∧
+      p.core.ends.keys.card ≤ d ∧
+      p.core.sessions.keys ⊆ (l.map Arrival.sid).toFinset ∧
+      p.sessions.Nodup ∧
+      p.core.pairs.card ≤ (d + p.sessions.length) ^ 2 := by
+  obtain ⟨σ, _, rfl⟩ := state_form hl hr
+  let W := (versions l ()).take d
+  let S := sessionIds l
+  have hW : W.length ≤ d := by
+    dsimp [W]
+    exact List.length_take_le d _
+  have hroots : (windowRoots σ W).length ≤ d := roots_length_le.trans hW
+  have hver : ∀ v, (restrict W S σ).ver v = if v ∈ W then σ.ver v else none :=
+    fun v => restrict_ver W S σ v
+  have hver_keys : (restrict W S σ).versions.keys ⊆ W.toFinset := by
+    intro v hv
+    obtain ⟨x, hx⟩ := Finmap.mem_iff.mp (Finmap.mem_keys.mp hv)
+    have hv' : (restrict W S σ).ver v = some x := hx
+    rw [hver v] at hv'
+    by_cases h : v ∈ W
+    · exact List.mem_toFinset.mpr h
+    · simp [h] at hv'
+  have hends_keys : (restrict W S σ).ends.keys ⊆ (windowRoots σ W).toFinset := by
+    intro r hr
+    obtain ⟨i, hi⟩ := Finmap.mem_iff.mp (Finmap.mem_keys.mp hr)
+    have hlen : (restrict W S σ).len r ≠ 0 := by
+      simp [OneKey.Core.len, hi]
+    by_contra hroot
+    have hroot' : r ∉ windowRoots σ W := by simpa using hroot
+    rw [restrict_len W S σ r, ite_eq_right hroot'] at hlen
+    exact hlen rfl
+  have hcur_keys : (restrict W S σ).sessions.keys ⊆ (l.map Arrival.sid).toFinset := by
+    intro s hs
+    obtain ⟨x, hx⟩ := Finmap.mem_iff.mp (Finmap.mem_keys.mp hs)
+    have hcur : (restrict W S σ).cur s = some x := hx
+    by_cases hS : s ∈ S
+    · exact List.mem_toFinset.mpr ((mem_sessionIds' l s).mp hS)
+    · rw [restrict_cur W S σ s, ite_eq_right hS] at hcur
+      cases hcur
+  have hpairs : (restrict W S σ).pairs ⊆
+      (interfaceRoots σ W S).toFinset ×ˢ (interfaceRoots σ W S).toFinset := by
+    intro pq hp
+    have hp' := Finset.mem_filter.mp hp
+    exact Finset.mk_mem_product (List.mem_toFinset.mpr hp'.2.1)
+      (List.mem_toFinset.mpr hp'.2.2)
+  have hinter : (interfaceRoots σ W S).toFinset ⊆
+      (windowRoots σ W).toFinset ∪ ((currentEntries σ S).map Prod.fst).toFinset := by
+    intro r hr
+    have hr' : r ∈ interfaceRoots σ W S := List.mem_toFinset.mp hr
+    unfold interfaceRoots at hr'
+    rw [List.mem_dedup] at hr'
+    rcases List.mem_append.mp hr' with hr' | hr'
+    · exact Finset.mem_union.mpr (Or.inl (List.mem_toFinset.mpr hr'))
+    · exact Finset.mem_union.mpr (Or.inr (List.mem_toFinset.mpr hr'))
+  have hinterface : (interfaceRoots σ W S).toFinset.card ≤ d + S.length := by
+    calc
+      (interfaceRoots σ W S).toFinset.card ≤
+          (windowRoots σ W).toFinset.card +
+            ((currentEntries σ S).map Prod.fst).toFinset.card :=
+        (Finset.card_le_card hinter).trans (Finset.card_union_le _ _)
+      _ ≤ (windowRoots σ W).length + (currentEntries σ S).length := by
+        apply Nat.add_le_add
+        · exact List.toFinset_card_le _
+        · simpa using List.toFinset_card_le ((currentEntries σ S).map Prod.fst)
+      _ ≤ d + S.length := by
+        apply Nat.add_le_add hroots
+        exact List.length_filterMap_le _ _
+  refine ⟨hW, rfl, ?_, ?_, ?_, ?_, ?_⟩
+  · exact (Finset.card_le_card hver_keys).trans
+      ((List.toFinset_card_le _).trans hW)
+  · exact (Finset.card_le_card hends_keys).trans
+      ((List.toFinset_card_le _).trans hroots)
+  · exact hcur_keys
+  · exact List.nodup_dedup _
+  · calc
+      (restrict W S σ).pairs.card ≤
+          ((interfaceRoots σ W S).toFinset ×ˢ (interfaceRoots σ W S).toFinset).card :=
+        Finset.card_le_card hpairs
+      _ = (interfaceRoots σ W S).toFinset.card ^ 2 := by
+        rw [Finset.card_product, pow_two]
+      _ ≤ (d + S.length) ^ 2 := Nat.pow_le_pow_left hinterface 2
 
 /-- The window checker monitors a level at least SI on stale inputs. -/
 theorem monitors (d : ℕ) {I : Level} (hI : .si ≤ I) :

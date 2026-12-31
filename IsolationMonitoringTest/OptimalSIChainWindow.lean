@@ -1,7 +1,6 @@
 module
 
 public import IsolationMonitoring
-public import IsolationMonitoring.Monitoring.Optimal.SI.ChainWindowCorrect
 meta import IsolationMonitoring
 
 /-!
@@ -33,6 +32,9 @@ def blind : List (Arrival Unit ℕ) :=
 def rejected : List (Arrival Unit ℕ) :=
   [writeAt 0 0, writeAt 1 1, updateAt 0 0 2, updateAt 1 0 3]
 
+def secondNewest : List (Arrival Unit ℕ) :=
+  [writeAt 0 0, writeAt 0 1, readAt 1 0]
+
 #guard decide (Admissible.stale 2 accepted)
 #guard decide (Admissible.stale 2 blind)
 #guard decide (Admissible.stale 3 rejected)
@@ -43,6 +45,13 @@ def rejected : List (Arrival Unit ℕ) :=
 #guard Reference.search .ser (ofTrace accepted)
 #guard Reference.search .ser (ofTrace blind)
 #guard !(Reference.search .ser (ofTrace rejected))
+#guard Reference.search .si (ofTrace accepted)
+#guard Reference.search .si (ofTrace blind)
+#guard !Reference.search .si (ofTrace rejected)
+#guard decide (Admissible.stale 2 secondNewest)
+#guard (checker 2).verdictAfter secondNewest
+#guard Reference.search .si (ofTrace secondNewest)
+#guard Reference.search .ser (ofTrace secondNewest)
 
 example : (checker 2).verdictAfter accepted =
     Reference.search .ser (ofTrace accepted) := by decide +kernel
