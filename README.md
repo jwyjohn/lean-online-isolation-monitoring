@@ -145,6 +145,7 @@ The suffix `*` selects all modules with the given prefix.
 | `Blind/Canonical` | Factor 362 at SI and SER for the checker of `Canonical` |
 | `SI/ChainWindow`, `SI/ChainWindowCorrect` | The one-key SI and SER checker with a window |
 | `SI/ChainWindowBits` | A code in bits for the states of this checker |
+| `SI/ChainWindowTight` | A lower bound for the key type `Unit` and the comparison |
 
 `IsolationMonitoringTest.lean` imports the executable checks and the axiom audit from
 `IsolationMonitoringTest/`. The modules `OptimalCCWindowFew` and `OptimalBlind` test the
@@ -522,6 +523,8 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | Its number of bits on this class | `Optimal.SI.ChainWindow.bits` |
 | Its states on this class use this number of bits | `Optimal.SI.ChainWindow.usesBits` |
 | This number as a multiple of `clog 2 (V + 1)` and a rest | `Optimal.SI.ChainWindow.bits_le` |
+| Lower bound `(clog 2 V + 1) / 2`, key type `Unit` | `Optimal.SI.ChainWindow.needsBits_values` |
+| `TightBits` over `V` for this checker | `Optimal.SI.ChainWindow.monitors_tightBits` |
 | Counts of operations, transactions, session slots and distinct keys | `Params`, `History.params` |
 | One constant `c` gives `f p ≤ c * (g p + 1)` for every `p` | `BoundedBy f g` |
 
@@ -1078,6 +1081,11 @@ The comparisons with the broadest ranges in this section are these.
   for all limits to an executable checker. `Blind.Canonical.withinFactor` gives factor
   362 for `K ≥ 4` to a checker that is not executable.
   `Blind.Canonical.withinFactor_narrow` gives it for `K ≥ 3` with `S ≥ 2`.
+- For SI and SER with one key of type `Unit` on `stale d` (blind overwrites are
+  permitted), `Optimal.SI.ChainWindow.monitors_tightBits` gives the executable checker
+  `Optimal.SI.ChainWindow.checker d` a `TightBits` comparison over the value limit `V`,
+  for fixed `d ≥ 2` and `S ≥ 1`. The lower bound is `(Nat.clog 2 V + 1) / 2` bits, the
+  factor is `2 * (4 * d + 3 * S)`, and the additive term has no `V`.
 
 - For CC, let `m = K / 3`, `a = m * (d - 1)` and `W = a + a * m`.
   Let `U = valueWriters d K V = a + min V a * m`.
@@ -1086,8 +1094,11 @@ The comparisons with the broadest ranges in this section are these.
   The prefixes `Few` and `All` refer to namespaces in `Optimal.CC.Window`.
 - For SI and SER on `updateStale d`, let `L = SI.Front.allDepthLower d K V S`.
   Each family selects its checker from the depth alone.
-- In the last row, the level `I` is SI or SER. The bound names are relative to `Optimal.Blind`.
-  The bit bounds count states on `stale d` with `Optimal.NamesBelow S K V`.
+- In the row "SI and SER, blind overwrites", the level `I` is SI or SER. The bound
+  names are relative to `Optimal.Blind`. The bit bounds count states on `stale d` with
+  `Optimal.NamesBelow S K V`.
+- In the last row, the key type is `Unit`. The bit bounds count states on
+  `Optimal.SI.ChainWindow.Within d V S`.
 
 <table>
 <thead>
@@ -1275,13 +1286,17 @@ For <code>1 ≤ K</code>, <code>bounds</code> gives the second checker a code of
 <td><code>Optimal.SI.ChainWindow.checker d</code><br><code>ChainWindow*</code></td>
 <td><code>Admissible.stale d</code> with the key type <code>Unit</code>
 (<code>Optimal.SI.ChainWindow.monitors</code>)</td>
-<td>No exactness theorem. <code>run_eq_restrict</code> gives the state as a restriction
-of the state of <code>Optimal.SI.OneKey.checker</code>.</td>
+<td>No exactness theorem. <code>run_eq_restrict</code> gives the state: the window, the
+session list, and a restriction of the state of
+<code>Optimal.SI.OneKey.checker</code>.</td>
 <td><code>Optimal.SI.ChainWindow.usesBits</code>: on <code>Within d V S</code> (inputs of
 <code>stale d</code> with values below <code>V</code> and sessions below <code>S</code>)
 the states use <code>bits d V S</code> bits. This number is
 <code>1 + (4 * d + 3 * S) * clog 2 (V + 1) + S * clog 2 (S + 1) + (d + S) ^ 2</code>.
-No lower bound in bits for the key type <code>Unit</code>.</td>
+<code>monitors_tightBits</code>: for <code>2 ≤ d</code> and <code>1 ≤ S</code>, each
+checker with the key type <code>Unit</code> that is correct on <code>stale d</code> needs
+<code>(clog 2 V + 1) / 2</code> bits on this class. The code is at most
+<code>2 * (4 * d + 3 * S)</code> times this bound plus a term without <code>V</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -1301,13 +1316,15 @@ all of `updateStale 2`.
   correct on `noLateWriter` meets there.
 - The one-key checkers and the CC checker for many keys are exact on `noLateWriter`.
   On `writerFirst` they give `monitors_writerFirst` and `exactRel_writerFirst`.
-- After an accepted input, the state of `Optimal.SI.OneKey.checker` has an entry for each
-  version of the input (`Optimal.SI.OneKey.state_size`).
+- After an accepted input of `noLateWriter`, the state of `Optimal.SI.OneKey.checker` has
+  an entry for each version of the input (`Optimal.SI.OneKey.state_size`).
   `Optimal.SI.ChainWindow.checker d` runs the same step on a part of this state: the
-  last `d` values, their chain entries, the lengths of their chains, the current entry
-  of each session, and the order between the chains of these entries. On
-  `Admissible.stale d`, its state is this part of the state of the full checker
-  (`Optimal.SI.ChainWindow.run_eq_restrict`), and it is correct for SI and SER
+  chain entries of the last `d` values, the lengths of their chains, the current entry
+  of each session, and the order between the chains of these entries. Its state has
+  this part, the list of the last `d` values and the list of the sessions. On
+  `Admissible.stale d`, the part is the restriction of the state of the full checker,
+  and the two lists are those of the input (`Optimal.SI.ChainWindow.run_eq_restrict`).
+  The checker is correct for SI and SER on this set
   (`Optimal.SI.ChainWindow.monitors`). This set permits blind overwrites. The key type
   is `Unit`. After an accepted input of this set, the state has at most `d` version
   entries, at most `d` chain ends, and at most `(d + n) ^ 2` pairs of the order, where
@@ -1318,15 +1335,20 @@ all of `updateStale 2`.
   (`Optimal.SI.ChainWindow.usesBits`). This number is
   `1 + (4 * d + 3 * S) * Nat.clog 2 (V + 1) + S * Nat.clog 2 (S + 1) + (d + S) ^ 2`.
   The limit `V` occurs only in the logarithm. An input of this class has at most `V`
-  versions, because no value is written two times. The library gives no exactness
-  theorem for this checker and no lower bound in bits for the key type `Unit`.
-  For keys of type `ℕ`, two lower bounds apply to the inputs with key 0 only (key
-  limit `K = 1`). Let the level be SI or SER, `2 ≤ d`, `2 ≤ V` and `1 ≤ S`. Let a checker
-  be correct on all of `stale d`, and let it have a code of `b` bits on the inputs of
-  `stale d` with `NamesBelow S 1 V`. Then `(Nat.clog 2 V + 1) / 2 ≤ b`
-  (`Optimal.Blind.needsBits_values`) and `min d V * Nat.clog 2 (V + 1) ≤ 353 * b`
-  (`Optimal.Blind.window_le_bits`). These checkers must be correct also on inputs with
-  more keys. No theorem compares these bounds with `Optimal.SI.ChainWindow.bits`.
+  versions, because no value is written two times. Let `2 ≤ d` and `1 ≤ S`. For each
+  level from RA through SER, each checker with the key type `Unit` that is correct on
+  all of `stale d` needs at least `(Nat.clog 2 V + 1) / 2` bits on `Within d V S`
+  (`Optimal.SI.ChainWindow.needsBits_values`). For SI and SER,
+  `Optimal.SI.ChainWindow.monitors_tightBits` states the comparison as `TightBits` over
+  `V`: the code of the window checker is at most `2 * (4 * d + 3 * S)` times this lower
+  bound plus `4 * d + 3 * S + S * Nat.clog 2 (S + 1) + (d + S) ^ 2 + 1`. The factor and
+  the additive term depend on `d` and `S`. The library gives no exactness theorem for
+  this checker, and no comparison with a factor that is constant in `d` and `S`.
+  For keys of type `ℕ` and the key limit `K = 1`, `Optimal.Blind.window_le_bits` gives
+  `min d V * Nat.clog 2 (V + 1) ≤ 353 * b` for each code of `b` bits, on the inputs of
+  `stale d` with `NamesBelow S 1 V`, of a checker that is correct on all of `stale d`
+  (SI or SER, `2 ≤ d`, `2 ≤ V`, `1 ≤ S`). Such a checker must be correct also on inputs
+  with more keys. No theorem gives this bound for the key type `Unit`.
 - The proofs for `Optimal.SI.Many.siChecker` and `Optimal.SER.serChecker` require a read
   from an earlier writer for each overwrite. On `noBlindOverwrite` they give
   `monitors_noBlindOverwrite`, `exactRel_noBlindOverwrite` and `tightBits_noBlindOverwrite`.

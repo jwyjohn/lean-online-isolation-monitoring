@@ -309,6 +309,7 @@ import all IsolationMonitoring.Monitoring.Optimal.SI.ChainUnique
 import all IsolationMonitoring.Monitoring.Optimal.SI.ChainWindow
 import all IsolationMonitoring.Monitoring.Optimal.SI.ChainWindowCorrect
 import all IsolationMonitoring.Monitoring.Optimal.SI.ChainWindowBits
+import all IsolationMonitoring.Monitoring.Optimal.SI.ChainWindowTight
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontBits
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontChecker
 import all IsolationMonitoring.Monitoring.Optimal.SI.FrontClass
