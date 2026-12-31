@@ -14,6 +14,8 @@ This file defines a restricted state for the one-key chain checker.
 * `nextWindow` computes the newest version window after one arrival.
 * `State` stores the session list, the version window, and the restricted chain state.
 * `checker` runs the chain step on the restricted state and builds the next `State`.
+
+The session list puts the newest first arrival first.
 -/
 
 @[expose] public section
@@ -64,7 +66,7 @@ def nextWindow (d : ℕ) (W : List ν) (a : Arrival Unit ν) : List ν :=
 
 /-- The state of the chain checker with its version window.
 
-The session list uses first-arrival order, so its order is part of the state. -/
+The session list puts the newest first arrival first, so its order is part of the state. -/
 structure State where
   sessions : List ℕ
   window : List ν

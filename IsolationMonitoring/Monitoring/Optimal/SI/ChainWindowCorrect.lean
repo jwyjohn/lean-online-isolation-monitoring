@@ -168,33 +168,17 @@ private theorem restrict_lt (W : List ν) (S : List ℕ) (σ : Core ν) (x y : �
   · simp [OneKey.Core.lt, h]
   · simp [OneKey.Core.lt, h, restrict_before W S σ x.1 y.1, hx, hy]
 
-private theorem filterMap_congr {α β : Type} (f g : α → Option β) (xs : List α)
-    (h : ∀ x ∈ xs, f x = g x) : xs.filterMap f = xs.filterMap g := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.filterMap]
-    rw [h x (by simp)]
-    rw [ih]
-    intro y hy
-    exact h y (by simp [hy])
-
 /-- A restricted state resolves each read whose value is in the window. -/
 theorem restrict_readEntries (W : List ν) (S : List ℕ) (σ : Core ν)
     (a : Arrival Unit ν) (ha : ∀ kv ∈ a.txn.extReads, kv.2 ∈ W) :
     (restrict W S σ).readEntries a =
       σ.readEntries a := by
   unfold OneKey.Core.readEntries
-  apply filterMap_congr
+  apply List.filterMap_congr rfl
   intro kv hkv
   have hv : kv.2 ∈ W := ha kv hkv
   rw [restrict_ver W S σ kv.2]
   simp [hv]
-
-private theorem versions_take_nodup {d : ℕ} {l : List (Arrival Unit ν)}
-    (hl : Admissible.stale d l) :
-    ((versions l ()).take d).Nodup :=
-  List.Pairwise.take (versions_nodup hl.differentiated ())
 
 omit [DecidableEq ν] in
 private theorem nextWindow_versions (d : ℕ) (l : List (Arrival Unit ν))
@@ -298,24 +282,6 @@ private theorem restrict_before_iff (W : List ν) (S : List ℕ) (σ : Core ν) 
   by_cases hp : p ∈ interfaceRoots σ W S <;>
     by_cases hq : q ∈ interfaceRoots σ W S <;> simp [hp, hq]
 
-private theorem restrict_join_support (W : List ν) (S : List ℕ) (σ : Core ν)
-    {s : ℕ} {r p q : ν}
-    (hr : r ∈ interfaceRoots σ W S)
-    (hc : ∀ x, (restrict W S σ).cur s =
-      some x → x.1 ∈ interfaceRoots σ W S)
-    (h : (restrict W S σ).join s r p q = true) :
-    p ∈ interfaceRoots σ W S ∧ q ∈ interfaceRoots σ W S := by
-  rcases OneKey.Core.join_iff.mp h with h | ⟨x, hx, hne, hp, hq⟩
-  · exact restrict_before_support W S σ h
-  · have hx' := hc x hx
-    constructor
-    · rcases hp with rfl | hp
-      · exact hx'
-      · exact (restrict_before_support W S σ hp).1
-    · rcases hq with rfl | hq
-      · exact hr
-      · exact (restrict_before_support W S σ hq).2
-
 private theorem restrict_join (W : List ν) (S : List ℕ) (σ : Core ν) {s : ℕ} {r p q : ν}
     (hr : r ∈ interfaceRoots σ W S) (hp : p ∈ interfaceRoots σ W S)
     (hq : q ∈ interfaceRoots σ W S)
@@ -376,12 +342,12 @@ private theorem restrict_congr (W : List ν) (S : List ℕ) (σ τ : Core ν)
   have hwr : windowRoots σ W = windowRoots τ W := by
     unfold windowRoots
     have hfilter : W.filterMap σ.ver = W.filterMap τ.ver :=
-      filterMap_congr σ.ver τ.ver W hver
+      List.filterMap_congr rfl hver
     rw [hfilter]
   have hse : currentEntries σ S = currentEntries τ S := by
     unfold currentEntries
     have hfilter : S.filterMap σ.cur = S.filterMap τ.cur :=
-      filterMap_congr σ.cur τ.cur S hcur
+      List.filterMap_congr rfl hcur
     rw [hfilter]
   have hir : interfaceRoots σ W S = interfaceRoots τ W S := by
     simp [interfaceRoots, hwr, hse]
@@ -702,11 +668,11 @@ private theorem restrict_moved (W : List ν) (S : List ℕ) (σ : Core ν) {s : 
     simp [R', T, OneKey.Core.before_moved]
     exact restrict_join W S σ hy hpσ hqσ hcur hcurRoot
 
-/-- The restricted and full chain steps agree on acceptance when all reads are in the window. -/
+/-- Restricted and full steps agree when reads are in the window and the arrival
+session has no current entry outside the selected sessions. -/
 theorem step_isSome (W : List ν) (S : List ℕ) (σ : Core ν) (a : Arrival Unit ν)
-    (hcurMissing : ∀ s, s ∉ S → σ.cur s = none)
-    (ha : ∀ kv ∈ a.txn.extReads, kv.2 ∈ W)
-    (hfresh : ∀ c, a.txn.lastWrite () = some c → σ.ver c = none ∧ c ∉ W) :
+    (hcurMissing : a.sid ∉ S → σ.cur a.sid = none)
+    (ha : ∀ kv ∈ a.txn.extReads, kv.2 ∈ W) :
     ((restrict W S σ).step a).isSome =
       (σ.step a).isSome := by
   let R := restrict W S σ
@@ -719,9 +685,6 @@ theorem step_isSome (W : List ν) (S : List ℕ) (σ : Core ν) (a : Arrival Uni
       rw [Core.step_nil_none (hrread.trans hr) hw]
       rfl
     | some c =>
-      have hcR : R.ver c = none := by
-        rw [restrict_ver W S σ c]
-        simp [(hfresh c hw).2]
       rw [Core.step_nil_some hr hw]
       rw [Core.step_nil_some (hrread.trans hr) hw]
       rfl
@@ -731,7 +694,7 @@ theorem step_isSome (W : List ν) (S : List ℕ) (σ : Core ν) (a : Arrival Uni
       obtain ⟨v, hv, he⟩ := Core.mem_readEntries.mp hy
       exact windowRoot_of_ver W σ (ha ((), v) hv) he
     have hblocked : R.blocked a.sid y = σ.blocked a.sid y := by
-      apply restrict_blocked W S σ (s := a.sid) (fun hs => hcurMissing a.sid hs) ha hy
+      apply restrict_blocked W S σ (s := a.sid) hcurMissing ha hy
     have hrR : R.readEntries a = y :: ys := hrread.trans hr
     rw [Core.step_cons hr, Core.step_cons hrR]
     cases hall : ys.all (fun z => decide (z = y)) with
@@ -745,7 +708,7 @@ theorem step_isSome (W : List ν) (S : List ℕ) (σ : Core ν) (a : Arrival Uni
           by_cases hs : a.sid ∈ S
           · exact restrict_cur_eq W S σ hs
           · rw [restrict_cur W S σ a.sid]
-            simp [hs, (hcurMissing a.sid hs).symm]
+            simp [hs, hcurMissing hs]
         simp
         cases hw : a.txn.lastWrite () with
         | none => simp
@@ -764,12 +727,12 @@ private theorem restrict_same_window (W : List ν) (S : List ℕ) (S' : List ℕ
     intro v hv
     rw [restrict_ver W S σ v, ite_eq_left hv]
   have hfilter : W.filterMap R.ver = W.filterMap σ.ver :=
-    filterMap_congr R.ver σ.ver W hver
+    List.filterMap_congr rfl hver
   have hwr : windowRoots R W = windowRoots σ W := by
     simp [windowRoots, hfilter]
   have hcurEntries : currentEntries R S' = currentEntries σ S' := by
     unfold currentEntries
-    apply filterMap_congr
+    apply List.filterMap_congr rfl
     intro t ht
     exact hcur t
   have hir : interfaceRoots R W S' = interfaceRoots σ W S' := by
@@ -1122,11 +1085,6 @@ private theorem state_form {d : ℕ} {l : List (Arrival Unit ν)}
     rw [expectedState, hf] at he
     exact Option.some.inj he
 
-omit [DecidableEq ν] in
-private theorem mem_sessionIds' (l : List (Arrival Unit ν)) (s : ℕ) :
-    s ∈ sessionIds l ↔ s ∈ l.map Arrival.sid := by
-  simp [sessionIds]
-
 private theorem roots_card_le {W : List ν} {σ : Core ν} :
     (windowRoots σ W).toFinset.card ≤ W.length := by
   have hnodup : (windowRoots σ W).Nodup := by
@@ -1150,7 +1108,7 @@ private theorem roots_length_le {W : List ν} {σ : Core ν} :
   rw [← List.toFinset_card_of_nodup (by
     unfold windowRoots
     exact List.nodup_dedup _)]
-  exact roots_card_le
+  simpa using roots_card_le
 
 /-- The accepted window state has bounded tables and a bounded interface relation. -/
 theorem state_size {d : ℕ} {l : List (Arrival Unit ν)}
@@ -1194,7 +1152,7 @@ theorem state_size {d : ℕ} {l : List (Arrival Unit ν)}
     obtain ⟨x, hx⟩ := Finmap.mem_iff.mp (Finmap.mem_keys.mp hs)
     have hcur : (restrict W S σ).cur s = some x := hx
     by_cases hS : s ∈ S
-    · exact List.mem_toFinset.mpr ((mem_sessionIds' l s).mp hS)
+    · exact List.mem_toFinset.mpr ((mem_sessionIds l s).mp hS)
     · rw [restrict_cur W S σ s, ite_eq_right hS] at hcur
       cases hcur
   have hpairs : (restrict W S σ).pairs ⊆

@@ -35,6 +35,29 @@ def rejected : List (Arrival Unit ℕ) :=
 def secondNewest : List (Arrival Unit ℕ) :=
   [writeAt 0 0, writeAt 0 1, readAt 1 0]
 
+def depthZeroAccepted : List (Arrival Unit ℕ) :=
+  [writeAt 0 0, writeAt 1 1, writeAt 0 2]
+
+def depthZeroRead : List (Arrival Unit ℕ) :=
+  [writeAt 0 0, readAt 0 0]
+
+def longAccepted : List (Arrival Unit ℕ) :=
+  [writeAt 0 0, updateAt 0 0 1, writeAt 0 2, updateAt 0 2 3,
+    writeAt 0 4, updateAt 0 4 5, writeAt 0 6, updateAt 0 6 7,
+    writeAt 0 8, updateAt 0 8 9, writeAt 0 10, updateAt 0 10 11]
+
+def shortArrivals : List (Arrival Unit ℕ) :=
+  [writeAt 0 0, writeAt 0 1, readAt 0 0, updateAt 0 0 1]
+
+def shortInputs : List (List (Arrival Unit ℕ)) :=
+  [] :: (shortArrivals.map (fun a => [a]) ++
+    shortArrivals.flatMap fun a => shortArrivals.map (fun b => [a, b]))
+
+def shortAgrees (d : ℕ) (I : Level) : Bool :=
+  shortInputs.all fun l =>
+    !(decide (Admissible.stale d l)) ||
+      ((checker d).verdictAfter l == Reference.search I (ofTrace l))
+
 #guard decide (Admissible.stale 2 accepted)
 #guard decide (Admissible.stale 2 blind)
 #guard decide (Admissible.stale 3 rejected)
@@ -52,6 +75,21 @@ def secondNewest : List (Arrival Unit ℕ) :=
 #guard (checker 2).verdictAfter secondNewest
 #guard Reference.search .si (ofTrace secondNewest)
 #guard Reference.search .ser (ofTrace secondNewest)
+#guard decide (Admissible.stale 0 depthZeroAccepted)
+#guard (checker 0).verdictAfter depthZeroAccepted
+#guard !(decide (Admissible.stale 0 depthZeroRead))
+#guard (checker 2).verdictAfter longAccepted
+#guard decide (Option.map (fun p => p.window.length) ((checker 2).run longAccepted) = some 2)
+#guard decide (Option.map (fun p => p.core.versions.keys.card)
+  ((checker 2).run longAccepted) = some 2)
+#guard decide (Option.map (fun p => p.core.ends.keys.card)
+  ((checker 2).run longAccepted) = some 1)
+#guard shortAgrees 0 .si
+#guard shortAgrees 0 .ser
+#guard shortAgrees 1 .si
+#guard shortAgrees 1 .ser
+#guard shortAgrees 2 .si
+#guard shortAgrees 2 .ser
 #guard bits 2 4 2 = 63
 #guard bits 2 1024 2 = 175
 

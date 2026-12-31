@@ -95,8 +95,8 @@ private theorem write_single_stale {x : ℕ} :
 
 /--
 For `hi : .ra ≤ I`, `d ≥ 2` and `S ≥ 1`, every checker with key type `Unit`
-that monitors `I` on all of `Admissible.stale d` needs the stated number of
-bits on `Within d V S`.
+that monitors `I` on all of `Admissible.stale d` needs
+`(Nat.clog 2 V + 1) / 2` bits on `Within d V S`.
 -/
 theorem needsBits_values (hi : .ra ≤ I) (hd : 2 ≤ d) (hs : 1 ≤ S) :
     OnlineChecker.NeedsBits I (Admissible.stale d) (Within d V S)
@@ -169,7 +169,10 @@ private theorem clog_succ_le (V : ℕ) :
 
 /--
 For `hi : .si ≤ I`, `d ≥ 2` and `S ≥ 1`, the Unit-key chain window checker
-monitors `I` on all stale inputs and has the stated tight bit bounds on `Within`.
+monitors `I` on all stale inputs. Its lower bound is
+`(Nat.clog 2 V + 1) / 2`, its factor is `2 * (4 * d + 3 * S)`,
+and its additive term is
+`4 * d + 3 * S + S * Nat.clog 2 (S + 1) + (d + S) ^ 2 + 1`.
 The compared correct checkers also have key type `Unit` and are correct on all
 of `Admissible.stale d`.
 -/

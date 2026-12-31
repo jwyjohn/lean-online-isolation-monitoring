@@ -12,8 +12,7 @@ namespace IsolationMonitoring.OptimalSIChainWindowTight
 open OnlineChecker
 open IsolationMonitoring.Optimal.SI.ChainWindow
 
-#guard 2 * (4 * 2 + 3 * 2) = 28
-#guard 4 * 2 + 3 * 2 + 2 * Nat.clog 2 (2 + 1) + (2 + 2) ^ 2 + 1 = 35
+#guard bits 2 1024 2 = 28 * ((Nat.clog 2 1024 + 1) / 2) + 35
 #guard bits 2 4 2 = 63
 
 example : NeedsBits .si (Admissible.stale 2) (Within 2 4 2) 1 := by

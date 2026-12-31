@@ -19,7 +19,7 @@ entries, chain lengths and the order relation on interface roots.
 
 * `Within` limits staleness, session identifiers and values.
 * `Code` is a finite type for descriptions of bounded states.
-* `bits` is the proposed size of the description code.
+* `bits d V S` is the number of bits of the code used by `usesBits`.
 * `describe` maps a checker state to its description.
 
 ## Main statements
@@ -38,7 +38,7 @@ open Optimal.SI.OneKey
 
 variable {d V S : ℕ} {l : List (Arrival Unit ℕ)}
 
-/-- Inputs with staleness, session and value limits for one key. -/
+/-- Inputs of `Admissible.stale d` with one key, values below `V` and sessions below `S`. -/
 def Within (d V S : ℕ) (l : List (Arrival Unit ℕ)) : Prop :=
   Admissible.stale d l ∧
     ∀ a ∈ l, a.sid < S ∧ ∀ o ∈ a.txn.ops, o.val < V
@@ -55,7 +55,7 @@ abbrev Code (d V S : ℕ) :=
           (Fin (d + S) → Option (Fin V)) ×
             (Fin (d + S) → Fin (d + S) → Bool)
 
-/-- The proposed number of bits for a bounded one-key window state. -/
+/-- The number of bits of the code used by `usesBits` for bounded states. -/
 def bits (d V S : ℕ) : ℕ :=
   1 + (4 * d + 3 * S) * Nat.clog 2 (V + 1) +
     S * Nat.clog 2 (S + 1) + (d + S) ^ 2
@@ -98,7 +98,7 @@ def describe (d V S : ℕ) : Option (State (ν := ℕ)) → Option (Code d V S)
   | none => none
   | some p => some (stateCode d V S p)
 
-/-- The finite code has at most the proposed number of states. -/
+/-- The number of descriptions, plus one rejected state, is at most `2 ^ bits d V S`. -/
 theorem code_card (d V S : ℕ) :
     Fintype.card (Option (Code d V S)) ≤ 2 ^ bits d V S := by
   let q := Nat.clog 2 (V + 1)
@@ -689,7 +689,7 @@ private theorem describe_inj {d V S : ℕ} {l l' : List (Arrival Unit ℕ)}
       have he := reached_stateCode_inj hl hl' hr hr' hc
       exact congrArg some he
 
-/-- The window checker states on `Within d V S` use the stated number of bits. -/
+/-- On `Within d V S`, a code with `bits d V S` bits separates the states of `checker d`. -/
 theorem usesBits (d V S : ℕ) :
     (checker d).UsesBits (Within d V S) (bits d V S) := by
   have hc := code_card d V S
@@ -704,7 +704,7 @@ theorem usesBits (d V S : ℕ) :
   exact describe_inj hl hl' rfl rfl hdesc
 
 /-- The fixed-limit form of the bit bound. -/
-theorem bits_le (d S V : ℕ) :
+theorem bits_le (d V S : ℕ) :
     bits d V S ≤
       (4 * d + 3 * S) * Nat.clog 2 (V + 1) +
         (S * Nat.clog 2 (S + 1) + (d + S) ^ 2 + 1) := by
