@@ -144,6 +144,7 @@ The suffix `*` selects all modules with the given prefix.
 | `Blind/ExactLimit` | Two inputs that show that the checker with lags is not exact |
 | `Blind/Canonical` | Factor 362 at SI and SER for the checker of `Canonical` |
 | `SI/ChainWindow`, `SI/ChainWindowCorrect` | The one-key SI and SER checker with a window |
+| `SI/ChainWindowBits` | A code in bits for the states of this checker |
 
 `IsolationMonitoringTest.lean` imports the executable checks and the axiom audit from
 `IsolationMonitoringTest/`. The modules `OptimalCCWindowFew` and `OptimalBlind` test the
@@ -517,6 +518,10 @@ The bounds count states on a class `P` or on each class `P n` of a family.
 | On `stale d`, its state restricts the chain state | `Optimal.SI.ChainWindow.run_eq_restrict` |
 | Its correctness for SI and SER on `stale d` | `Optimal.SI.ChainWindow.monitors` |
 | Numbers of entries of its state on `stale d` | `Optimal.SI.ChainWindow.state_size` |
+| Inputs of `stale d`, values below `V`, sessions below `S` | `Optimal.SI.ChainWindow.Within` |
+| Its number of bits on this class | `Optimal.SI.ChainWindow.bits` |
+| Its states on this class use this number of bits | `Optimal.SI.ChainWindow.usesBits` |
+| This number as a multiple of `clog 2 (V + 1)` and a rest | `Optimal.SI.ChainWindow.bits_le` |
 | Counts of operations, transactions, session slots and distinct keys | `Params`, `History.params` |
 | One constant `c` gives `f p ≤ c * (g p + 1)` for every `p` | `BoundedBy f g` |
 
@@ -1272,10 +1277,11 @@ For <code>1 ≤ K</code>, <code>bounds</code> gives the second checker a code of
 (<code>Optimal.SI.ChainWindow.monitors</code>)</td>
 <td>No exactness theorem. <code>run_eq_restrict</code> gives the state as a restriction
 of the state of <code>Optimal.SI.OneKey.checker</code>.</td>
-<td>No bit bound. <code>Optimal.SI.ChainWindow.state_size</code> bounds the numbers of
-entries: at most <code>d</code> version entries, at most <code>d</code> chain ends, and
-at most <code>(d + n) ^ 2</code> pairs of the order, where <code>n</code> is the length
-of the session list of the state.</td>
+<td><code>Optimal.SI.ChainWindow.usesBits</code>: on <code>Within d V S</code> (inputs of
+<code>stale d</code> with values below <code>V</code> and sessions below <code>S</code>)
+the states use <code>bits d V S</code> bits. This number is
+<code>1 + (4 * d + 3 * S) * clog 2 (V + 1) + S * clog 2 (S + 1) + (d + S) ^ 2</code>.
+No lower bound in bits for one key.</td>
 </tr>
 </tbody>
 </table>
@@ -1306,8 +1312,16 @@ all of `updateStale 2`.
   is `Unit`. After an accepted input of this set, the state has at most `d` version
   entries, at most `d` chain ends, and at most `(d + n) ^ 2` pairs of the order, where
   `n` is the length of the session list of the state
-  (`Optimal.SI.ChainWindow.state_size`). The library gives no bit bound and no exactness
-  theorem for this checker.
+  (`Optimal.SI.ChainWindow.state_size`). `Optimal.SI.ChainWindow.Within d V S` is the class
+  of the inputs of this set with values below `V` and sessions below `S`. On this class
+  the states use `Optimal.SI.ChainWindow.bits d V S` bits
+  (`Optimal.SI.ChainWindow.usesBits`). This number is
+  `1 + (4 * d + 3 * S) * Nat.clog 2 (V + 1) + S * Nat.clog 2 (S + 1) + (d + S) ^ 2`.
+  The limit `V` occurs only in the logarithm. An input of this class has at most `V`
+  versions, because no value is written two times. The library gives no lower bound
+  in bits for one key and no exactness theorem for this checker. The lower bound
+  `V - 1` of `Optimal.Blind.Narrow.needsBits_narrow` needs three or more keys of type `ℕ`.
+  No theorem compares the two results.
 - The proofs for `Optimal.SI.Many.siChecker` and `Optimal.SER.serChecker` require a read
   from an earlier writer for each overwrite. On `noBlindOverwrite` they give
   `monitors_noBlindOverwrite`, `exactRel_noBlindOverwrite` and `tightBits_noBlindOverwrite`.

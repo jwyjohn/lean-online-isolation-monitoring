@@ -52,6 +52,8 @@ def secondNewest : List (Arrival Unit ℕ) :=
 #guard (checker 2).verdictAfter secondNewest
 #guard Reference.search .si (ofTrace secondNewest)
 #guard Reference.search .ser (ofTrace secondNewest)
+#guard bits 2 4 2 = 63
+#guard bits 2 1024 2 = 175
 
 example : (checker 2).verdictAfter accepted =
     Reference.search .ser (ofTrace accepted) := by decide +kernel
@@ -67,5 +69,8 @@ example : (checker 2).run accepted = expectedState 2 accepted :=
 
 example : (checker (ν := ℕ) 2).Monitors .ser (Admissible.stale 2) :=
   IsolationMonitoring.Optimal.SI.ChainWindow.monitors (ν := ℕ) 2 (I := .ser) (by decide)
+
+example : (checker 2).UsesBits (Within 2 4 2) (bits 2 4 2) :=
+  IsolationMonitoring.Optimal.SI.ChainWindow.usesBits 2 4 2
 
 end IsolationMonitoring.OptimalSIChainWindow
