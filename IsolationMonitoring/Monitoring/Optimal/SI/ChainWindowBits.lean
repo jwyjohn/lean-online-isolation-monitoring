@@ -155,9 +155,6 @@ theorem code_card (d V S : ℕ) :
       (d + S) * q + (d + S) ^ 2)
     omega)
 
-private theorem toFin_eq_some {n N : ℕ} (h : n < N) : toFin n N = some ⟨n, h⟩ := by
-  simp [toFin, h]
-
 private theorem pairCode_eq_some {V x y : ℕ} (hx : x < V) (hy : y < V) :
     pairCode V (some (x, y)) = some (⟨x, hx⟩, ⟨y, hy⟩) := by
   simp [pairCode, toFin, hx, hy]
@@ -341,41 +338,6 @@ private theorem full_entry_bounds {V : ℕ} {l : List (Arrival Unit ℕ)}
   exact ⟨value_lt h hvvers, value_lt h hrvers,
     (Nat.lt_of_lt_of_le (hwf.ver_lt_len hv) (hwf.len_le r)).trans_le hcount⟩
 
-private theorem core_ver_bounds {d V S : ℕ} {l : List (Arrival Unit ℕ)}
-    {p : State (ν := ℕ)} (h : Within d V S l)
-    (hr : (checker d).run l = some p) {v r i : ℕ}
-    (hv : p.core.ver v = some (r, i)) : v < V ∧ r < V ∧ i < V := by
-  obtain ⟨σ, hf, rfl, _, _, _⟩ := state_repr h hr
-  have hv' := hv
-  rw [restrict_ver] at hv'
-  by_cases hm : v ∈ (versions l ()).take d
-  · rw [ite_eq_left hm] at hv'
-    exact full_entry_bounds h hf hv'
-  · simp [hm] at hv'
-
-private theorem core_cur_bounds {d V S : ℕ} {l : List (Arrival Unit ℕ)}
-    {p : State (ν := ℕ)} (h : Within d V S l)
-    (hr : (checker d).run l = some p) {s r i : ℕ}
-    (hc : p.core.cur s = some (r, i)) : s < S ∧ r < V ∧ i < V := by
-  obtain ⟨σ, hf, rfl, hwf, _, _⟩ := state_repr h hr
-  have hc' := hc
-  rw [restrict_cur] at hc'
-  by_cases hs : s ∈ sessionIds l
-  · rw [ite_eq_left hs] at hc'
-    obtain ⟨v, hv⟩ := hwf.cur_ver hc'
-    have hb := full_entry_bounds h hf hv
-    exact ⟨session_lt h hs, hb.2.1, hb.2.2⟩
-  · simp [hs] at hc'
-
-private theorem core_len_bound {d V S : ℕ} {l : List (Arrival Unit ℕ)}
-    {p : State (ν := ℕ)} (h : Within d V S l)
-    (hr : (checker d).run l = some p) (r : ℕ) : p.core.len r ≤ V := by
-  obtain ⟨σ, _, rfl, hwf, _, hcount⟩ := state_repr h hr
-  rw [restrict_len]
-  split
-  · exact (hwf.len_le r).trans hcount
-  · exact Nat.zero_le _
-
 private theorem full_cur_bounds {d V S : ℕ} {l : List (Arrival Unit ℕ)}
     {σ : Core ℕ} (h : Within d V S l)
     (hr : (OneKey.checker ℕ).run l = some σ) {s r i : ℕ}
@@ -421,45 +383,6 @@ private theorem rootAt_mem_interface {d S : ℕ} {W L : List ℕ} {σ : Core ℕ
       simpa [i] using (List.getElem?_idxOf hs)
     have hi : ¬i.val < d := by simp [i]
     simp [rootAt, i, hi, restrict_cur, hs, hsx]
-
-private theorem rootAt_interface {d S : ℕ} {W L : List ℕ} {σ : Core ℕ} {r : ℕ}
-    (i : Fin (d + S))
-    (hi : rootAt d S ⟨L, W, restrict W L σ⟩ i = some r) :
-    r ∈ interfaceRoots σ W L := by
-  by_cases hd : i.val < d
-  · have hv : ∃ v, W[i.val]? = some v ∧
-        ((restrict W L σ).ver v).map Prod.fst = some r := by
-      simp [rootAt, hd] at hi
-      exact Option.bind_eq_some_iff.mp hi
-    obtain ⟨v, hv, hver⟩ := hv
-    have hmem : v ∈ W := List.mem_of_getElem? hv
-    have hfull : ∃ x, σ.ver v = some x ∧ x.1 = r := by
-      rw [restrict_ver W L σ v, ite_eq_left hmem] at hver
-      exact Option.map_eq_some_iff.mp hver
-    unfold interfaceRoots
-    rw [List.mem_dedup]
-    apply List.mem_append_left
-    unfold windowRoots
-    rw [List.mem_dedup]
-    apply List.mem_map.mpr
-    obtain ⟨x, hfull, hxr⟩ := hfull
-    exact ⟨x, List.mem_filterMap.mpr ⟨v, hmem, hfull⟩, hxr⟩
-  · have hs : ∃ s, L[i.val - d]? = some s ∧
-        ((restrict W L σ).cur s).map Prod.fst = some r := by
-      simp [rootAt, hd] at hi
-      exact Option.bind_eq_some_iff.mp hi
-    obtain ⟨s, hs, hcur⟩ := hs
-    have hmem : s ∈ L := List.mem_of_getElem? hs
-    have hfull : ∃ x, σ.cur s = some x ∧ x.1 = r := by
-      rw [restrict_cur W L σ s, ite_eq_left hmem] at hcur
-      exact Option.map_eq_some_iff.mp hcur
-    unfold interfaceRoots
-    rw [List.mem_dedup]
-    apply List.mem_append_right
-    unfold currentEntries
-    apply List.mem_map.mpr
-    obtain ⟨x, hfull, hxr⟩ := hfull
-    exact ⟨x, List.mem_filterMap.mpr ⟨s, hmem, hfull⟩, hxr⟩
 
 private theorem stateCode_inj_restrict {d V S : ℕ} {W W' : List ℕ} {L L' : List ℕ}
     {σ τ : Core ℕ}

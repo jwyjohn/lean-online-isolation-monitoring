@@ -41,6 +41,10 @@ def depthZeroAccepted : List (Arrival Unit ℕ) :=
 def depthZeroRead : List (Arrival Unit ℕ) :=
   [writeAt 0 0, readAt 0 0]
 
+def overLimitTwo : List (Arrival Unit ℕ) := [writeAt 0 2]
+
+def overLimitThree : List (Arrival Unit ℕ) := [writeAt 0 3]
+
 def longAccepted : List (Arrival Unit ℕ) :=
   [writeAt 0 0, updateAt 0 0 1, writeAt 0 2, updateAt 0 2 3,
     writeAt 0 4, updateAt 0 4 5, writeAt 0 6, updateAt 0 6 7,
@@ -75,6 +79,21 @@ def shortAgrees (d : ℕ) (I : Level) : Bool :=
 #guard (checker 2).verdictAfter secondNewest
 #guard Reference.search .si (ofTrace secondNewest)
 #guard Reference.search .ser (ofTrace secondNewest)
+#guard decide (
+  Option.map (fun p => p.window) ((checker 2).run overLimitTwo) ≠
+    Option.map (fun p => p.window) ((checker 2).run overLimitThree))
+#guard (match describe 2 2 2 ((checker 2).run overLimitTwo),
+    describe 2 2 2 ((checker 2).run overLimitThree) with
+  | some x, some y =>
+    (List.finRange 2).map x.1 == (List.finRange 2).map y.1 &&
+      (List.finRange 2).map x.2.1 == (List.finRange 2).map y.2.1 &&
+      (List.finRange 2).map x.2.2.1 == (List.finRange 2).map y.2.2.1 &&
+      (List.finRange 2).map x.2.2.2.1 == (List.finRange 2).map y.2.2.2.1 &&
+      (List.finRange 4).map x.2.2.2.2.1 == (List.finRange 4).map y.2.2.2.2.1 &&
+      (List.finRange 4).map (fun i => (List.finRange 4).map (x.2.2.2.2.2 i)) ==
+        (List.finRange 4).map (fun i => (List.finRange 4).map (y.2.2.2.2.2 i))
+  | none, none => true
+  | _, _ => false)
 #guard decide (Admissible.stale 0 depthZeroAccepted)
 #guard (checker 0).verdictAfter depthZeroAccepted
 #guard !(decide (Admissible.stale 0 depthZeroRead))
